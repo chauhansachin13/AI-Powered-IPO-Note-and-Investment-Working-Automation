@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useWs } from '../workspace';
+import { Chip, Empty, Modal } from '../ui';
+import { hashChain, verifyChain } from '../../engine/output/audit';
+import { fmtDateTime } from '../../engine/util/dates';
+import { ROLE_LABELS } from '../../engine/security/access';
+import type { ReviewEvent } from '../../engine/types';
+import { ExportPanel } from './Overview';
+
+const TYPE_LABEL: Record<ReviewEvent['type'], string> = {
+  'case-created': 'Case created',
+  'document-ingested': 'Document ingested',
+  'document-removed': 'Document excluded',
+  'snapshot-approved': 'Snapshot approved',
+  'snapshot-rejected': 'Snapshot rejected',
+  'pipeline-run': 'Pipeline run',
+  'field-corrected': 'Value corrected',
+  'conflict-resolved': 'Value selected',
+  'exception-accepted': 'Exception accepted',
+  'exception-reopened': 'Exception reopened',
+  'analyst-input': 'Analyst input',
+  'parameter-changed': 'Parameters changed',
+  'comment-added': 'Comment',
+  'section-approved': 'Section approved',
+  'section-returned': 'Section returned',
+  'note-submitted': 'Note submitted',
+  'note-approved': 'Note approved',
+  'note-returned': 'Note returned',
+  'outputs-generated': 'Outputs generated',
+  export: 'Export',
+  'narrative-edited': 'Narrative edited',
+};
+
+function short(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v.length > 90 ? `${v.slice(0, 90)}...` : v;
+  if (typeof v === 'number') return String(v);
+  const s = JSON.stringify(v);
+  return s.length > 90 ? `${s.slice(0, 90)}...` : s;
+}
+
+export function Audit() {
+  const { events, localEvents, latest, asOfVersion, setAsOfVersion, reset, user } = useWs();
+  const [chain, setChain] = useState<{ hash: string; prevHash: string; event: ReviewEvent }[] | null>(null);
+  const [verified, setVerified] = useState<{ ok: boolean; brokenAt: number | null } | null>(null);
+  const [type, setType] = useState('all');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [show, setShow] = useState<ReviewEvent | null>(null);
+  const sorted = useMemo(() => [...events].sort((a, b) => a.seq - b.seq), [events]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const c = await hashChain(sorted);
+      const v = await verifyChain(c);
+      if (alive) {
+        setChain(c);
+        setVerified(v);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [sorted]);
+
+  const hashOf = new Map((chain ?? []).map((c) => [c.event.id, c.hash]));
+  const rows = sorted.filter((e) => type === 'all' || e.type === type);
+  const local = new Set(localEvents.map((e) => e.id));
+  const types = [...new Set(sorted.map((e) => e.type))];
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h2>Audit trail</h2>
+          <p className="muted">
+            Every action is an append-only event; the case is rebuilt from the events, so any earlier version can be reopened read-only and outputs regenerated without touching the sources. Each event is chained to the previous one by SHA-256 so a changed or removed event breaks the chain.
+          </p>
+        </div>
+      </div>
+      <div className="cols">
+        <section className="panel">
+          <h3>Integrity</h3>
+          <dl className="kv small">
+            <dt>Events</dt>
+            <dd>
+              {sorted.length} ({sorted.length - localEvents.length} in the case file, {localEvents.length} recorded in this browser)
+            </dd>
+            <dt>Latest version</dt>
+            <dd>{sorted.length ? Math.max(...sorted.map((e) => e.version)) : 0}</dd>
+            <dt>Hash chain</dt>
+            <dd>{verified === null ? 'checking...' : verified.ok ? <Chip tone="ok">Verified</Chip> : <Chip tone="bad">Broken at event {verified.brokenAt}</Chip>}</dd>
+            <dt>Chain head</dt>
+            <dd className="mono wrap">{chain?.length ? chain[chain.length - 1].hash : '-'}</dd>
+            <dt>Viewing</dt>
+            <dd>{asOfVersion === null ? 'latest version' : `version ${asOfVersion} (read only)`}</dd>
+          </dl>
+          {asOfVersion !== null && (
+            <button type="button" className="btn-small" onClick={() => setAsOfVersion(null)}>
+              Back to the latest version
+            </button>
+          )}
+        </section>
+        <ExportPanel kinds={['audit-json', 'audit-events', 'ipo-working']} title="Audit exports" />
+      </div>
+
+      <div className="filters">
+        <select value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="all">All events</option>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABEL[t]}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">{rows.length} shown</span>
+        <span className="spacer" />
+        {localEvents.length > 0 && user.role !== 'viewer' && (
+          <button type="button" className="btn-small" onClick={() => setConfirmReset(true)}>
+            Reset demo
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <Empty>No events.</Empty>
+      ) : (
+        <div className="table-scroll">
+          <table className="grid small">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Ver.</th>
+                <th>Time (IST)</th>
+                <th>By</th>
+                <th>Event</th>
+                <th>Target</th>
+                <th>Change</th>
+                <th>Reason / source</th>
+                <th>Hash</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((e) => (
+                <tr key={e.id} className={asOfVersion !== null && e.version > asOfVersion ? 'after' : ''}>
+                  <td>{e.seq}</td>
+                  <td>{e.version}</td>
+                  <td>{fmtDateTime(e.at)}</td>
+                  <td>
+                    {e.actor.name}
+                    <div className="muted">{e.actor.role === 'system' ? 'system' : e.actor.role}</div>
+                  </td>
+                  <td>
+                    {TYPE_LABEL[e.type]}
+                    {local.has(e.id) && <div className="muted">this browser</div>}
+                  </td>
+                  <td className="mono">{e.target ? `${e.target.kind}: ${e.target.id}` : ''}</td>
+                  <td>
+                    {e.before !== undefined && e.before !== null && <div className="muted">from {short(e.before)}</div>}
+                    {e.after !== undefined && e.after !== null && <div>to {short(e.after)}</div>}
+                  </td>
+                  <td>
+                    {e.reason && <div>{short(e.reason)}</div>}
+                    {e.source && <div className="muted">{short(e.source)}</div>}
+                  </td>
+                  <td className="mono">{hashOf.get(e.id)?.slice(0, 12) ?? ''}</td>
+                  <td className="actions">
+                    <button type="button" className="btn-small" onClick={() => setShow(e)}>
+                      Details
+                    </button>
+                    <button type="button" className="btn-small" onClick={() => setAsOfVersion(e.version === latest.version ? null : e.version)} disabled={asOfVersion === e.version}>
+                      View case
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {show && (
+        <Modal title={`Event ${show.seq}: ${TYPE_LABEL[show.type]}`} wide onClose={() => setShow(null)}>
+          <dl className="kv small">
+            <dt>By</dt>
+            <dd>
+              {show.actor.name} ({show.actor.role === 'system' ? 'system' : ROLE_LABELS[show.actor.role]})
+            </dd>
+            <dt>Hash</dt>
+            <dd className="mono wrap">{hashOf.get(show.id)}</dd>
+            <dt>Previous hash</dt>
+            <dd className="mono wrap">{chain?.find((c) => c.event.id === show.id)?.prevHash}</dd>
+          </dl>
+          <pre className="json">{JSON.stringify(show, null, 2)}</pre>
+        </Modal>
+      )}
+      {confirmReset && (
+        <Modal
+          title="Reset the demo case"
+          onClose={() => setConfirmReset(false)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={async () => {
+                  await reset();
+                  setConfirmReset(false);
+                }}
+              >
+                Clear {localEvents.length} events
+              </button>
+            </>
+          }
+        >
+          <p>
+            This clears the {localEvents.length} events recorded in this browser for this case and returns it to the published case file. It exists for demonstrations only; in a deployed system the event log is append-only and kept on the server.
+          </p>
+        </Modal>
+      )}
+    </div>
+  );
+}

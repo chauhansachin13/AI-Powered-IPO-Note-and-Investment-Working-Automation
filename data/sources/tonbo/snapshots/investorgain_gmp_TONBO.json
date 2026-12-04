@@ -1,0 +1,21 @@
+{
+  "kind": "public-snapshot",
+  "snapshotId": "SNAP-INVESTORGAIN-TONBO",
+  "title": "InvestorGain - Tonbo Imaging India IPO GMP page",
+  "source": "InvestorGain.com (third-party IPO portal; grey market data is unofficial)",
+  "sourceType": "public_portal",
+  "url": "https://www.investorgain.com/gmp/tonbo-imaging-india-ipo/2369/",
+  "retrievedAt": "2026-12-04T23:09:00+05:30",
+  "retrievalMethod": "Manual capture of the rendered page text in a browser. Factual data points only.",
+  "dataAsOf": "2026-10-23T09:37:00+05:30",
+  "dataAsOfNote": "'Last updated: Oct 23rd 2026 09:37 AM'. Grey market premium is unofficial and indicative only.",
+  "approval": { "status": "pending" },
+  "fields": [
+    { "key": "market.gmp", "value": 452, "unit": "INR/share", "changeable": true, "excerpt": "The last GMP for Tonbo Imaging India IPO was 452, updated on Oct 23rd 2026 09:37 AM" },
+    { "key": "market.subscriptionOverall", "value": 132.81, "unit": "x", "changeable": true, "excerpt": "The IPO was subscribed 132.81x" },
+    { "key": "issue.issueSizeCr", "value": 852.09, "unit": "INR crore", "excerpt": "852.09 Cr TOTAL ISSUE SIZE" },
+    { "key": "market.listingPriceNse", "value": 1160.00, "unit": "INR/share", "excerpt": "listed at a price of 1160.00, which is 65.71% higher than the allotment price" },
+    { "key": "issue.bseCode", "value": "544999", "unit": "text", "excerpt": "Tonbo Imaging India IPO (TONBO, 544999)" }
+  ],
+  "rawText": "Last updated: Oct 23rd 2026 09:37 AM | Aerospace & Defense | IPO | BSE, NSE | Opened 15th Oct 2026, Closed 19th Oct 2026, Listed 23rd Oct 2026 | subscribed 132.81x | last GMP 452 (Oct 23rd 2026 09:37 AM), expected 64.57% | issue price 700.00, listed at 1160.00 (65.71%) | Price band 665.00-700.00 | Total issue size 852.09 Cr | GMP history (preview): 23-Oct 9:37 452; 22-Oct 23:37 450; 21-Oct 23:37 512"
+}

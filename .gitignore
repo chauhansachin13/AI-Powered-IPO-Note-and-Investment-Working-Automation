@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+.netlify/
+out/
+tmp/
+# downloaded archives (extracted copies are kept)
+data/sources/**/*.zip
+
+# parse cache (rebuilt from the sources)
+.cache/
+# copied from data/ at build time
+public/cases/*/docs/
+public/pdfjs/
+public/tesseract/

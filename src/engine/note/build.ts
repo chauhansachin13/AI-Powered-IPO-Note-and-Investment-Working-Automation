@@ -1,0 +1,393 @@
+// Draft IC note from a template. Each section keeps three kinds of content apart: extracted
+// facts (with source and page), system calculations (with formula) and drafted narrative.
+// Missing and not-applicable items are listed, never filled in.
+
+import type { Board, CaseParameters, Citation, ComplianceRecord, ComplianceSummary, ContentLabel, ExceptionRecord, FieldRecord, MetricRecord, NoteItem, NoteSection, NoteTable, SourceDocument, TableValue } from '../types';
+import type { CaseData } from '../pipeline';
+import type { CaseState } from '../review/events';
+import type { CasePeriods } from '../resolve/reconcile';
+import type { CrossCheckResult } from '../resolve/crossChecks';
+import { templateFor, NoteTemplate } from './templates';
+import { draftNarrative } from '../narrative/extractive';
+import { formatValue } from '../util/format';
+import { fmtDate, fmtDateTime } from '../util/dates';
+import { fmtCrore, fmtIndian, fmtPct } from '../util/numbers';
+import { periodLabel } from '../catalog/periods';
+import { FIELD_MAP } from '../catalog/fields';
+import { DOC_TYPE_LABELS } from '../catalog/sources';
+import { EXCEPTION_TYPE_LABELS, FIELD_FALLBACK } from '../exceptions/build';
+
+export interface IcNote {
+  title: string;
+  subtitle: string;
+  template: { id: string; name: string; board: Board; version: string };
+  appraisalDate: string;
+  referenceTime: string;
+  caseVersion: number;
+  status: CaseState['note'];
+  sections: NoteSection[];
+  disclaimer: string[];
+  legend: Record<ContentLabel, string>;
+}
+
+export const LEGEND: Record<ContentLabel, string> = {
+  'extracted-fact': 'Extracted fact: read from a source document, with document and page',
+  'system-calculation': 'System calculation: computed by a fixed formula from cited inputs',
+  'ai-narrative': 'Drafted narrative: generated text for the analyst to review and edit',
+  'analyst-input': 'Analyst input: entered or edited by a named person, with reason',
+  'policy-check': 'Policy check: rule from the Investment Policy, with clause',
+};
+
+const OK = new Set(['validated', 'single-source', 'low-confidence', 'reviewer-corrected', 'reviewer-resolved', 'analyst-input']);
+
+export interface NoteInput {
+  data: CaseData;
+  docs: SourceDocument[];
+  params: CaseParameters;
+  state: CaseState;
+  fields: Record<string, FieldRecord>;
+  metrics: Record<string, MetricRecord>;
+  policy: { records: ComplianceRecord[]; summary: ComplianceSummary };
+  exceptions: ExceptionRecord[];
+  periods: CasePeriods;
+  checks: CrossCheckResult[];
+}
+
+function citationsOf(r: FieldRecord): Citation[] {
+  const out: Citation[] = [];
+  if (r.primary) out.push(r.primary.citation);
+  const seenDocs = new Set(out.map((c) => c.docId));
+  for (const c of r.candidates) {
+    if (out.length >= 3) break;
+    if (seenDocs.has(c.citation.docId) || r.setAside?.some((s) => s.candidateId === c.id)) continue;
+    seenDocs.add(c.citation.docId);
+    out.push(c.citation);
+  }
+  return out;
+}
+
+function factItem(r: FieldRecord): NoteItem {
+  const isAnalyst = r.status === 'analyst-input' || r.status === 'reviewer-corrected';
+  const status = r.status === 'conflict' ? 'conflict - unresolved' : r.status;
+  const value = r.unit === 'TABLE' ? `table of ${(r.value as TableValue).rows.length} rows` : formatValue(r.value, r.unit);
+  return {
+    label: isAnalyst ? 'analyst-input' : 'extracted-fact',
+    text: `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}: ${value}${r.status === 'conflict' ? ' [proposed, not confirmed]' : ''}`,
+    refs: [r.id],
+    citations: isAnalyst && r.override ? [{ docId: 'review', fileName: `Reviewer input by ${r.override.by}`, docType: 'OTHER', page: null, excerpt: `${r.override.reason}${r.override.source ? ` (source: ${r.override.source})` : ''}` }] : citationsOf(r),
+    status,
+    parts: { name: `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}`, value: `${value}${r.status === 'conflict' ? ' [proposed, not confirmed]' : ''}` },
+  };
+}
+
+function calcItem(m: MetricRecord): NoteItem {
+  return {
+    label: 'system-calculation',
+    text: `${m.label}${m.period ? ` (${periodLabel(m.period)})` : ''}: ${m.status === 'ok' ? formatValue(m.value, m.unit) : `not computed (${m.status.replace(/-/g, ' ')})`}. Formula: ${m.formula}`,
+    refs: [`metric:${m.id}`],
+    citations: m.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 4),
+    status: m.status,
+    parts: { name: `${m.label}${m.period ? ` (${periodLabel(m.period)})` : ''}`, value: m.status === 'ok' ? formatValue(m.value, m.unit) : `not computed (${m.status.replace(/-/g, ' ')})`, formula: m.formula },
+  };
+}
+
+export function buildNote(input: NoteInput): IcNote {
+  const { fields, metrics, policy, periods, params, state, docs, exceptions } = input;
+  const template: NoteTemplate = templateFor(params.board);
+  const issuer = typeof fields['issuer.name']?.value === 'string' ? (fields['issuer.name'].value as string) : 'Issuer';
+  const f = (id: string) => fields[id];
+  const okNum = (id: string): number | null => (fields[id] && OK.has(fields[id].status) && typeof fields[id].value === 'number' ? (fields[id].value as number) : null);
+  const mval = (id: string) => (metrics[id] && metrics[id].status === 'ok' ? metrics[id].value : null);
+  const allP = [...periods.annual, ...periods.stub];
+
+  const tables: Record<string, () => NoteTable | null> = {
+    'policy-summary': () => ({
+      title: 'Policy check summary',
+      columns: ['Check', 'Clause', 'Status'],
+      rows: policy.records.filter((r) => r.mandatory).map((r) => ({ cells: [r.rule, r.clause, r.status.replace('-', ' ')], label: 'policy-check' as ContentLabel, emphasis: r.status === 'fail', refs: [`rule:${r.ruleId}`] })),
+      note: policy.summary.indicativeOutcome,
+    }),
+    'selling-shareholders': () => {
+      const t = f('issue.sellingShareholders');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return { title: 'Selling shareholders', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, Number.isInteger(x) ? 0 : 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+    },
+    'fresh-issue-use': () => {
+      const t = f('objects.freshIssueUse');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return { title: 'Use of fresh issue proceeds', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel })) };
+    },
+    'financial-summary': () => {
+      const row = (label: string, kind: 'f' | 'm', key: string, unit: 'INR' | 'PCT' | 'INR_PER_SHARE'): NoteTable['rows'][number] => ({
+        cells: [label, ...allP.map((p) => {
+          const v = kind === 'f' ? okNum(`${key}@${p}`) : mval(`${key}@${p}`);
+          return v === null ? 'n/a' : unit === 'INR' ? fmtIndian(v / 1e7, 2) : unit === 'PCT' ? fmtIndian(v, 2) : fmtIndian(v, 2);
+        })],
+        label: kind === 'f' ? 'extracted-fact' : 'system-calculation',
+        citations: kind === 'f' ? allP.flatMap((p) => (f(`${key}@${p}`)?.primary ? [f(`${key}@${p}`)!.primary!.citation] : [])).slice(0, 1) : [],
+      });
+      return {
+        title: 'Financial summary (restated consolidated; ₹ crore unless stated)',
+        columns: ['Item', ...allP.map(periodLabel)],
+        rows: [
+          row('Revenue from operations', 'f', 'fin.revenue', 'INR'),
+          row('Revenue growth (%)', 'm', 'revenueGrowth', 'PCT'),
+          row('Total income', 'f', 'fin.totalIncome', 'INR'),
+          row('EBITDA', 'm', 'ebitda', 'INR'),
+          row('EBITDA margin (%)', 'm', 'ebitdaMargin', 'PCT'),
+          row('Profit after tax', 'f', 'fin.pat', 'INR'),
+          row('PAT margin (%)', 'm', 'patMargin', 'PCT'),
+          row('Diluted EPS (₹)', 'f', 'fin.epsDiluted', 'INR_PER_SHARE'),
+          row('Return on equity (%)', 'm', 'roe', 'PCT'),
+          row('Return on capital employed (%)', 'm', 'roce', 'PCT'),
+        ],
+        note: 'Three-month figures are not annualised. Calculated rows use the issuer definitions from the RHP.',
+      };
+    },
+    'balance-summary': () => {
+      const row = (label: string, kind: 'f' | 'm', key: string, unit: 'INR' | 'X' | 'D'): NoteTable['rows'][number] => ({
+        cells: [label, ...allP.map((p) => {
+          const v = kind === 'f' ? okNum(`${key}@${p}`) : mval(`${key}@${p}`);
+          return v === null ? 'n/a' : unit === 'INR' ? fmtIndian(v / 1e7, 2) : unit === 'X' ? fmtIndian(v, 2) : fmtIndian(v, 0);
+        })],
+        label: kind === 'f' ? 'extracted-fact' : 'system-calculation',
+      });
+      return {
+        title: 'Balance sheet and cash flow (₹ crore unless stated)',
+        columns: ['Item', ...allP.map(periodLabel)],
+        rows: [
+          row('Total equity', 'f', 'fin.totalEquity', 'INR'),
+          row('Total borrowings', 'm', 'totalDebt', 'INR'),
+          row('Debt to equity (x)', 'm', 'debtEquity', 'X'),
+          row('Net debt', 'm', 'netDebt', 'INR'),
+          row('Net cash from operations', 'f', 'fin.cfo', 'INR'),
+          row('Capital expenditure', 'f', 'fin.capex', 'INR'),
+          row('Free cash flow', 'm', 'fcf', 'INR'),
+          row('Current ratio (x)', 'm', 'currentRatio', 'X'),
+          row('Working capital days, reported', 'f', 'kpi.workingCapitalDays', 'D'),
+          row('Working capital days, closing balances', 'm', 'workingCapitalDays', 'D'),
+        ],
+      };
+    },
+    'kpi-reconciliation': () => {
+      const ms = Object.values(metrics).filter((m) => m.reported && m.status === 'ok');
+      return {
+        title: 'Reported figures against recalculation',
+        columns: ['Metric', 'Period', 'Computed', 'Reported', 'Difference', 'Result'],
+        rows: ms.map((m) => {
+          const def = m.messages.find((x) => /for reference/.test(x));
+          const fmt = (v: number) => (m.unit === 'INR' ? fmtIndian(v / 1e7, 4) + ' cr' : fmtIndian(v, 4));
+          return {
+            cells: [m.label, m.period ? periodLabel(m.period) : '-', fmt(m.value!), fmt(m.reported!.value), fmt(m.reported!.difference), def ? 'Definition differs' : m.reported!.withinTolerance ? 'Within rounding' : 'Differs'],
+            label: 'system-calculation' as ContentLabel,
+            citations: [m.reported!.citation],
+            emphasis: !def && !m.reported!.withinTolerance,
+          };
+        }),
+        note: 'Within rounding means the difference is no larger than the rounding of the disclosed inputs and of the reported figure.',
+      };
+    },
+    peers: () => {
+      const t = f('val.peers');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return { title: 'Listed peers (basis for offer price)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+    },
+    'anchor-top': () => {
+      const t = f('anchor.allocations');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      const ci = (re: RegExp) => v.columns.findIndex((c) => re.test(c));
+      const iName = ci(/investor|name/i);
+      const iCat = ci(/category/i);
+      const iSh = ci(/shares/i);
+      const iPct = ci(/%|percent/i);
+      const iAmt = ci(/amount|value/i);
+      const rows = [...v.rows].sort((a, b) => (Number(b[iSh]) || 0) - (Number(a[iSh]) || 0)).slice(0, 10);
+      return {
+        title: `Largest anchor allocations (top 10 of ${v.rows.length})`,
+        columns: ['Investor', 'Category', 'Shares', '% of anchor book', 'Amount (₹ crore)'],
+        rows: rows.map((r) => ({
+          cells: [String(r[iName] ?? ''), iCat >= 0 ? String(r[iCat] ?? '') : '', fmtIndian(Number(r[iSh]), 0), iPct >= 0 ? fmtIndian(Number(r[iPct]), 2) : '', iAmt >= 0 ? fmtIndian(Number(r[iAmt]) / 1e7, 2) : ''],
+          label: 'extracted-fact' as ContentLabel,
+          citations: t.primary ? [t.primary.citation] : [],
+        })),
+      };
+    },
+    'top-risks': () => {
+      const t = f('risk.topRisks');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return { title: 'Risk factors (first ten, as listed in the RHP)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+    },
+    'policy-checks': () => ({
+      title: 'Policy checks',
+      columns: ['Rule', 'Clause', 'Threshold', 'Actual', 'Status'],
+      rows: policy.records.map((r) => ({ cells: [`${r.ruleId} ${r.rule}${r.mandatory ? '' : ' (non-mandatory)'}`, r.clause, r.threshold, r.actual || '-', r.status.replace('-', ' ')], label: 'policy-check' as ContentLabel, emphasis: r.status === 'fail' || r.status === 'manual-review', refs: [`rule:${r.ruleId}`], citations: r.clausePage ? r.inputs.filter((i) => i.ref.startsWith('pol.')).flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 1) : [] })),
+      note: policy.summary.indicativeOutcome,
+    }),
+    utilisation: () => {
+      const rs = policy.records.filter((r) => r.utilisation);
+      if (!rs.length) return null;
+      return {
+        title: 'Limit utilisation and headroom (₹ crore)',
+        columns: ['Limit', 'Limit amount', 'Existing', 'Proposed', 'After proposal', 'Headroom', 'Used'],
+        rows: rs.map((r) => {
+          const u = r.utilisation!;
+          return { cells: [`${r.rule} (${r.clause})`, fmtIndian(u.limit / 1e7, 2), fmtIndian(u.used / 1e7, 2), fmtIndian(u.proposed / 1e7, 2), fmtIndian(u.total / 1e7, 2), fmtIndian(u.headroom / 1e7, 2), fmtPct(u.utilisationPct, 1)], label: 'system-calculation' as ContentLabel, emphasis: u.headroom < 0, refs: [`rule:${r.ruleId}`] };
+        }),
+      };
+    },
+    exceptions: () => {
+      const open = exceptions.filter((e) => e.status === 'open');
+      const closed = exceptions.filter((e) => e.status !== 'open');
+      return {
+        title: `Exceptions: ${open.length} open, ${closed.length} resolved or accepted`,
+        columns: ['Severity', 'Type', 'Item', 'Status'],
+        rows: [...open, ...closed].slice(0, 40).map((e) => ({ cells: [e.severity, EXCEPTION_TYPE_LABELS[e.type], e.title, e.status === 'open' ? 'Open' : `${e.status === 'resolved' ? 'Resolved' : 'Accepted'} by ${e.resolution?.by ?? ''}`], emphasis: e.status === 'open' && (e.severity === 'critical' || e.severity === 'high'), refs: [e.fieldId, e.metricId ? `metric:${e.metricId}` : null, e.ruleId ? `rule:${e.ruleId}` : null].filter((x): x is string => !!x), citations: e.citations.slice(0, 2) })),
+        note: exceptions.length > 40 ? `${exceptions.length - 40} more in the exception report.` : undefined,
+      };
+    },
+    sources: () => ({
+      title: 'Documents used (source hierarchy rank: 1 is highest)',
+      columns: ['Document', 'Type', 'Version / data as of', 'Rank', 'Pages (OCR)', 'Confidentiality', 'SHA-256'],
+      rows: docs.map((d) => ({
+        cells: [d.title, DOC_TYPE_LABELS[d.docType], d.docType === 'PUBLIC_SNAPSHOT' ? `${fmtDateTime(d.dataAsOf)}; retrieved ${fmtDateTime(d.retrievedAt)}${d.approvalStatus ? `; ${d.approvalStatus}` : ''}` : `${d.versionLabel}${d.versionDate ? `, ${fmtDate(d.versionDate)}` : ''}`, String(d.hierarchyRank), d.pageCount ? `${d.pageCount}${d.ocrPages.length ? ` (${d.ocrPages.length})` : ''}` : '-', d.confidentiality, d.checksumSha256.slice(0, 16)],
+        refs: [`doc:${d.docId}`],
+      })),
+    }),
+  };
+
+  /** field ids behind a set of refs, following calculations and policy checks to their inputs */
+  const fieldDeps = (refs: (string | null | undefined)[], out = new Set<string>(), seen = new Set<string>()): Set<string> => {
+    for (const r of refs) {
+      if (!r || seen.has(r)) continue;
+      seen.add(r);
+      if (r.startsWith('doc:') || r.startsWith('param:')) continue;
+      if (r.startsWith('metric:') || metrics[r]) {
+        const m = metrics[r.replace(/^metric:/, '')];
+        if (m) fieldDeps(m.inputs.map((i) => (i.kind === 'metric' ? `metric:${i.ref.replace(/^metric:/, '')}` : i.kind === 'field' ? i.ref : null)), out, seen);
+        continue;
+      }
+      if (r.startsWith('rule:')) {
+        const rec = policy.records.find((x) => x.ruleId === r.slice(5));
+        if (rec) fieldDeps(rec.inputs.map((i) => (i.kind === 'metric' ? `metric:${i.ref.replace(/^metric:/, '')}` : i.kind === 'field' ? i.ref : null)), out, seen);
+        continue;
+      }
+      out.add(r);
+    }
+    return out;
+  };
+
+  const sectionApplicable = (id: string): string | null => {
+    if (id === 'anchor') {
+      const st = f('anchor.shares')?.status;
+      if (st === 'not-applicable') return f('anchor.shares')?.applicability ?? 'No anchor portion';
+    }
+    if (id === 'market') {
+      const any = ['mkt.subscriptionOverall', 'mkt.listingPriceNse', 'mkt.cmp', 'mkt.gmp'].some((k) => f(k) && OK.has(f(k)!.status));
+      if (!any) return 'No market information applies at the appraisal date';
+    }
+    if (id === 'rating' && params.board === 'SME' && !f('rating.longTerm')?.value) return 'SME issuer without a credit rating';
+    return null;
+  };
+
+  const sections: NoteSection[] = template.sections.map((spec, order) => {
+    const na = sectionApplicable(spec.id);
+    const verifiedFacts: NoteItem[] = [];
+    const calculatedFacts: NoteItem[] = [];
+    const missing: string[] = [];
+    for (const key of spec.facts) {
+      const r = f(key);
+      if (!r) continue;
+      if (r.status === 'not-applicable') continue;
+      if (r.status === 'missing') {
+        if (FIELD_MAP[key].mandatory === 'optional') continue;
+        const fb = FIELD_FALLBACK[key] ? metrics[FIELD_FALLBACK[key]] : null;
+        if (fb && fb.status === 'ok' && fb.value !== null) missing.push(`${r.label}: not stated in the sources; shown as a system calculation`);
+        else missing.push(`${r.label} (${FIELD_MAP[key].mandatory}): not available in the sources`);
+        continue;
+      }
+      verifiedFacts.push(factItem(r));
+    }
+    for (const id of spec.metrics) {
+      const m = metrics[id];
+      if (!m || m.status === 'not-applicable') continue;
+      calculatedFacts.push(calcItem(m));
+    }
+    const tbls: NoteTable[] = [];
+    for (const t of spec.tables) {
+      const x = tables[t]?.();
+      if (x && x.rows.length > 0) tbls.push({ ...x, id: t });
+    }
+    let narrative: NoteItem[] = spec.narrative && !na ? draftNarrative(spec.id, { fields, metrics, periods, policy, proposedAmountInr: params.proposedAmountInr }) : [];
+    const edited = state.narrative[spec.id];
+    if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}` }];
+    if (spec.id === 'recommendation') {
+      if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}` }];
+      else missing.push('Analyst recommendation (critical): to be written by the analyst; the system does not make investment decisions');
+      calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
+    }
+    const sources: Citation[] = [];
+    const seen = new Set<string>();
+    for (const it of [...verifiedFacts, ...calculatedFacts, ...narrative]) for (const c of it.citations) {
+      const k = `${c.docId}:${c.page}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        sources.push(c);
+      }
+    }
+    const hasContent = verifiedFacts.length + calculatedFacts.length + tbls.length + narrative.length > 0;
+    const criticalMissing = missing.filter((m) => /\(critical\)/.test(m)).length;
+    const deps = fieldDeps([...verifiedFacts, ...calculatedFacts, ...narrative].flatMap((i) => i.refs).concat(tbls.flatMap((t) => t.rows.flatMap((r) => r.refs ?? []))));
+    const sec = state.sections[spec.id];
+    let stale: string | null = null;
+    if (sec && sec.status === 'approved') {
+      const v = sec.version ?? 0;
+      const ch = state.changes;
+      const why: string[] = [];
+      if (ch.params > v) why.push('case parameters changed');
+      if (ch.docs > v) why.push('documents or snapshot approvals changed');
+      if ((ch.narrative[spec.id] ?? 0) > v) why.push('narrative edited');
+      const changed = [...deps].filter((id) => (ch.fields[id] ?? 0) > v);
+      if (changed.length) why.push(`values changed (${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ', ...' : ''})`);
+      if (why.length) stale = `Approved by ${sec.by} at version ${v}; since then ${why.join('; ')}. Needs approval again.`;
+    }
+    return {
+      id: spec.id,
+      title: spec.title,
+      order: order + 1,
+      applicable: !na,
+      verifiedFacts,
+      calculatedFacts,
+      narrative,
+      tables: tbls,
+      sources,
+      reviewerStatus: sec ? (stale ? 'draft' : sec.status) : 'draft',
+      review: sec ? { status: sec.status, by: sec.by, at: sec.at, version: sec.version ?? 0, note: sec.note ?? null, stale } : null,
+      fieldRefs: [...deps].sort(),
+      populated: !na && hasContent && criticalMissing === 0,
+      missing: na ? [`Not applicable: ${na}`] : missing,
+    };
+  });
+
+  const proposed = params.proposedAmountInr ? fmtCrore(params.proposedAmountInr) : 'amount not set';
+  return {
+    title: `Investment Committee note: ${issuer} IPO`,
+    subtitle: `Proposed QIB application of ${proposed}; appraisal as of ${fmtDate(params.appraisalDate)}`,
+    template: { id: template.id, name: template.name, board: template.board, version: template.version },
+    appraisalDate: params.appraisalDate,
+    referenceTime: `${params.appraisalDate}T23:59:59+05:30`,
+    caseVersion: state.version,
+    status: state.note,
+    sections,
+    disclaimer: [
+      'Draft prepared by a decision-support tool for review by the DCM desk. It does not make or execute any investment decision.',
+      'Every extracted figure cites its source document and page; calculations show their formula; drafted narrative must be reviewed before use.',
+      'Internal policy and exposure inputs in this reference case are synthetic samples, not actual bank data.',
+    ],
+    legend: LEGEND,
+  };
+}

@@ -1,0 +1,172 @@
+// App shell: hash routes, top bar with the demo user switcher, case navigation and the
+// historical-version banner. Routes:
+//   #/                         case list
+//   #/new                      new case
+//   #/case/<slug>/<tab>[/<q>]  reference case
+//   #/local/<id>/<tab>[/<q>]   case created in this browser
+
+import { useCallback, useEffect, useState } from 'react';
+import { DEMO_USERS } from '../engine/review/events';
+import { ROLE_LABELS, canSee } from '../engine/security/access';
+import { fmtDate } from '../engine/util/dates';
+import type { User } from '../engine/types';
+import { type CaseRef, WorkspaceProvider, useCurrentUser, useWorkspaceState } from './workspace';
+import { DocViewer } from './DocViewer';
+import { Home } from './views/Home';
+import { NewCase } from './views/NewCase';
+import { Overview } from './views/Overview';
+import { Documents } from './views/Documents';
+import { Fields } from './views/Fields';
+import { Calculations } from './views/Calculations';
+import { Policy } from './views/Policy';
+import { Exceptions } from './views/Exceptions';
+import { Note } from './views/Note';
+import { Audit } from './views/Audit';
+
+function useHash(): [string, (h: string) => void] {
+  const [hash, setHash] = useState(() => window.location.hash || '#/');
+  useEffect(() => {
+    const on = () => setHash(window.location.hash || '#/');
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const go = useCallback((h: string) => {
+    if (window.location.hash !== h) window.location.hash = h;
+    else setHash(h);
+  }, []);
+  return [hash, go];
+}
+
+type Route = { view: 'home' } | { view: 'new' } | { view: 'case'; ref: CaseRef; tab: string; q?: string };
+
+function parse(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (parts[0] === 'new') return { view: 'new' };
+  if ((parts[0] === 'case' || parts[0] === 'local') && parts[1]) {
+    const ref: CaseRef = parts[0] === 'case' ? { kind: 'reference', slug: parts[1] } : { kind: 'local', caseId: parts[1] };
+    return { view: 'case', ref, tab: parts[2] || 'overview', q: parts.slice(3).join('/') || undefined };
+  }
+  return { view: 'home' };
+}
+
+const TABS: [string, string][] = [
+  ['overview', 'Overview'],
+  ['documents', 'Documents'],
+  ['fields', 'Extracted fields'],
+  ['calculations', 'Calculations'],
+  ['policy', 'Policy checks'],
+  ['exceptions', 'Exceptions'],
+  ['note', 'IC note'],
+  ['audit', 'Audit trail'],
+];
+
+function UserSwitch({ user, setUser }: { user: User; setUser: (id: string) => void }) {
+  return (
+    <label className="user-switch">
+      <span className="muted small">Signed in as</span>
+      <select value={user.id} onChange={(e) => setUser(e.target.value)} aria-label="Demo user">
+        {DEMO_USERS.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name}: {ROLE_LABELS[u.role]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' }>; user: User; nav: (h: string) => void }) {
+  const { ws, error, loading } = useWorkspaceState(route.ref, user);
+  const base = route.ref.kind === 'reference' ? `#/case/${route.ref.slug}` : `#/local/${route.ref.caseId}`;
+  const go = useCallback((tab: string, q?: string) => nav(`${base}/${tab}${q ? `/${encodeURIComponent(q)}` : ''}`), [base, nav]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.tab]);
+
+  if (error)
+    return (
+      <div className="page">
+        <p className="error">{error}</p>
+        <button type="button" className="btn" onClick={() => nav('#/')}>
+          Back to cases
+        </button>
+      </div>
+    );
+  if (loading || !ws) return <div className="page muted">Loading the case and recomputing from its events...</div>;
+
+  const r = ws.result;
+  const issuer = String(r.fields['issuer.name']?.value ?? r.data.title);
+  const badge: Record<string, string | null> = {
+    fields: String(r.stats.conflictsOpen + r.stats.missingCritical + r.stats.lowConfidence || '') || null,
+    exceptions: String(r.stats.exceptionsOpen || '') || null,
+    policy: canSee(user.role, 'CONFIDENTIAL') ? String(r.policy.records.filter((x) => x.status === 'fail' || x.status === 'manual-review').length || '') || null : null,
+    documents: String(r.docs.filter((d) => d.docType === 'PUBLIC_SNAPSHOT' && d.approvalStatus === 'pending').length || '') || null,
+  };
+  const tab = TABS.some(([k]) => k === route.tab) ? route.tab : 'overview';
+  const view = {
+    overview: <Overview go={go} />,
+    documents: <Documents />,
+    fields: <Fields key={route.q ?? ''} initial={route.q} />,
+    calculations: <Calculations key={route.q ?? ''} initial={route.q} />,
+    policy: <Policy key={route.q ?? ''} initial={route.q} />,
+    exceptions: <Exceptions key={route.q ?? ''} initial={route.q} go={go} />,
+    note: <Note />,
+    audit: <Audit />,
+  }[tab];
+
+  return (
+    <WorkspaceProvider value={ws}>
+      <div className="case">
+        <nav className="side">
+          <div className="side-case">
+            <div className="side-title">{issuer}</div>
+            <div className="muted small">As of {fmtDate(r.params.appraisalDate)}</div>
+            <div className="muted small">Version {r.version}</div>
+          </div>
+          {TABS.map(([k, label]) => (
+            <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`}>
+              <span>{label}</span>
+              {badge[k] && <span className="badge">{badge[k]}</span>}
+            </a>
+          ))}
+          <a href="#/" className="side-link side-back">
+            All cases
+          </a>
+        </nav>
+        <main className="main">
+          {ws.asOfVersion !== null && (
+            <div className="banner banner-info history">
+              Viewing case version {ws.asOfVersion} of {ws.latest.version} (read only). Values, checks and the note are recomputed from the events up to that version.{' '}
+              <button type="button" className="btn-small" onClick={() => ws.setAsOfVersion(null)}>
+                Back to the latest version
+              </button>
+            </div>
+          )}
+          {view}
+        </main>
+      </div>
+      <DocViewer />
+    </WorkspaceProvider>
+  );
+}
+
+export function App() {
+  const [hash, nav] = useHash();
+  const [user, setUser] = useCurrentUser();
+  const route = parse(hash);
+  return (
+    <div className="app">
+      <header className="top">
+        <a href="#/" className="brand">
+          VeriIPO
+        </a>
+        <span className="top-sub muted small">IPO Workings and IC notes, with a source page for every fact</span>
+        <span className="spacer" />
+        <UserSwitch user={user} setUser={setUser} />
+      </header>
+      {route.view === 'home' && <Home user={user} open={nav} create={() => nav('#/new')} />}
+      {route.view === 'new' && <NewCase user={user} onCreated={(id) => nav(`#/local/${id}/overview`)} onCancel={() => nav('#/')} />}
+      {route.view === 'case' && <CaseShell key={route.ref.kind === 'reference' ? route.ref.slug : route.ref.caseId} route={route} user={user} nav={nav} />}
+    </div>
+  );
+}

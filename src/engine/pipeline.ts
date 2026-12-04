@@ -1,0 +1,143 @@
+// The case pipeline: extraction output + review events -> reconciled fields, cross-checks,
+// calculations, policy checks, exceptions and the draft IC note. Pure and deterministic: the
+// same inputs and events always give the same result, in the browser and in Node.
+
+import type { CaseParameters, Candidate, ExceptionRecord, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
+import { resolveFields, ResolveOutput } from './resolve/reconcile';
+import { linkExposure } from './resolve/link';
+import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
+import { computeMetrics } from './calc/metrics';
+import { evaluatePolicy, PolicyOutput, RuleConfig } from './policy/engine';
+import { buildExceptions } from './exceptions/build';
+import { CaseState, replay } from './review/events';
+import { buildNote, IcNote } from './note/build';
+import { FIELD_MAP } from './catalog/fields';
+
+export const ENGINE_VERSION = '1.0.0';
+
+export interface CaseData {
+  caseId: string;
+  title: string;
+  createdAt: string;
+  createdBy: string;
+  docs: SourceDocument[];
+  candidates: Candidate[];
+  /** parse warnings and extraction notes per document */
+  docNotes: Record<string, string[]>;
+  baseParams: CaseParameters;
+  events: ReviewEvent[];
+  scenarios?: { id: string; label: string; appraisalDate: string; acquisitionPrice?: number }[];
+  rules?: RuleConfig[];
+  /** physical page text of cited pages, for previews without the PDF */
+  pageText?: Record<string, Record<number, string>>;
+  /** where the web app can fetch each source file (docId -> URL), for the page viewer */
+  files?: Record<string, string>;
+}
+
+export interface CaseStats {
+  fieldsTotal: number;
+  applicable: number;
+  withValue: number;
+  validated: number;
+  conflictsOpen: number;
+  missingCritical: number;
+  missingNonCritical: number;
+  lowConfidence: number;
+  mandatoryCoveragePct: number;
+  traceabilityPct: number;
+  exceptionsOpen: number;
+  exceptionsBySeverity: Record<string, number>;
+  exceptionsByType: Record<string, number>;
+  metricsOk: number;
+  metricsTotal: number;
+  reportedChecked: number;
+  reportedWithin: number;
+  crossChecksPassed: number;
+  crossChecksRun: number;
+  sectionsPopulatedPct: number;
+}
+
+export interface CaseResult {
+  data: CaseData;
+  /** the event log this result was computed from */
+  events: ReviewEvent[];
+  state: CaseState;
+  params: CaseParameters;
+  docs: SourceDocument[];
+  resolved: ResolveOutput;
+  fields: Record<string, FieldRecord>;
+  checks: CrossCheckResult[];
+  metrics: Record<string, MetricRecord>;
+  policy: PolicyOutput;
+  exceptions: ExceptionRecord[];
+  note: IcNote;
+  stats: CaseStats;
+  version: number;
+  engineVersion: string;
+}
+
+const HAS_VALUE = new Set(['validated', 'single-source', 'low-confidence', 'reviewer-corrected', 'reviewer-resolved', 'analyst-input']);
+
+export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseResult {
+  const events = eventsOverride ?? data.events;
+  const state = replay(data.baseParams, events);
+  const params = state.params;
+  const docs = data.docs
+    .filter((d) => !state.removedDocIds.includes(d.docId))
+    .map((d) => {
+      const ap = state.approvals[d.docId];
+      return ap ? { ...d, approvalStatus: ap.status, approvedBy: ap.by, approvedAt: ap.at } : { ...d };
+    });
+  const live = new Set(docs.map((d) => d.docId));
+  const candidates = data.candidates.filter((c) => live.has(c.citation.docId));
+  const resolved = resolveFields({ docs, candidates, params, overrides: state.overrides, excludedDocIds: state.excludedDocIds });
+  const fields = resolved.fields;
+  linkExposure(fields);
+  const checks = runCrossChecks(fields, resolved.periods);
+  const { metrics } = computeMetrics(fields, resolved.periods, params);
+  const policy = evaluatePolicy({ fields, metrics, periods: resolved.periods, params, rules: data.rules, reviewerNotes: state.ruleNotes });
+  const exceptions = buildExceptions({ docs, resolved, checks, metrics, policy, state });
+  const note = buildNote({ data, docs, params, state, fields, metrics, policy, exceptions, periods: resolved.periods, checks });
+  const stats = computeStats(fields, metrics, exceptions, checks, note);
+  return { data, events, state, params, docs, resolved, fields, checks, metrics, policy, exceptions, note, stats, version: state.version, engineVersion: ENGINE_VERSION };
+}
+
+function computeStats(fields: Record<string, FieldRecord>, metrics: Record<string, MetricRecord>, exceptions: ExceptionRecord[], checks: CrossCheckResult[], note: IcNote): CaseStats {
+  const all = Object.values(fields);
+  const applicable = all.filter((f) => f.status !== 'not-applicable');
+  const mandatory = applicable.filter((f) => FIELD_MAP[f.fieldKey].mandatory !== 'optional');
+  const withValue = applicable.filter((f) => HAS_VALUE.has(f.status) || f.status === 'conflict');
+  const traced = withValue.filter((f) => (f.override ? !!(f.override.source || f.override.reason) : !!f.primary && (f.primary.citation.page !== null || !!f.primary.citation.locator || !!f.primary.citation.excerpt)));
+  const open = exceptions.filter((e) => e.status === 'open');
+  const bySev: Record<string, number> = {};
+  const byType: Record<string, number> = {};
+  for (const e of open) {
+    bySev[e.severity] = (bySev[e.severity] ?? 0) + 1;
+    byType[e.type] = (byType[e.type] ?? 0) + 1;
+  }
+  const ms = Object.values(metrics);
+  const rep = ms.filter((m) => m.reported && m.status === 'ok' && !m.messages.some((x) => /for reference/.test(x)));
+  const applicableSections = note.sections.filter((s) => s.applicable);
+  return {
+    fieldsTotal: all.length,
+    applicable: applicable.length,
+    withValue: withValue.length,
+    validated: applicable.filter((f) => f.status === 'validated').length,
+    conflictsOpen: all.filter((f) => f.status === 'conflict').length,
+    missingCritical: applicable.filter((f) => f.status === 'missing' && f.mandatory === 'critical').length,
+    missingNonCritical: applicable.filter((f) => f.status === 'missing' && f.mandatory === 'non-critical').length,
+    lowConfidence: applicable.filter((f) => f.status === 'low-confidence').length,
+    mandatoryCoveragePct: mandatory.length ? (mandatory.filter((f) => HAS_VALUE.has(f.status) || f.status === 'conflict').length / mandatory.length) * 100 : 100,
+    traceabilityPct: withValue.length ? (traced.length / withValue.length) * 100 : 100,
+    exceptionsOpen: open.length,
+    exceptionsBySeverity: bySev,
+    exceptionsByType: byType,
+    metricsOk: ms.filter((m) => m.status === 'ok').length,
+    metricsTotal: ms.length,
+    reportedChecked: rep.length,
+    reportedWithin: rep.filter((m) => m.reported!.withinTolerance).length,
+    crossChecksPassed: checks.filter((c) => c.status === 'pass').length,
+    crossChecksRun: checks.filter((c) => c.status !== 'skipped').length,
+    sectionsPopulatedPct: applicableSections.length ? (applicableSections.filter((s) => s.populated).length / applicableSections.length) * 100 : 100,
+  };
+}

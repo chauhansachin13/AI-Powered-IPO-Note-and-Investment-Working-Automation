@@ -1,0 +1,32 @@
+{
+  "caseId": "tonbo-imaging-ipo-2026",
+  "title": "Tonbo Imaging India Limited - IPO appraisal (reference case)",
+  "createdBy": "u-priya",
+  "parameters": {
+    "appraisalDate": "2026-10-14",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    { "id": "pre-bid", "label": "Pre-bid appraisal (14 Oct 2026, after anchor allocation)", "appraisalDate": "2026-10-14" },
+    { "id": "post-listing", "label": "Post-listing review (4 Dec 2026)", "appraisalDate": "2026-12-04", "acquisitionPrice": 700 }
+  ],
+  "documents": [
+    { "path": "data/sources/tonbo/rhp/tonbo_rhp.pdf", "docType": "RHP", "sourceUrl": "https://www.sebi.gov.in/filings/public-issues" },
+    { "path": "data/sources/tonbo/abridged/tonbo_abridged_prospectus.pdf", "docType": "ABRIDGED_PROSPECTUS" },
+    { "path": "data/sources/tonbo/nse_anchor_tonbo/ANCHOR_TONBO/Anchor Intimation Letter.pdf", "docType": "ANCHOR_ALLOCATION", "sourceUrl": "https://www.nseindia.com/market-data/all-upcoming-issues-ipo" },
+    { "path": "data/sources/tonbo/nse_preanchor_parameters_tonbo/PREANCHOR_PARAMETERS_TONBO/PREANCHOR_PARAMETERS_TONBO.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-10-12", "sourceUrl": "https://www.nseindia.com/market-data/all-upcoming-issues-ipo", "notes": ["Circular date not printed; set at ingestion from the exchange listing of the circular"] },
+    { "path": "data/sources/tonbo/nse_postanchor_parameters_tonbo/POSTANCHOR_PARAMETERS_TONBO/POSTANCHOR_PARAMETERS_TONBO.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-10-14", "sourceUrl": "https://www.nseindia.com/market-data/all-upcoming-issues-ipo", "notes": ["Circular date not printed; set at ingestion from the exchange listing of the circular"] },
+    { "path": "data/sources/tonbo/nse_ratios_tonbo/RATIOS_TONBO/TIIL_Price Band Ad_FE_12.10.2026.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Financial Express (English), 12 Oct 2026" },
+    { "path": "data/sources/tonbo/nse_ratios_tonbo/RATIOS_TONBO/TIIL_Price Band Ad_Jansatta_12.10.2026.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Jansatta (Hindi), 12 Oct 2026" },
+    { "path": "data/sources/tonbo/nse_ratios_tonbo/RATIOS_TONBO/TIIL_Price Band Ad_Vishwavani_12.10.2026_compressed.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Vishwavani (Kannada), 12 Oct 2026" },
+    { "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf", "docType": "INVESTMENT_POLICY", "title": "Investment Policy v4.2 - redacted extract (synthetic sample)", "sourceOwner": "Bank - Treasury (synthetic sample)" },
+    { "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx", "docType": "EXPOSURE_SUMMARY", "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)", "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)" },
+    { "path": "data/sources/tonbo/snapshots/nse_issue_information_TONBO.json", "docType": "PUBLIC_SNAPSHOT", "approve": { "by": "u-rahul", "note": "Checked against the NSE issue information page" } },
+    { "path": "data/sources/tonbo/snapshots/nse_quote_TONBO.json", "docType": "PUBLIC_SNAPSHOT", "approve": { "by": "u-rahul", "note": "Checked against the NSE quote page" } },
+    { "path": "data/sources/tonbo/snapshots/chittorgarh_TONBO.json", "docType": "PUBLIC_SNAPSHOT", "approve": { "by": "u-rahul", "note": "Public portal; used for corroboration only" } },
+    { "path": "data/sources/tonbo/snapshots/investorgain_gmp_TONBO.json", "docType": "PUBLIC_SNAPSHOT", "approve": { "by": "u-rahul", "note": "Unofficial grey market data; information only" } }
+  ]
+}

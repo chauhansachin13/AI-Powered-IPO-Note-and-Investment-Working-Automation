@@ -1,0 +1,244 @@
+// Internal cross-checks between resolved fields: statement totals, offer arithmetic, anchor book
+// arithmetic, shareholding percentages, market capitalisation and P/E. A pass corroborates the
+// fields involved (single-source or low-confidence readings become "validated"); a failure is
+// recorded on the fields and raised as an exception. Tolerances come from the precision each
+// figure is disclosed to, so rounding in the source is never reported as an error.
+
+import type { FieldRecord } from '../types';
+import type { CasePeriods } from './reconcile';
+import { fmtIndian } from '../util/numbers';
+
+export interface CrossCheckResult {
+  id: string;
+  label: string;
+  status: 'pass' | 'fail' | 'skipped';
+  fieldIds: string[];
+  expected: number | null;
+  actual: number | null;
+  tolerance: number | null;
+  detail: string;
+}
+
+type Get = (id: string) => { v: number; p: number } | null;
+
+interface Check {
+  id: string;
+  label: string;
+  fields: string[];
+  /** returns [actual (as stated), expected (from the other fields), tolerance] */
+  eval: (g: (id: string) => { v: number; p: number }) => [number, number, number];
+  describe: (actual: number, expected: number) => string;
+  /** relation instead of equality */
+  relation?: 'lte';
+}
+
+const half = (p: number) => p / 2;
+const pct = (x: number) => `${fmtIndian(x, 4)}%`;
+const mn = (x: number) => `₹${fmtIndian(x / 1e6, 2)} mn`;
+const sh = (x: number) => fmtIndian(x, 0);
+
+function statementChecks(periods: CasePeriods): Check[] {
+  const out: Check[] = [];
+  for (const P of [...periods.annual, ...periods.stub]) {
+    const f = (k: string) => `${k}@${P}`;
+    out.push(
+      {
+        id: `bs-balance@${P}`,
+        label: `Balance sheet balances (${P})`,
+        fields: [f('fin.totalAssets'), f('fin.totalEquityAndLiabilities')],
+        eval: (g) => [g(f('fin.totalAssets')).v, g(f('fin.totalEquityAndLiabilities')).v, half(g(f('fin.totalAssets')).p) + half(g(f('fin.totalEquityAndLiabilities')).p)],
+        describe: (a, e) => `Total assets ${mn(a)} vs total equity and liabilities ${mn(e)}`,
+      },
+      {
+        id: `bs-assets@${P}`,
+        label: `Assets add up (${P})`,
+        fields: [f('fin.totalAssets'), f('fin.currentAssets'), f('fin.nonCurrentAssets')],
+        eval: (g) => [g(f('fin.totalAssets')).v, g(f('fin.currentAssets')).v + g(f('fin.nonCurrentAssets')).v, half(g(f('fin.totalAssets')).p) + half(g(f('fin.currentAssets')).p) + half(g(f('fin.nonCurrentAssets')).p)],
+        describe: (a, e) => `Total assets ${mn(a)} vs current + non-current ${mn(e)}`,
+      },
+      {
+        id: `bs-liabilities@${P}`,
+        label: `Equity and liabilities add up (${P})`,
+        fields: [f('fin.totalEquityAndLiabilities'), f('fin.totalEquity'), f('fin.nonCurrentLiabilities'), f('fin.currentLiabilities')],
+        eval: (g) => [
+          g(f('fin.totalEquityAndLiabilities')).v,
+          g(f('fin.totalEquity')).v + g(f('fin.nonCurrentLiabilities')).v + g(f('fin.currentLiabilities')).v,
+          half(g(f('fin.totalEquityAndLiabilities')).p) + half(g(f('fin.totalEquity')).p) + half(g(f('fin.nonCurrentLiabilities')).p) + half(g(f('fin.currentLiabilities')).p),
+        ],
+        describe: (a, e) => `Total ${mn(a)} vs equity + non-current + current liabilities ${mn(e)}`,
+      },
+      {
+        id: `pl-income@${P}`,
+        label: `Total income add up (${P})`,
+        fields: [f('fin.totalIncome'), f('fin.revenue'), f('fin.otherIncome')],
+        eval: (g) => [g(f('fin.totalIncome')).v, g(f('fin.revenue')).v + g(f('fin.otherIncome')).v, half(g(f('fin.totalIncome')).p) + half(g(f('fin.revenue')).p) + half(g(f('fin.otherIncome')).p)],
+        describe: (a, e) => `Total income ${mn(a)} vs revenue + other income ${mn(e)}`,
+      },
+      {
+        id: `pl-pbt@${P}`,
+        label: `Profit before exceptional items and tax (${P})`,
+        fields: [f('fin.pbtPreExceptional'), f('fin.totalIncome'), f('fin.totalExpenses')],
+        eval: (g) => [g(f('fin.pbtPreExceptional')).v, g(f('fin.totalIncome')).v - g(f('fin.totalExpenses')).v, half(g(f('fin.pbtPreExceptional')).p) + half(g(f('fin.totalIncome')).p) + half(g(f('fin.totalExpenses')).p)],
+        describe: (a, e) => `PBT before exceptional items ${mn(a)} vs total income - total expenses ${mn(e)}`,
+      },
+    );
+  }
+  return out;
+}
+
+const ISSUE_CHECKS: Check[] = [
+  {
+    id: 'offer-split',
+    label: 'Offer = fresh issue + offer for sale',
+    fields: ['issue.totalOfferShares', 'issue.freshIssueShares', 'issue.ofsShares'],
+    eval: (g) => [g('issue.totalOfferShares').v, g('issue.freshIssueShares').v + g('issue.ofsShares').v, 0.5],
+    describe: (a, e) => `Total offer ${sh(a)} shares vs fresh issue + OFS ${sh(e)}`,
+  },
+  {
+    id: 'offer-categories',
+    label: 'Offer = QIB (net of anchor) + anchor + NII + retail + employee portions',
+    fields: ['issue.totalOfferShares', 'issue.qibSharesExAnchor', 'anchor.shares', 'issue.niiShares', 'issue.retailShares', 'issue.employeeReservationShares'],
+    eval: (g) => [
+      g('issue.totalOfferShares').v,
+      g('issue.qibSharesExAnchor').v + g('anchor.shares').v + g('issue.niiShares').v + g('issue.retailShares').v + g('issue.employeeReservationShares').v,
+      0.5,
+    ],
+    describe: (a, e) => `Total offer ${sh(a)} shares vs sum of categories ${sh(e)}`,
+  },
+  {
+    id: 'portions-100',
+    label: 'QIB, NII and retail portions total 100%',
+    fields: ['issue.qibPortionPct', 'issue.niiPortionPct', 'issue.retailPortionPct'],
+    eval: (g) => [g('issue.qibPortionPct').v + g('issue.niiPortionPct').v + g('issue.retailPortionPct').v, 100, 1e-9],
+    describe: (a) => `Portions total ${a}%`,
+  },
+  {
+    id: 'price-band-rule',
+    label: 'Cap price within 120% of floor price (SEBI ICDR)',
+    fields: ['issue.priceBandHigh', 'issue.priceBandLow'],
+    eval: (g) => [g('issue.priceBandHigh').v, g('issue.priceBandLow').v * 1.2, 1e-9],
+    describe: (a, e) => `Cap ₹${fmtIndian(a)} vs 120% of floor ₹${fmtIndian(e)}`,
+    relation: 'lte',
+  },
+  {
+    id: 'size-at-cap',
+    label: 'Offer size at cap = offer shares x cap - employee discount',
+    fields: ['issue.sizeAtCap', 'issue.totalOfferShares', 'issue.priceBandHigh', 'issue.employeeReservationShares', 'issue.employeeDiscount'],
+    eval: (g) => [
+      g('issue.sizeAtCap').v,
+      g('issue.totalOfferShares').v * g('issue.priceBandHigh').v - g('issue.employeeReservationShares').v * g('issue.employeeDiscount').v,
+      half(g('issue.sizeAtCap').p),
+    ],
+    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)} (employee discount deducted)`,
+  },
+  {
+    id: 'size-at-floor',
+    label: 'Offer size at floor = offer shares x floor - employee discount',
+    fields: ['issue.sizeAtFloor', 'issue.totalOfferShares', 'issue.priceBandLow', 'issue.employeeReservationShares', 'issue.employeeDiscount'],
+    eval: (g) => [
+      g('issue.sizeAtFloor').v,
+      g('issue.totalOfferShares').v * g('issue.priceBandLow').v - g('issue.employeeReservationShares').v * g('issue.employeeDiscount').v,
+      half(g('issue.sizeAtFloor').p),
+    ],
+    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)} (employee discount deducted)`,
+  },
+  {
+    id: 'mcap-at-cap',
+    label: 'Post-issue market capitalisation at cap = post-issue shares x cap',
+    fields: ['val.mcapAtCap', 'cap.postIssueShares', 'issue.priceBandHigh'],
+    eval: (g) => [g('val.mcapAtCap').v, g('cap.postIssueShares').v * g('issue.priceBandHigh').v, half(g('val.mcapAtCap').p)],
+    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)}`,
+  },
+  {
+    id: 'mcap-at-floor',
+    label: 'Post-issue market capitalisation at floor = post-issue shares x floor',
+    fields: ['val.mcapAtFloor', 'cap.postIssueShares', 'issue.priceBandLow'],
+    eval: (g) => [g('val.mcapAtFloor').v, g('cap.postIssueShares').v * g('issue.priceBandLow').v, half(g('val.mcapAtFloor').p)],
+    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)}`,
+  },
+  {
+    id: 'anchor-amount',
+    label: 'Anchor amount = anchor shares x anchor price',
+    fields: ['anchor.amount', 'anchor.shares', 'anchor.price'],
+    eval: (g) => [g('anchor.amount').v, g('anchor.shares').v * g('anchor.price').v, half(g('anchor.amount').p) + 0.5],
+    describe: (a, e) => `Stated ₹${fmtIndian(a, 0)} vs computed ₹${fmtIndian(e, 0)}`,
+  },
+  {
+    id: 'anchor-mf-share',
+    label: 'Mutual fund share of the anchor book',
+    fields: ['anchor.mfPct', 'anchor.mfShares', 'anchor.shares'],
+    eval: (g) => [g('anchor.mfPct').v, (g('anchor.mfShares').v / g('anchor.shares').v) * 100, g('anchor.mfPct').p || 0.01],
+    describe: (a, e) => `Stated ${pct(a)} vs computed ${pct(e)}`,
+  },
+  {
+    id: 'promoter-pre',
+    label: 'Promoter holding before the offer',
+    fields: ['cap.promoterPrePct', 'cap.promoterPreShares', 'cap.preIssueShares'],
+    eval: (g) => [g('cap.promoterPrePct').v, (g('cap.promoterPreShares').v / g('cap.preIssueShares').v) * 100, g('cap.promoterPrePct').p || 0.01],
+    describe: (a, e) => `Stated ${pct(a)} vs computed ${pct(e)}`,
+  },
+  {
+    id: 'promoter-post',
+    label: 'Promoter holding after the offer',
+    fields: ['cap.promoterPostPct', 'cap.promoterPreShares', 'cap.promoterOfsShares', 'cap.postIssueShares'],
+    eval: (g) => [g('cap.promoterPostPct').v, ((g('cap.promoterPreShares').v - g('cap.promoterOfsShares').v) / g('cap.postIssueShares').v) * 100, g('cap.promoterPostPct').p || 0.01],
+    describe: (a, e) => `Stated ${pct(a)} vs computed ${pct(e)}`,
+  },
+];
+
+function peChecks(periods: CasePeriods): Check[] {
+  const P = periods.latestAnnual;
+  if (!P) return [];
+  const eps = `fin.epsDiluted@${P}`;
+  const ratioTol = (price: number, e: { v: number; p: number }, target: { p: number }) => (price * half(e.p || 0.01)) / (e.v * e.v) + half(target.p || 0.01);
+  return [
+    {
+      id: 'pe-at-cap',
+      label: `P/E at cap = cap price / diluted EPS (${P})`,
+      fields: ['val.peAtCap', 'issue.priceBandHigh', eps],
+      eval: (g) => [g('val.peAtCap').v, g('issue.priceBandHigh').v / g(eps).v, ratioTol(g('issue.priceBandHigh').v, g(eps), g('val.peAtCap'))],
+      describe: (a, e) => `Stated ${fmtIndian(a)}x vs computed ${fmtIndian(e, 4)}x`,
+    },
+    {
+      id: 'pe-at-floor',
+      label: `P/E at floor = floor price / diluted EPS (${P})`,
+      fields: ['val.peAtFloor', 'issue.priceBandLow', eps],
+      eval: (g) => [g('val.peAtFloor').v, g('issue.priceBandLow').v / g(eps).v, ratioTol(g('issue.priceBandLow').v, g(eps), g('val.peAtFloor'))],
+      describe: (a, e) => `Stated ${fmtIndian(a)}x vs computed ${fmtIndian(e, 4)}x`,
+    },
+  ];
+}
+
+const UNRESOLVED = new Set(['missing', 'conflict', 'not-applicable']);
+
+export function runCrossChecks(fields: Record<string, FieldRecord>, periods: CasePeriods): CrossCheckResult[] {
+  const checks = [...statementChecks(periods), ...ISSUE_CHECKS, ...peChecks(periods)];
+  const results: CrossCheckResult[] = [];
+  for (const c of checks) {
+    const recs = c.fields.map((id) => fields[id]);
+    const bad = c.fields.filter((id, i) => !recs[i] || UNRESOLVED.has(recs[i].status) || typeof recs[i].value !== 'number');
+    if (bad.length) {
+      results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected: null, actual: null, tolerance: null, detail: `Not run: ${bad.map((b) => `${b} ${fields[b]?.status ?? 'missing'}`).join(', ')}` });
+      continue;
+    }
+    const g = (id: string) => {
+      const r = fields[id];
+      return { v: r.value as number, p: r.override ? 0 : r.primary?.precision ?? 0 };
+    };
+    const [actual, expected, tol] = c.eval(g);
+    const ok = c.relation === 'lte' ? actual <= expected + tol : Math.abs(actual - expected) <= tol + 1e-9 * Math.max(1, Math.abs(expected));
+    const diff = Math.abs(actual - expected);
+    const truncNote = ok && c.relation !== 'lte' && diff > tol / 2 + 1e-12 && /pct|Pct/.test(c.fields[0]) ? ' (stated figure truncated, not rounded)' : '';
+    const detail = `${c.describe(actual, expected)}${c.relation === 'lte' ? '' : `; tolerance ${fmtIndian(tol, 4)}`}${truncNote}`;
+    results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail });
+    for (const r of recs) {
+      if (ok) {
+        r.notes = [...(r.notes ?? []), `Cross-check passed: ${c.label} (${detail})`];
+        if (r.status === 'single-source' || r.status === 'low-confidence') r.status = 'validated';
+      } else {
+        r.validation = { status: 'fail', messages: [...r.validation.messages, `${c.label}: ${detail}`] };
+      }
+    }
+  }
+  return results;
+}

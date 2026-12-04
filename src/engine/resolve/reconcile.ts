@@ -1,0 +1,434 @@
+// Reconciliation: one record per field (and period) from every candidate reading.
+//
+// Rules, in order:
+//  1. Point in time. A reading published after the appraisal reference time is set aside
+//     ("post-dated"); so are readings from snapshots that are not approved and from documents
+//     the reviewer excluded. Nothing is dropped silently: each set-aside reading stays on the
+//     field with its reason.
+//  2. Agreement. Two readings agree when they match within the precision both sources
+//     disclose (half a unit of the last digit each), or within the field's tolerance.
+//     Descriptive text and tables are not compared.
+//  3. OCR outliers. A group of readings made only by OCR with confidence below 0.9 is set
+//     aside when a stronger reading of equal or higher source rank disagrees with it.
+//  4. One group left: the value of the highest-ranked source is used. It is "validated" when
+//     two independent source families agree (or two sections of one document agree), and
+//     otherwise "single-source" or "low-confidence".
+//  5. Two or more groups left: status "conflict". The value proposed by the source hierarchy
+//     is shown, but the field stays unresolved until a reviewer selects a value with a
+//     rationale. Calculations and policy checks that need it are held.
+//  6. Reviewer corrections, selections and analyst inputs override all of the above and keep
+//     the original readings for the audit trail.
+
+import type {
+  Board,
+  CaseParameters,
+  Candidate,
+  FieldDef,
+  FieldRecord,
+  FieldValue,
+  Override,
+  SetAsideCandidate,
+  SourceDocument,
+  StalenessInfo,
+} from '../types';
+import { FIELDS, FIELD_MAP, fieldId } from '../catalog/fields';
+import { DEFAULT_CONFIDENTIALITY } from '../catalog/sources';
+import { fmtDate, fmtDateTime, hoursBetween, toTime } from '../util/dates';
+import { relDiff } from '../util/numbers';
+import { normName } from '../extract/exposure';
+
+export interface ResolveInput {
+  docs: SourceDocument[];
+  candidates: Candidate[];
+  params: CaseParameters;
+  overrides?: Record<string, Override>;
+  excludedDocIds?: string[];
+}
+
+export interface CasePeriods {
+  annual: string[]; // oldest first, e.g. FY2024, FY2025, FY2026
+  stub: string[]; // e.g. 3M2026-06
+  latestAnnual: string | null;
+}
+
+export interface ResolveOutput {
+  fields: Record<string, FieldRecord>;
+  periods: CasePeriods;
+  referenceTime: string;
+  docUse: Record<string, { used: number; setAside: Partial<Record<SetAsideCandidate['reason'], number>> }>;
+}
+
+const WEAK_CONF = 0.9;
+
+export function referenceTimeOf(appraisalDate: string): string {
+  return /T/.test(appraisalDate) ? appraisalDate : `${appraisalDate}T23:59:59+05:30`;
+}
+
+/** Source family: readings from the same family are not independent corroboration. */
+export function sourceFamily(doc: SourceDocument | undefined): string {
+  if (!doc) return 'unknown';
+  if (doc.docType === 'PRICE_BAND_AD') return 'price-band-advertisement';
+  if (doc.docType === 'EXCHANGE_ISSUE_INFO') return `exchange-circular:${doc.sourceOwner}`;
+  if (doc.docType === 'RHP' || doc.docType === 'DRHP' || doc.docType === 'ABRIDGED_PROSPECTUS') return 'offer-document';
+  return doc.docId;
+}
+
+/** When a reading became available: snapshot data time, else the document's version date. */
+export function publishedAt(c: Candidate, doc: SourceDocument | undefined): string | null {
+  if (!doc) return null;
+  if (doc.docType === 'PUBLIC_SNAPSHOT') return c.observedAt ?? doc.dataAsOf ?? doc.retrievedAt ?? null;
+  return doc.versionDate ?? null;
+}
+
+export function normText(s: string): string {
+  return normName(s)
+    .replace(/\b(the|of)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function listAgree(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const nb = b.map(normText);
+  return a.map(normText).every((x) => nb.some((y) => x === y || x.startsWith(y) || y.startsWith(x)));
+}
+
+export function valuesAgree(def: FieldDef, a: Candidate, b: Candidate): { agree: boolean; exact: boolean } {
+  const va = a.value;
+  const vb = b.value;
+  if (def.compare === 'none' || def.unit === 'TABLE') return { agree: true, exact: false };
+  if (typeof va === 'number' && typeof vb === 'number') {
+    const d = Math.abs(va - vb);
+    const exact = d <= 1e-9 * Math.max(1, Math.abs(va), Math.abs(vb));
+    if (exact) return { agree: true, exact };
+    const tolPrec = 0.5 * (a.precision ?? 0) + 0.5 * (b.precision ?? 0);
+    const tolAbs = Math.max(def.absTolerance ?? 0, tolPrec);
+    if (d <= tolAbs + 1e-9 * Math.max(1, Math.abs(va))) return { agree: true, exact: false };
+    if (def.tolerance && relDiff(va, vb) <= def.tolerance) return { agree: true, exact: false };
+    return { agree: false, exact: false };
+  }
+  if (Array.isArray(va) && Array.isArray(vb)) {
+    const ok = listAgree(va, vb);
+    return { agree: ok, exact: ok && JSON.stringify(va) === JSON.stringify(vb) };
+  }
+  if (typeof va === 'string' && typeof vb === 'string') {
+    if (def.unit === 'DATE') return { agree: va === vb, exact: va === vb };
+    const ok = normText(va) === normText(vb);
+    return { agree: ok, exact: va === vb };
+  }
+  return { agree: JSON.stringify(va) === JSON.stringify(vb), exact: true };
+}
+
+function byAuthority(a: Candidate, b: Candidate): number {
+  if (a.hierarchyRank !== b.hierarchyRank) return a.hierarchyRank - b.hierarchyRank;
+  if (Math.abs(a.confidence - b.confidence) > 1e-9) return b.confidence - a.confidence;
+  const pa = a.precision ?? Number.MAX_VALUE;
+  const pb = b.precision ?? Number.MAX_VALUE;
+  if (pa !== pb) return pa - pb;
+  return a.id < b.id ? -1 : 1;
+}
+
+function isWeak(c: Candidate): boolean {
+  return c.method === 'ocr' && c.confidence < WEAK_CONF;
+}
+
+export function fmtValue(v: FieldValue, unit: string): string {
+  if (v === null || v === undefined) return 'n/a';
+  if (Array.isArray(v)) return v.join('; ');
+  if (typeof v === 'object') return `table (${(v as any).rows?.length ?? 0} rows)`;
+  if (typeof v === 'number') {
+    if (unit === 'INR') return `₹${(v / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 4 })} cr`;
+    if (unit === 'PCT') return `${v}%`;
+    if (unit === 'TIMES') return `${v}x`;
+    return v.toLocaleString('en-IN', { maximumFractionDigits: 6 });
+  }
+  return String(v);
+}
+
+export function detectPeriods(candidates: Candidate[]): CasePeriods {
+  const counts = new Map<string, number>();
+  for (const c of candidates) {
+    if (!c.period || !c.fieldKey.startsWith('fin.')) continue;
+    counts.set(c.period, (counts.get(c.period) ?? 0) + 1);
+  }
+  const good = [...counts.entries()].filter(([, n]) => n >= 5).map(([p]) => p);
+  const annual = good.filter((p) => /^FY\d{4}$/.test(p)).sort();
+  const stub = good.filter((p) => !/^FY\d{4}$/.test(p)).sort();
+  return { annual, stub, latestAnnual: annual.length ? annual[annual.length - 1] : null };
+}
+
+interface Cluster {
+  members: Candidate[];
+  rep: Candidate;
+  families: Set<string>;
+  weak: boolean;
+}
+
+export function resolveFields(input: ResolveInput): ResolveOutput {
+  const { docs, params } = input;
+  const docMap = new Map(docs.map((d) => [d.docId, d]));
+  const excluded = new Set(input.excludedDocIds ?? []);
+  const overrides = input.overrides ?? {};
+  const refTime = referenceTimeOf(params.appraisalDate);
+  const refMs = toTime(refTime);
+  const periods = detectPeriods(input.candidates);
+  const docUse: ResolveOutput['docUse'] = {};
+  for (const d of docs) docUse[d.docId] = { used: 0, setAside: {} };
+
+  // group candidates by field id
+  const byId = new Map<string, Candidate[]>();
+  for (const c of input.candidates) {
+    const id = fieldId(c.fieldKey, c.period ?? null);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id)!.push(c);
+  }
+
+  // every catalogue field (and period) gets a record, found or not
+  const ids: { id: string; def: FieldDef; period: string | null }[] = [];
+  for (const def of FIELDS) {
+    if (def.periodic) {
+      const ps = def.periods === 'annual' ? periods.annual : [...periods.annual, ...periods.stub];
+      for (const p of ps) ids.push({ id: fieldId(def.key, p), def, period: p });
+      // periods found only in other sources are still shown
+      for (const [id, cs] of byId) {
+        if (cs[0].fieldKey === def.key && cs[0].period && !ps.includes(cs[0].period)) ids.push({ id, def, period: cs[0].period });
+      }
+    } else ids.push({ id: def.key, def, period: null });
+  }
+
+  const fields: Record<string, FieldRecord> = {};
+  for (const { id, def, period } of ids) {
+    const all = (byId.get(id) ?? []).slice().sort(byAuthority);
+    const setAside: SetAsideCandidate[] = [];
+    const usable: Candidate[] = [];
+    for (const c of all) {
+      const doc = docMap.get(c.citation.docId);
+      if (excluded.has(c.citation.docId)) {
+        setAside.push({ candidateId: c.id, reason: 'excluded', detail: 'Document excluded by the reviewer' });
+        continue;
+      }
+      if (doc?.docType === 'PUBLIC_SNAPSHOT' && doc.approvalStatus !== 'approved') {
+        setAside.push({ candidateId: c.id, reason: 'not-approved', detail: `Snapshot ${doc.approvalStatus === 'rejected' ? 'rejected' : 'awaiting approval'}` });
+        continue;
+      }
+      const pub = publishedAt(c, doc);
+      if (pub && toTime(pub) > refMs) {
+        setAside.push({ candidateId: c.id, reason: 'post-dated', detail: `Available ${/T/.test(pub) ? fmtDateTime(pub) : fmtDate(pub)}, after the appraisal reference time ${fmtDateTime(refTime)}` });
+        continue;
+      }
+      usable.push(c);
+    }
+
+    // cluster usable readings by agreement
+    const clusters: Cluster[] = [];
+    for (const c of usable) {
+      const fam = sourceFamily(docMap.get(c.citation.docId));
+      const k = clusters.find((cl) => valuesAgree(def, cl.rep, c).agree);
+      if (k) {
+        k.members.push(c);
+        k.families.add(fam);
+        k.weak = k.weak && isWeak(c);
+      } else clusters.push({ members: [c], rep: c, families: new Set([fam]), weak: isWeak(c) });
+    }
+    // OCR outliers
+    if (clusters.length > 1) {
+      for (const k of [...clusters]) {
+        if (!k.weak) continue;
+        const kRank = Math.min(...k.members.map((m) => m.hierarchyRank));
+        const stronger = clusters.find((o) => o !== k && o.members.some((m) => !isWeak(m) && m.hierarchyRank <= kRank));
+        if (stronger) {
+          clusters.splice(clusters.indexOf(k), 1);
+          for (const m of k.members)
+            setAside.push({
+              candidateId: m.id,
+              reason: 'ocr-outlier',
+              detail: `OCR reading ${fmtValue(m.value, def.unit)} (confidence ${m.confidence.toFixed(2)}) disagrees with ${fmtValue(stronger.rep.value, def.unit)} from ${stronger.rep.citation.fileName}; treated as a misread`,
+            });
+        }
+      }
+    }
+    for (const s of setAside) {
+      const docId = all.find((c) => c.id === s.candidateId)?.citation.docId;
+      if (docId && docUse[docId]) docUse[docId].setAside[s.reason] = (docUse[docId].setAside[s.reason] ?? 0) + 1;
+    }
+
+    const conf = def.confidentiality ?? 'PUBLIC';
+    const rec: FieldRecord = {
+      id,
+      fieldKey: def.key,
+      label: def.label,
+      group: def.group,
+      period,
+      value: null,
+      unit: def.unit,
+      status: 'missing',
+      validation: { status: 'pass', messages: [] },
+      confidence: 0,
+      mandatory: def.mandatory,
+      primary: null,
+      candidates: all,
+      conflict: null,
+      override: null,
+      stale: null,
+      changeable: def.changeable,
+      confidentiality: conf,
+      setAside,
+      notes: [],
+      applicability: null,
+    };
+
+    if (clusters.length === 1) {
+      const k = clusters[0];
+      const primary = k.members[0];
+      rec.primary = primary;
+      rec.value = primary.value;
+      rec.confidence = primary.confidence;
+      const docsInCluster = new Set(k.members.map((m) => m.citation.docId));
+      const sectionsInDoc = new Set(k.members.filter((m) => m.citation.docId === primary.citation.docId).map((m) => `${m.citation.page}`));
+      if (k.families.size >= 2) {
+        rec.status = 'validated';
+        rec.notes!.push(`Agrees across ${k.families.size} independent sources (${[...docsInCluster].map((d) => docMap.get(d)?.fileName ?? d).join(', ')})`);
+      } else if (sectionsInDoc.size >= 2 && def.compare !== 'none' && def.unit !== 'TABLE') {
+        rec.status = 'validated';
+        rec.notes!.push(`Consistent on ${sectionsInDoc.size} pages of ${primary.citation.fileName} (internal consistency)`);
+      } else if (primary.confidence < params.lowConfidenceThreshold) rec.status = 'low-confidence';
+      else rec.status = 'single-source';
+      if (rec.status === 'validated' && primary.confidence < params.lowConfidenceThreshold) {
+        rec.notes!.push(`Primary reading has low confidence (${primary.confidence.toFixed(2)}) but is corroborated`);
+      }
+      for (const m of k.members.slice(1)) {
+        const ag = valuesAgree(def, primary, m);
+        if (!ag.exact && def.compare !== 'none' && def.unit !== 'TABLE')
+          rec.notes!.push(`Within tolerance: ${fmtValue(m.value, def.unit)} in ${m.citation.fileName} vs ${fmtValue(primary.value, def.unit)} (difference not material)`);
+      }
+    } else if (clusters.length > 1) {
+      clusters.sort((a, b) => byAuthority(a.members[0], b.members[0]) || b.families.size - a.families.size);
+      const proposed = clusters[0].members[0];
+      rec.status = 'conflict';
+      rec.primary = proposed;
+      rec.value = proposed.value;
+      rec.confidence = proposed.confidence;
+      rec.conflict = {
+        values: clusters.map((k) => ({
+          value: k.rep.value,
+          candidateIds: k.members.map((m) => m.id),
+          sources: [...new Set(k.members.map((m) => `${m.citation.fileName}${m.citation.page ? ` p.${m.citation.page}` : ''}`))],
+        })),
+        proposedCandidateId: proposed.id,
+        material: true,
+        explanation: `${clusters.length} different values beyond tolerance. Proposed by source hierarchy: ${fmtValue(proposed.value, def.unit)} (${proposed.citation.fileName}, rank ${proposed.hierarchyRank}). Not applied until a reviewer confirms.`,
+      };
+    }
+    for (const c of usable) if (docUse[c.citation.docId]) docUse[c.citation.docId].used++;
+
+    // reviewer / analyst overrides
+    const ov = overrides[id];
+    if (ov) {
+      rec.override = ov;
+      if (ov.kind === 'selection' && ov.candidateId) {
+        const sel = all.find((c) => c.id === ov.candidateId);
+        if (sel) {
+          rec.primary = sel;
+          rec.value = sel.value;
+          rec.confidence = sel.confidence;
+        } else rec.value = ov.value;
+        rec.status = 'reviewer-resolved';
+      } else {
+        rec.value = ov.value;
+        rec.confidence = 1;
+        rec.status = ov.kind === 'analyst-input' ? 'analyst-input' : 'reviewer-corrected';
+      }
+    }
+    fields[id] = rec;
+  }
+
+  applyApplicability(fields, params.board, refMs);
+  applyStaleness(fields, docMap, refTime);
+  return { fields, periods, referenceTime: refTime, docUse };
+}
+
+// ---------------------------------------------------------------------------
+// Applicability (conditions that depend on other resolved values)
+// ---------------------------------------------------------------------------
+
+function num(fields: Record<string, FieldRecord>, id: string): number | null {
+  const v = fields[id]?.value;
+  return typeof v === 'number' ? v : null;
+}
+
+function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number) {
+  const openDate = fields['issue.openDate']?.value as string | null;
+  const listing = fields['mkt.listingDate'];
+  const listed = listing && typeof listing.value === 'string' && toTime(listing.value) <= refMs && listing.status !== 'missing';
+  const anchorUsable = (fields['anchor.shares']?.value ?? null) !== null || (fields['anchor.amount']?.value ?? null) !== null;
+  for (const rec of Object.values(fields)) {
+    const def = FIELD_MAP[rec.fieldKey];
+    let na: string | null = null;
+    if (!def.applicableTo.includes(board)) na = `Not applicable to ${board === 'SME' ? 'SME' : 'Mainboard'} issues`;
+    else if (def.periodic && def.periods === 'annual' && rec.period && !/^FY/.test(rec.period)) na = 'Annual figure only';
+    else
+      switch (def.condition) {
+        case 'freshIssue':
+          if (num(fields, 'issue.freshIssueShares') === 0) na = 'Offer is an offer for sale only (no fresh issue)';
+          break;
+        case 'ofs':
+          if (num(fields, 'issue.ofsShares') === 0) na = 'No offer for sale component';
+          break;
+        case 'employeeReservation':
+          if (num(fields, 'issue.employeeReservationShares') === 0) na = 'No employee reservation';
+          break;
+        case 'anchor':
+          if (!anchorUsable) {
+            const anchorDate = fields['issue.anchorBidDate']?.value as string | null;
+            if (anchorDate && toTime(anchorDate) > refMs) na = `Anchor allocation on ${fmtDate(anchorDate)}, after the appraisal date`;
+            else if (board === 'SME') na = 'No anchor portion';
+          }
+          break;
+        case 'postListing':
+          if (!listed) na = 'Not yet listed at the appraisal date';
+          break;
+        case 'afterOpen':
+          if (openDate && Date.parse(`${openDate}T10:00:00+05:30`) > refMs) na = `Bidding opens ${fmtDate(openDate)}, after the appraisal date`;
+          break;
+      }
+    if (na) {
+      rec.applicability = na;
+      if (rec.status === 'missing' || rec.status === 'single-source' || rec.status === 'conflict' || rec.status === 'low-confidence' || rec.status === 'validated') {
+        if (!(def.condition === 'freshIssue' && rec.fieldKey === 'issue.freshIssueShares')) {
+          if (rec.status !== 'missing') rec.notes!.push(`Value kept for reference: ${na.toLowerCase()}`);
+          rec.status = 'not-applicable';
+          if (rec.conflict) rec.conflict = { ...rec.conflict, material: false };
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Staleness of changeable market data
+// ---------------------------------------------------------------------------
+
+function applyStaleness(fields: Record<string, FieldRecord>, docMap: Map<string, SourceDocument>, refTime: string) {
+  for (const rec of Object.values(fields)) {
+    const def = FIELD_MAP[rec.fieldKey];
+    if (!def.changeable || !rec.primary || rec.status === 'not-applicable') continue;
+    const doc = docMap.get(rec.primary.citation.docId);
+    const asOf = rec.primary.observedAt ?? doc?.dataAsOf ?? doc?.versionDate ?? null;
+    let info: StalenessInfo;
+    if (!asOf) info = { dataAsOf: null, retrievedAt: doc?.retrievedAt ?? null, ageHours: null, status: 'unknown', message: 'Data time not recorded' };
+    else {
+      const age = hoursBetween(asOf, refTime);
+      const finalDate = def.finalAfter ? (fields[def.finalAfter]?.value as string | null) : null;
+      const isFinal = finalDate ? toTime(asOf) >= Date.parse(`${finalDate}T17:00:00+05:30`) : false;
+      if (isFinal) info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'fresh', message: `Final figure (captured ${fmtDateTime(asOf)}, after bidding closed on ${fmtDate(finalDate)})` };
+      else if (age > (def.freshnessHours ?? 24))
+        info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'stale', message: `Data as of ${fmtDateTime(asOf)} is ${Math.round(age)} hours old at the reference time (limit ${def.freshnessHours ?? 24} hours)` };
+      else info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'fresh', message: `Data as of ${fmtDateTime(asOf)} (${Math.round(age)} hours before the reference time)` };
+    }
+    rec.stale = info;
+  }
+}
+
+export function confidentialityOf(rec: FieldRecord, doc?: SourceDocument): string {
+  return rec.confidentiality ?? (doc ? DEFAULT_CONFIDENTIALITY[doc.docType] : 'PUBLIC');
+}

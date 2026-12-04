@@ -1,0 +1,25 @@
+{
+  "kind": "public-snapshot",
+  "snapshotId": "SNAP-NSE-QUOTE-TONBO",
+  "title": "NSE equity quote - TONBO",
+  "source": "National Stock Exchange of India - Get Quote page",
+  "sourceType": "exchange",
+  "url": "https://www.nseindia.com/get-quotes/equity?symbol=TONBO",
+  "retrievedAt": "2026-12-04T23:10:00+05:30",
+  "retrievalMethod": "Manual capture of the rendered page text in a browser. No automated scraping.",
+  "dataAsOf": "2026-12-04T16:00:00+05:30",
+  "dataAsOfNote": "'As on 04-Dec-2026 16:00:00 IST (All price values in INR)'",
+  "approval": { "status": "pending" },
+  "fields": [
+    { "key": "issue.isin", "value": "INE0LDG01026", "unit": "text", "excerpt": "Tonbo Imaging India Limited (INE0LDG01026)" },
+    { "key": "issue.listingDate", "value": "2026-10-23", "unit": "date", "excerpt": "Date of Listing 23-Oct-2026" },
+    { "key": "market.cmp", "value": 1516.30, "unit": "INR/share", "changeable": true, "excerpt": "Close 1,516.30 11.50(0.76 %)" },
+    { "key": "market.prevClose", "value": 1504.80, "unit": "INR/share", "changeable": true, "excerpt": "Prev. Close 1,504.80" },
+    { "key": "market.totalMarketCapCr", "value": 8685.68, "unit": "INR crore", "changeable": true, "excerpt": "Total Market Cap 8,685.68 Cr" },
+    { "key": "market.freeFloatMarketCapCr", "value": 1708.90, "unit": "INR crore", "changeable": true, "excerpt": "Free Float Market Cap 1,708.90 Cr" },
+    { "key": "market.week52High", "value": 1673.30, "unit": "INR/share", "changeable": true, "excerpt": "52 Week High (17-Nov-2026) 1,673.30" },
+    { "key": "market.week52Low", "value": 1013.70, "unit": "INR/share", "changeable": true, "excerpt": "52 Week Low (23-Oct-2026) 1,013.70" },
+    { "key": "issuer.basicIndustry", "value": "Aerospace & Defense", "unit": "text", "excerpt": "Basic Industry Aerospace & Defense" }
+  ],
+  "rawText": "TONBO Tonbo Imaging India Limited (INE0LDG01026) As on 04-Dec-2026 16:00:00 IST (All price values in INR) | Prev. Close 1,504.80 | Open 1,509.50 | High 1,547.00 | Low 1,504.10 | Close 1,516.30 | VWAP 1,524.56 | Traded Volume 6.99 L | Traded Value 106.56 Cr | Total Market Cap 8,685.68 Cr | Free Float Market Cap 1,708.90 Cr | Face Value 2.00 | 52 Week High (17-Nov-2026) 1,673.30 | 52 Week Low (23-Oct-2026) 1,013.70 | Date of Listing 23-Oct-2026 | Index NIFTY IPO | Basic Industry Aerospace & Defense"
+}

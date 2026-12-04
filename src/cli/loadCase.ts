@@ -1,0 +1,86 @@
+// Node helpers: read a case manifest, register and parse its documents (with an on-disk parse
+// cache keyed by checksum and OCR language, so OCR runs once), and extract candidates.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DocType, ParsedDocument, SourceDocument } from '../engine/types';
+import { registerDocument } from '../engine/ingest/registry';
+import { ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
+import { REPO_ROOT } from './nodePlatform';
+
+export interface ManifestDoc {
+  path: string;
+  docType?: DocType;
+  title?: string;
+  versionDate?: string;
+  sourceUrl?: string;
+  sourceOwner?: string;
+  notes?: string[];
+  approve?: { by: string; note?: string };
+}
+
+export interface CaseManifest {
+  caseId: string;
+  title: string;
+  createdBy: string;
+  parameters: Record<string, unknown>;
+  scenarios?: { id: string; label: string; appraisalDate: string; acquisitionPrice?: number }[];
+  documents: ManifestDoc[];
+}
+
+export function readManifest(file: string): CaseManifest {
+  return JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, file), 'utf8'));
+}
+
+// Bump when parsing changes so cached parses are recomputed.
+export const PARSER_VERSION = 'p2';
+const CACHE = path.join(REPO_ROOT, '.cache', 'parsed');
+
+export interface LoadedDoc {
+  doc: SourceDocument;
+  parsed: ParsedDocument;
+  bytes: Uint8Array;
+  manifest: ManifestDoc;
+  fromCache: boolean;
+}
+
+export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedAt: string, log = (s: string) => console.error(s)): Promise<LoadedDoc> {
+  const abs = path.resolve(REPO_ROOT, m.path);
+  const bytes = new Uint8Array(fs.readFileSync(abs));
+  const doc = await registerDocument({
+    fileName: path.basename(abs),
+    bytes,
+    docType: m.docType,
+    title: m.title,
+    versionDate: m.versionDate ?? null,
+    sourceUrl: m.sourceUrl ?? null,
+    sourceOwner: m.sourceOwner,
+    ingestedBy,
+    ingestedAt,
+    notes: m.notes,
+  });
+  const lang = ocrLanguageFor(doc.fileName).lang ?? 'none';
+  const key = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}.json`;
+  const cacheFile = path.join(CACHE, key);
+  // VERIIPO_NO_CACHE=1 parses again (the evaluation uses it to time a cold run with OCR)
+  if (!process.env.VERIIPO_NO_CACHE && fs.existsSync(cacheFile)) {
+    const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    Object.assign(doc, c.docPatch, { versionDate: m.versionDate ?? c.docPatch.versionDate ?? null });
+    return { doc, parsed: c.parsed, bytes, manifest: m, fromCache: true };
+  }
+  const t0 = Date.now();
+  const before = JSON.stringify(doc);
+  const parsed = await parseDocument(doc, bytes, {
+    onProgress: (d, t, phase) => {
+      if (phase === 'ocr') log(`  OCR ${doc.fileName}: page ${d}/${t}`);
+    },
+  });
+  log(`parsed ${doc.fileName} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const after = JSON.parse(JSON.stringify(doc));
+  const b = JSON.parse(before);
+  const docPatch: Record<string, unknown> = {};
+  for (const k of Object.keys(after)) if (JSON.stringify(after[k]) !== JSON.stringify(b[k])) docPatch[k] = after[k];
+  fs.mkdirSync(CACHE, { recursive: true });
+  fs.writeFileSync(cacheFile, JSON.stringify({ docPatch, parsed }));
+  return { doc, parsed, bytes, manifest: m, fromCache: false };
+}

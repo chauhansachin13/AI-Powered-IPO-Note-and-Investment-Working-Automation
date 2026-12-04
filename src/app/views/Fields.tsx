@@ -1,0 +1,413 @@
+import { useMemo, useState } from 'react';
+import { useWs } from '../workspace';
+import { Chip, Cite, Empty, FieldValueText, Modal, ReadOnlyNote, Row, StatusChip, showValue, useAccess } from '../ui';
+import { GROUP_LABELS, FIELD_MAP } from '../../engine/catalog/fields';
+import { periodLabel } from '../../engine/catalog/periods';
+import { fmtDateTime } from '../../engine/util/dates';
+import { maskText } from '../../engine/security/access';
+import { citeLabel, sourceKeys } from '../../engine/output/noteModel';
+import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../../engine/types';
+
+const METHOD: Record<string, string> = {
+  table: 'table',
+  pattern: 'text pattern',
+  snapshot: 'snapshot',
+  ocr: 'OCR',
+  spreadsheet: 'spreadsheet cell',
+  'derived-in-source': 'lookup in source',
+  manual: 'manual',
+};
+
+const SET_ASIDE: Record<string, string> = {
+  'post-dated': 'Published after the appraisal date',
+  'not-approved': 'Snapshot not approved',
+  excluded: 'Document excluded',
+  'ocr-outlier': 'OCR reading outvoted by better sources',
+};
+
+function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefined {
+  const t = raw.trim();
+  if (!t) return undefined;
+  if (unit === 'TEXT' || unit === 'DATE') return t;
+  const n = Number(t.replace(/,/g, ''));
+  if (!Number.isFinite(n)) return undefined;
+  return unit === 'INR' ? Math.round(n * scale * 100) / 100 : n;
+}
+
+function ValueEditor({ f, mode, onClose }: { f: FieldRecord; mode: 'correct' | 'input'; onClose: () => void }) {
+  const { record } = useWs();
+  const [raw, setRaw] = useState(f.value !== null && typeof f.value !== 'object' ? (f.unit === 'INR' && typeof f.value === 'number' ? String(f.value / 1e7) : String(f.value)) : '');
+  const [scale, setScale] = useState(1e7);
+  const [reason, setReason] = useState('');
+  const [source, setSource] = useState('');
+  const value = parseInput(raw, f.unit, scale);
+  const ok = value !== undefined && reason.trim().length >= 5 && source.trim().length >= 3;
+  return (
+    <Modal
+      title={mode === 'correct' ? `Correct: ${f.label}${f.period ? ` (${periodLabel(f.period)})` : ''}` : `Enter value: ${f.label}${f.period ? ` (${periodLabel(f.period)})` : ''}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!ok}
+            onClick={async () => {
+              await record(mode === 'correct' ? 'field-corrected' : 'analyst-input', { target: { kind: 'field', id: f.id }, before: (typeof f.value === 'object' && f.value !== null && !Array.isArray(f.value) ? null : f.value) as FieldValue, after: value!, reason, source, payload: { unit: f.unit } });
+              onClose();
+            }}
+          >
+            Record value
+          </button>
+        </>
+      }
+    >
+      <p className="hint">The extracted readings stay on record; this value is used from now on and is labelled as reviewer input in every output.</p>
+      <Row label={`Value${f.unit === 'INR' ? '' : ` (${f.unit.toLowerCase().replace(/_/g, ' ')})`}`}>
+        <div className="inline">
+          <input type={f.unit === 'DATE' ? 'date' : 'text'} value={raw} onChange={(e) => setRaw(e.target.value)} />
+          {f.unit === 'INR' && (
+            <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>
+              <option value={1e7}>₹ crore</option>
+              <option value={1e6}>₹ million</option>
+              <option value={1e5}>₹ lakh</option>
+              <option value={1}>₹</option>
+            </select>
+          )}
+        </div>
+      </Row>
+      {value !== undefined && <p className="muted small">Will be recorded as {showValue(value, f.unit)}</p>}
+      <Row label="Source" hint="Document and page, or the person or system the value comes from.">
+        <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="e.g. RHP page 94, restated statement of profit and loss" />
+      </Row>
+      <Row label="Reason">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the value is corrected or entered" />
+      </Row>
+    </Modal>
+  );
+}
+
+function SelectModal({ f, c, onClose }: { f: FieldRecord; c: Candidate; onClose: () => void }) {
+  const { record, result } = useWs();
+  const keys = sourceKeys(result.docs);
+  const [reason, setReason] = useState(f.status === 'conflict' ? '' : 'Confirmed against the source');
+  return (
+    <Modal
+      title={f.status === 'conflict' ? 'Resolve conflict' : 'Confirm value'}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={reason.trim().length < 5}
+            onClick={async () => {
+              await record('conflict-resolved', {
+                target: { kind: 'field', id: f.id },
+                before: (f.status === 'conflict' ? null : typeof f.value === 'object' && f.value !== null && !Array.isArray(f.value) ? null : f.value) as FieldValue,
+                after: (typeof c.value === 'object' && c.value !== null && !Array.isArray(c.value) ? null : c.value) as FieldValue,
+                reason,
+                source: `${citeLabel(c.citation, keys)} (${result.docs.find((d) => d.docId === c.citation.docId)?.title ?? c.citation.fileName})`,
+                payload: { candidateId: c.id, unit: f.unit, confirm: f.status !== 'conflict' },
+              });
+              onClose();
+            }}
+          >
+            Use this value
+          </button>
+        </>
+      }
+    >
+      <p>
+        <strong>{f.label}</strong>
+        {f.period ? ` (${periodLabel(f.period)})` : ''}: <strong>{showValue(c.value, f.unit)}</strong> from {citeLabel(c.citation, keys)}
+      </p>
+      <p className="excerpt">{c.citation.excerpt}</p>
+      <Row label="Rationale" hint="Required. Recorded with your name and the time.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Recomputed from the peer table; the Hindi advertisement OCR misread 81 as 84" />
+      </Row>
+    </Modal>
+  );
+}
+
+/** A field in conflict has no value yet: show the disagreeing readings side by side. */
+function ConflictValues({ f }: { f: FieldRecord }) {
+  const { idx, see } = useAccess();
+  const lvl = idx.field(f.id);
+  if (!see(lvl)) return <span className="masked">{maskText(lvl)}</span>;
+  return <span className="bad">{f.conflict!.values.map((v) => showValue(v.value, f.unit)).join(' vs ')}</span>;
+}
+
+export function FieldPanel({ id, onClose }: { id: string; onClose: () => void }) {
+  const { result, can } = useWs();
+  const { idx, see } = useAccess();
+  const f = result.fields[id];
+  const [edit, setEdit] = useState<'correct' | 'input' | null>(null);
+  const [pick, setPick] = useState<Candidate | null>(null);
+  if (!f) return null;
+  const lvl = idx.field(f.id);
+  const visible = see(lvl);
+  const def = FIELD_MAP[f.fieldKey];
+  const aside = new Map((f.setAside ?? []).map((s) => [s.candidateId, s]));
+  const canSelect = can('conflict-resolved');
+  const canCorrect = can('field-corrected');
+  const canInput = can('analyst-input');
+  const table = f.unit === 'TABLE' && f.value && typeof f.value === 'object' && !Array.isArray(f.value) ? (f.value as TableValue) : null;
+
+  return (
+    <aside className="drawer">
+      <div className="drawer-head">
+        <div>
+          <h3>
+            {f.label}
+            {f.period ? ` (${periodLabel(f.period)})` : ''}
+          </h3>
+          <div className="muted small mono">{f.id}</div>
+        </div>
+        <button type="button" className="btn-plain" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div className="drawer-body">
+        <div className="field-value">{f.status === 'conflict' && f.conflict && visible ? <ConflictValues f={f} /> : <FieldValueText f={f} />}</div>
+        <div className="chips">
+          <StatusChip status={f.status} />
+          <Chip tone={def?.mandatory === 'critical' ? 'bad' : def?.mandatory === 'non-critical' ? 'warn' : 'muted'}>{def?.mandatory ?? 'optional'}</Chip>
+          <Chip tone="muted">{lvl}</Chip>
+          {f.status !== 'missing' && f.status !== 'not-applicable' && <Chip tone="muted">confidence {Math.round(f.confidence * 100)}%</Chip>}
+          {f.stale && f.stale.status !== 'fresh' && <Chip tone={f.stale.status === 'stale' ? 'warn' : 'muted'}>{f.stale.status}</Chip>}
+        </div>
+        {def?.description && <p className="muted small">{def.description}</p>}
+        {f.applicability && <p className="hint">Not applicable: {f.applicability}</p>}
+        {f.stale && f.stale.status !== 'fresh' && <p className="hint">{f.stale.message}</p>}
+        {f.override && (
+          <div className="box box-violet">
+            <strong>{f.override.kind === 'selection' ? 'Selected' : f.override.kind === 'correction' ? 'Corrected' : 'Entered'} by {f.override.by}</strong> on {fmtDateTime(f.override.at)}
+            <div>Reason: {f.override.reason}</div>
+            {f.override.source && <div>Source: {f.override.source}</div>}
+          </div>
+        )}
+        {f.conflict && f.status === 'conflict' && (
+          <div className="box box-bad">
+            <strong>Sources disagree.</strong> {f.conflict.explanation ?? ''} The source hierarchy would propose one value, but it is not applied until a reviewer selects it.
+          </div>
+        )}
+        {(f.notes?.length ?? 0) > 0 && (
+          <ul className="notes small">
+            {f.notes!.map((n, i) => (
+              <li key={i}>{n}</li>
+            ))}
+          </ul>
+        )}
+        {f.validation.messages.length > 0 && (
+          <ul className="notes small">
+            {f.validation.messages.map((n, i) => (
+              <li key={i}>
+                Check ({f.validation.status}): {n}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {visible && table && (
+          <div className="table-scroll">
+            <table className="grid small">
+              <thead>
+                <tr>
+                  {table.columns.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.slice(0, 60).map((r, i) => (
+                  <tr key={i}>
+                    {r.map((x, j) => (
+                      <td key={j}>{x === null ? '' : String(x)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="actions-row">
+          {canCorrect && f.status !== 'missing' && f.unit !== 'TABLE' && (
+            <button type="button" className="btn" onClick={() => setEdit('correct')}>
+              Correct value
+            </button>
+          )}
+          {canInput && (f.status === 'missing' || f.status === 'conflict') && f.unit !== 'TABLE' && (
+            <button type="button" className="btn" onClick={() => setEdit('input')}>
+              Enter value
+            </button>
+          )}
+          {canSelect && f.status === 'low-confidence' && f.primary && (
+            <button type="button" className="btn" onClick={() => setPick(f.primary!)}>
+              Confirm value
+            </button>
+          )}
+        </div>
+        {!canCorrect && !canSelect && <ReadOnlyNote action="change values" />}
+
+        <h4>
+          Readings from the sources ({f.candidates.length})
+        </h4>
+        {!visible ? (
+          <p className="masked">{maskText(lvl)}</p>
+        ) : f.candidates.length === 0 ? (
+          <p className="muted">No source states this value.</p>
+        ) : (
+          <div className="cands">
+            {[...f.candidates]
+              .sort((a, b) => a.hierarchyRank - b.hierarchyRank || b.confidence - a.confidence)
+              .map((c) => {
+                const sa = aside.get(c.id);
+                const primary = f.primary?.id === c.id && !f.override;
+                return (
+                  <div key={c.id} className={`cand ${primary ? 'cand-primary' : ''} ${sa ? 'cand-aside' : ''}`}>
+                    <div className="cand-top">
+                      <strong>{showValue(c.value, c.unit)}</strong>
+                      <Cite c={c.citation} rawText={c.rawText} />
+                      {primary && (f.status === 'conflict' ? <Chip tone="warn">proposed by hierarchy, not applied</Chip> : <Chip tone="ok">used</Chip>)}
+                      {sa && <Chip tone="muted">{SET_ASIDE[sa.reason] ?? sa.reason}</Chip>}
+                    </div>
+                    <div className="muted small">
+                      {result.docs.find((d) => d.docId === c.citation.docId)?.title ?? c.citation.fileName} · rank {c.hierarchyRank} · {METHOD[c.method] ?? c.method} · confidence {Math.round(c.confidence * 100)}%
+                      {c.observedAt ? ` · as of ${fmtDateTime(c.observedAt)}` : ''}
+                    </div>
+                    {c.citation.excerpt && <div className="excerpt small">{c.citation.excerpt}</div>}
+                    {sa && <div className="muted small">{sa.detail}</div>}
+                    {(c.notes?.length ?? 0) > 0 && <div className="muted small">{c.notes!.join('; ')}</div>}
+                    {canSelect && !sa && f.override?.candidateId !== c.id && (f.status === 'conflict' || (!primary && f.status !== 'missing')) && (
+                      <button type="button" className="btn-small" onClick={() => setPick(c)}>
+                        Use this value
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
+      {edit && <ValueEditor f={f} mode={edit} onClose={() => setEdit(null)} />}
+      {pick && <SelectModal f={f} c={pick} onClose={() => setPick(null)} />}
+    </aside>
+  );
+}
+
+const FILTERS: [string, string][] = [
+  ['all', 'All fields'],
+  ['attention', 'Needs attention'],
+  ['conflict', 'Conflicts'],
+  ['missing', 'Missing'],
+  ['low-confidence', 'Low confidence'],
+  ['reviewed', 'Reviewer values'],
+  ['validated', 'Validated'],
+  ['single-source', 'Single source'],
+  ['not-applicable', 'Not applicable'],
+];
+
+export function Fields({ initial }: { initial?: string }) {
+  const { result } = useWs();
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState(initial && FILTERS.some(([k]) => k === initial) ? initial : 'all');
+  const [group, setGroup] = useState('all');
+  const [sel, setSel] = useState<string | null>(initial && result.fields[initial] ? initial : null);
+  const rows = useMemo(() => {
+    const ql = q.trim().toLowerCase();
+    return Object.values(result.fields).filter((f) => {
+      if (group !== 'all' && f.group !== group) return false;
+      if (status === 'attention' && !['conflict', 'missing', 'low-confidence'].includes(f.status)) return false;
+      if (status === 'reviewed' && !['reviewer-corrected', 'reviewer-resolved', 'analyst-input'].includes(f.status)) return false;
+      if (!['all', 'attention', 'reviewed'].includes(status) && f.status !== status) return false;
+      if (status === 'missing' && f.mandatory === 'optional') return false;
+      if (ql && !`${f.label} ${f.id}`.toLowerCase().includes(ql)) return false;
+      return true;
+    });
+  }, [result, q, status, group]);
+  const groups = Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[];
+  const count = (k: string) => Object.values(result.fields).filter((f) => (k === 'attention' ? ['conflict', 'missing', 'low-confidence'].includes(f.status) && !(f.status === 'missing' && f.mandatory === 'optional') : f.status === k)).length;
+
+  return (
+    <div className={`page ${sel ? 'with-drawer' : ''}`}>
+      <div className="page-head">
+        <div>
+          <h2>Extracted fields</h2>
+          <p className="muted">
+            Each value shows its status, confidence and source page. Open a row to see every reading, why one was used or set aside, and to resolve, confirm or correct it.
+          </p>
+        </div>
+      </div>
+      <div className="filters">
+        <input className="search" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          {FILTERS.map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+              {['attention', 'conflict', 'low-confidence'].includes(k) ? ` (${count(k)})` : ''}
+            </option>
+          ))}
+        </select>
+        <select value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="all">All groups</option>
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {GROUP_LABELS[g]}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">{rows.length} shown</span>
+      </div>
+      {rows.length === 0 ? (
+        <Empty>No fields match.</Empty>
+      ) : (
+        <div className="table-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Period</th>
+                <th>Value</th>
+                <th>Status</th>
+                <th>Conf.</th>
+                <th>Source</th>
+                <th>Readings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((f) => (
+                <tr key={f.id} className={`clickable ${sel === f.id ? 'selected' : ''}`} onClick={() => setSel(f.id)}>
+                  <td>
+                    <div>{f.label}</div>
+                    <div className="muted small">{GROUP_LABELS[f.group]}</div>
+                  </td>
+                  <td>{f.period ? periodLabel(f.period) : ''}</td>
+                  <td className="val">
+                    <div className="clamp">
+                      {f.status === 'missing' ? <span className="muted">not found</span> : f.status === 'not-applicable' ? <span className="muted">n/a</span> : f.status === 'conflict' && f.conflict ? <ConflictValues f={f} /> : <FieldValueText f={f} />}
+                    </div>
+                  </td>
+                  <td>
+                    <StatusChip status={f.status} />
+                  </td>
+                  <td>{f.status === 'missing' || f.status === 'not-applicable' ? '' : `${Math.round(f.confidence * 100)}%`}</td>
+                  <td>{f.override ? <span className="muted small">{f.override.by}</span> : f.primary ? <Cite c={f.primary.citation} rawText={f.primary.rawText} /> : null}</td>
+                  <td>{f.candidates.length || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {sel && <FieldPanel id={sel} onClose={() => setSel(null)} />}
+    </div>
+  );
+}

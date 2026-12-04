@@ -1,0 +1,380 @@
+// Table reader for text PDFs and OCR output.
+// Finds blocks of lines with right-aligned numeric columns, reconstructs row labels
+// (including wrapped labels), reads the column headers above and maps them to periods.
+
+import type { Cell, Line, ParsedPage } from '../types';
+import { detectScale, MoneyScale, parseNumber, ParsedNumber } from '../util/numbers';
+import { periodFromHeader, Period } from '../catalog/periods';
+import { matchLabel, LabelSpec, norm } from '../util/text';
+
+export interface TCell {
+  text: string;
+  parsed: ParsedNumber;
+  x0: number;
+  x1: number;
+  y: number;
+}
+
+export interface TRow {
+  label: string;
+  group: string | null; // nearest heading above inside the table ("Expenses", "Current assets")
+  values: (TCell | null)[];
+  extra: Cell[]; // non-numeric cells inside the numeric zone (units, notes)
+  y: number;
+  yTop: number;
+  x0: number;
+  x1: number;
+}
+
+export interface TColumn {
+  right: number;
+  x0: number;
+  x1: number;
+  header: string;
+  period: Period | null;
+}
+
+export interface Table {
+  page: number;
+  printedPage: string | null;
+  caption: string;
+  scale: MoneyScale | null;
+  columns: TColumn[];
+  rows: TRow[];
+  headerText: string;
+  bbox: [number, number, number, number];
+}
+
+export interface ReadOptions {
+  minNumericCols?: number; // a line needs this many numeric cells to count as a data row
+  columnTol?: number; // points
+}
+
+const YEARISH = /^(?:fiscal\s*|fy\s*'?)?(19|20)\d{2}[#*^]*$/i;
+
+/** A line made only of year tokens ("2026 2025 2024") is a column header, not data. */
+export function isYearHeaderLine(line: Line): boolean {
+  const cells = line.cells.map((c) => c.text.trim()).filter(Boolean);
+  if (!cells.length) return false;
+  const years = cells.filter((t) => YEARISH.test(t));
+  const words = cells.filter((t) => !YEARISH.test(t));
+  return years.length >= 1 && words.every((w) => /^(as at|as on|march|june|september|december|ended|for the|year|period|\d{1,2},?)/i.test(w) || w.length < 3);
+}
+
+function numericCellsOf(line: Line, labelMaxX: number | null): Cell[] {
+  return line.cells.filter((c) => {
+    if (labelMaxX !== null && c.x1 < labelMaxX) return false;
+    const p = parseNumber(c.text);
+    return p.value !== null || p.isDash || p.isNA;
+  });
+}
+
+function median(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Cluster x positions; returns cluster centres sorted ascending with support counts. */
+function cluster(xs: number[], tol: number): { c: number; n: number; min: number; max: number }[] {
+  const s = [...xs].sort((a, b) => a - b);
+  const out: { c: number; n: number; min: number; max: number; sum: number }[] = [];
+  for (const x of s) {
+    const last = out[out.length - 1];
+    if (last && x - last.max <= tol) {
+      last.n++;
+      last.sum += x;
+      last.max = x;
+      last.c = last.sum / last.n;
+    } else out.push({ c: x, n: 1, min: x, max: x, sum: x });
+  }
+  return out.map(({ c, n, min, max }) => ({ c, n, min, max }));
+}
+
+/**
+ * Read all tables on a page. A data line is a line whose leftmost numeric cell starts
+ * right of a label, or a line made only of numbers (a wrapped label sits above it).
+ */
+export function readTables(page: ParsedPage, opts: ReadOptions = {}): Table[] {
+  const minCols = opts.minNumericCols ?? 2;
+  const tol = opts.columnTol ?? 7;
+  const lines = page.lines;
+  // 1. data lines
+  const isData = lines.map((ln) => {
+    if (isYearHeaderLine(ln)) return false;
+    const nums = numericCellsOf(ln, null);
+    if (nums.length < minCols) return false;
+    // ignore prose lines that happen to contain numbers: require numbers to make up the right part
+    const lastText = [...ln.cells].reverse().find((c) => !numericCellsOf({ ...ln, cells: [c] }, null).length);
+    const firstNum = nums[0];
+    if (lastText && lastText.x0 > firstNum.x1 + 2 && ln.cells.length > nums.length + 2) {
+      // text after numbers (e.g. units column) is allowed only if short
+      const trailingText = ln.cells.filter((c) => c.x0 > firstNum.x1 && !nums.includes(c));
+      if (trailingText.some((c) => c.text.length > 25)) return false;
+    }
+    return true;
+  });
+  // 2. segment into blocks of nearby data lines
+  const spacing = median(
+    lines
+      .slice(1)
+      .map((ln, i) => lines[i].y - ln.y)
+      .filter((d) => d > 0 && d < 40),
+  ) || 11;
+  const blocks: number[][] = [];
+  let cur: number[] = [];
+  let lastDataIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (!isData[i]) continue;
+    if (cur.length && lastDataIdx >= 0) {
+      const gapY = lines[lastDataIdx].y - lines[i].y;
+      const between = i - lastDataIdx - 1;
+      if (gapY > spacing * 4.2 || between > 6) {
+        blocks.push(cur);
+        cur = [];
+      }
+    }
+    cur.push(i);
+    lastDataIdx = i;
+  }
+  if (cur.length) blocks.push(cur);
+
+  const tables: Table[] = [];
+  for (const block of blocks) {
+    const t = buildTable(page, block, tol, spacing, isData);
+    if (!t) continue;
+    // a block without readable headers inherits periods from the previous table on the page
+    const prev = tables[tables.length - 1];
+    if (prev && t.columns.every((c) => !c.period)) {
+      for (const c of t.columns) {
+        const match = prev.columns.find((pc) => Math.abs(pc.right - c.right) <= tol * 1.5);
+        if (match) {
+          c.period = match.period;
+          if (!c.header) c.header = match.header;
+        }
+      }
+      if (!t.scale) t.scale = prev.scale;
+    }
+    tables.push(t);
+  }
+  return tables;
+}
+
+function buildTable(page: ParsedPage, block: number[], tol: number, spacing: number, dataFlags?: boolean[]): Table | null {
+  const lines = page.lines;
+  const first = block[0];
+  const last = block[block.length - 1];
+  // column clustering on right edges of numeric cells
+  const rights: number[] = [];
+  for (const i of block) for (const c of numericCellsOf(lines[i], null)) rights.push(c.x1);
+  const clusters = cluster(rights, tol).filter((k) => k.n >= Math.max(1, Math.ceil(block.length * 0.15)));
+  if (!clusters.length) return null;
+  // Remove clusters that are really label-zone numbers (e.g. "S. No." column) - leftmost cluster
+  // whose cells are short integers at the far left of the page.
+  let cols = clusters;
+  const leftMost = cols[0];
+  const leftCells = block.flatMap((i) => numericCellsOf(lines[i], null).filter((c) => Math.abs(c.x1 - leftMost.c) <= tol));
+  const pageLeft = Math.min(...block.map((i) => lines[i].x0));
+  if (cols.length > 1 && leftCells.every((c) => /^\d{1,3}\.?$/.test(c.text)) && leftMost.c - pageLeft < 40) {
+    cols = cols.slice(1);
+  }
+  const columns: TColumn[] = cols.map((k) => ({ right: k.c, x0: Infinity, x1: -Infinity, header: '', period: null }));
+  const zoneLeft = () => Math.min(...columns.map((c) => c.x0));
+
+  // assign cells
+  const rows: TRow[] = [];
+  let group: string | null = null;
+  let pendingLabel: { text: string; y: number; x0: number }[] = [];
+  const startIdx = Math.max(0, first);
+  for (let i = startIdx; i <= last; i++) {
+    const ln = lines[i];
+    const nums = numericCellsOf(ln, null);
+    const assigned: (TCell | null)[] = columns.map(() => null);
+    const used = new Set<Cell>();
+    for (const c of nums) {
+      let best = -1;
+      let bestD = Infinity;
+      columns.forEach((col, ci) => {
+        const d = Math.abs(c.x1 - col.right);
+        if (d < bestD) {
+          bestD = d;
+          best = ci;
+        }
+      });
+      if (best >= 0 && bestD <= tol * 1.6 && !assigned[best]) {
+        assigned[best] = { text: c.text, parsed: parseNumber(c.text), x0: c.x0, x1: c.x1, y: c.y };
+        used.add(c);
+        columns[best].x0 = Math.min(columns[best].x0, c.x0);
+        columns[best].x1 = Math.max(columns[best].x1, c.x1);
+      }
+    }
+    const hasValues = assigned.some((v) => v);
+    const firstColX = Math.min(...nums.filter((c) => used.has(c)).map((c) => c.x0), Infinity);
+    const labelCells = ln.cells.filter((c) => !used.has(c) && c.x1 <= (Number.isFinite(firstColX) ? firstColX + 1 : Infinity));
+    const extra = ln.cells.filter((c) => !used.has(c) && !labelCells.includes(c));
+    const labelText = labelCells.map((c) => c.text).join(' ').trim();
+    if (!hasValues || !isDataLike(ln, used)) {
+      // label-only line inside the block
+      if (labelText) {
+        const prev = rows[rows.length - 1];
+        const looksContinuation =
+          prev &&
+          pendingLabel.length === 0 &&
+          /^[a-z(]/.test(labelText) &&
+          prev.y - ln.y < spacing * 1.6;
+        if (looksContinuation) {
+          prev.label = `${prev.label} ${labelText}`.trim();
+        } else {
+          pendingLabel.push({ text: labelText, y: ln.y, x0: ln.x0 });
+        }
+      }
+      continue;
+    }
+    let label = labelText;
+    if (pendingLabel.length) {
+      // pending lines directly above belong to this row if they are close; otherwise they are a heading
+      const close = pendingLabel.filter((p) => p.y - ln.y < spacing * (pendingLabel.length + 1.2));
+      const heading = pendingLabel.filter((p) => !close.includes(p));
+      if (heading.length) group = heading.map((h) => h.text).join(' ');
+      if (!label && close.length) label = close.map((p) => p.text).join(' ');
+      else if (close.length && label) {
+        // a close pending line above a labelled row: either a heading or the first half of the label
+        const joined = close.map((p) => p.text).join(' ');
+        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || /^[a-z]/.test(label)) label = `${joined} ${label}`;
+        else group = joined;
+      }
+      pendingLabel = [];
+    }
+    rows.push({
+      label: label.replace(/\s+/g, ' ').trim(),
+      group,
+      values: assigned,
+      extra,
+      y: ln.y,
+      yTop: ln.y + ln.h,
+      x0: ln.x0,
+      x1: ln.x1,
+    });
+  }
+  if (!rows.length) return null;
+  for (const col of columns) {
+    if (!Number.isFinite(col.x0)) {
+      col.x0 = col.right - 30;
+      col.x1 = col.right;
+    }
+  }
+
+  // header lines above the first data row (stop at another table's data lines)
+  const headerLines: Line[] = [];
+  const topY = lines[first].y;
+  for (let i = first - 1; i >= 0 && headerLines.length < 9; i--) {
+    const ln = lines[i];
+    if (ln.y - topY > spacing * 9) break;
+    if (dataFlags && dataFlags[i]) break;
+    const words = ln.text.split(/\s+/).length;
+    const wide = ln.x1 - ln.x0 > page.width * 0.72;
+    if (wide && words > 14 && !/\b(19|20)\d{2}\b/.test(ln.text)) break; // prose paragraph
+    headerLines.push(ln);
+  }
+  headerLines.reverse();
+  const left = zoneLeft();
+  const own: string[][] = columns.map(() => []);
+  const span: string[][] = columns.map(() => []);
+  for (const hl of headerLines) {
+    for (const c of hl.cells) {
+      if (c.x1 < left - 4) continue;
+      const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - 10, col.right + 4) ? ci : -1)).filter((ci) => ci >= 0);
+      if (overl.length === 1) own[overl[0]].push(c.text);
+      else for (const ci of overl) span[ci].push(c.text);
+    }
+  }
+  // Header cells centred over a column but narrower than it may miss the overlap test
+  columns.forEach((col, ci) => {
+    if (own[ci].length) return;
+    const cx = (col.x0 + col.right) / 2;
+    let best: Cell | null = null;
+    let bd = Infinity;
+    for (const hl of headerLines)
+      for (const c of hl.cells) {
+        const d = Math.abs((c.x0 + c.x1) / 2 - cx);
+        if (d < bd && d < 30 && c.x1 - c.x0 < (col.right - col.x0) * 2.5) {
+          bd = d;
+          best = c;
+        }
+      }
+    if (best) own[ci].push(best.text);
+  });
+  columns.forEach((col, ci) => {
+    col.header = [...span[ci], ...own[ci]].join(' ').trim();
+    col.period = periodFromHeader(own[ci].join(' '), span[ci].join(' ')) ?? periodFromHeader(col.header, '');
+  });
+  // caption and scale: look a few lines above the header block
+  const capLines: string[] = [];
+  const startCap = first - headerLines.length - 1;
+  for (let i = startCap; i >= 0 && i >= startCap - 4; i--) capLines.push(lines[i].text);
+  const headerText = headerLines.map((h) => h.text).join(' | ');
+  const scale = detectScale([headerText, ...capLines].join(' ')) ?? detectScale(page.text.slice(0, 600));
+  const caption = capLines.find((t) => t.length > 12 && !/^\(.*\)$/.test(t.trim())) ?? capLines[0] ?? '';
+
+  return {
+    page: page.pageNo,
+    printedPage: page.printedPage,
+    caption,
+    scale,
+    columns,
+    rows,
+    headerText,
+    bbox: [Math.min(...rows.map((r) => r.x0)), lines[last].y - 2, Math.max(...rows.map((r) => r.x1)), lines[first].y + 12],
+  };
+}
+
+function isDataLike(ln: Line, used: Set<Cell>): boolean {
+  // A line of prose with a couple of numbers is not a table row.
+  const textCells = ln.cells.filter((c) => !used.has(c));
+  const textLen = textCells.reduce((s, c) => s + c.text.length, 0);
+  return !(textLen > 140 && used.size < 2);
+}
+
+function overlap(a0: number, a1: number, b0: number, b1: number): boolean {
+  return Math.min(a1, b1) - Math.max(a0, b0) > -1;
+}
+
+// ---------------------------------------------------------------------------
+// Query helpers
+// ---------------------------------------------------------------------------
+
+export interface RowMatch {
+  table: Table;
+  row: TRow;
+  score: number;
+}
+
+export function findRows(tables: Table[], spec: LabelSpec): RowMatch[] {
+  const out: RowMatch[] = [];
+  for (const t of tables)
+    for (const r of t.rows) {
+      const s = matchLabel(r.label, spec);
+      if (s > 0) out.push({ table: t, row: r, score: s });
+    }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** Value of a row for a given period key (null when the column is absent). */
+export function valueFor(table: Table, row: TRow, periodKey: string): TCell | null {
+  const idx = table.columns.findIndex((c) => c.period?.key === periodKey);
+  if (idx < 0) return null;
+  return row.values[idx] ?? null;
+}
+
+export function tablePeriods(table: Table): string[] {
+  return table.columns.map((c) => c.period?.key).filter((k): k is string => !!k);
+}
+
+export function rowText(row: TRow): string {
+  return `${row.label} ${row.values.map((v) => v?.text ?? '').join(' ')}`.trim();
+}
+
+export function tableHas(table: Table, phrase: string): boolean {
+  return norm(`${table.caption} ${table.headerText}`).includes(norm(phrase));
+}

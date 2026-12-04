@@ -1,0 +1,74 @@
+// Parse any supported input into the ParsedDocument model: PDFs (text layer, OCR for scanned
+// pages), JSON public-data snapshots and XLSX workbooks.
+
+import type { ParsedDocument, SourceDocument } from '../types';
+import { parsePdf, PdfParseOptions } from '../pdf/load';
+import { readWorkbook, workbookText } from './workbook';
+import type { Snapshot } from '../extract/snapshot';
+
+export interface ParseOptions {
+  ocr?: PdfParseOptions['ocr'];
+  /** Override the OCR language ('eng', 'hin+eng'); null means "do not OCR". */
+  ocrLang?: string | null;
+  onProgress?: PdfParseOptions['onProgress'];
+}
+
+const LANG_HINTS: [RegExp, string | null, string][] = [
+  [/jansatta|hindi|navbharat|dainik|amar\s*ujala|rashtriya\s*sahara/i, 'hin+eng', 'Hindi edition: OCR in Hindi and English'],
+  [/vishwavani|kannada|prajavani|vijay\s*karnataka|udayavani/i, null, 'Kannada edition: Kannada OCR data is not installed, so no values are read from it'],
+  [/marathi|loksatta|sakal|gujarat|sandesh|tamil|telugu|bengali|anandabazar|malayalam/i, null, 'Regional-language edition: OCR language data is not installed, so no values are read from it'],
+];
+
+export function ocrLanguageFor(fileName: string): { lang: string | null; note: string | null } {
+  for (const [re, lang, note] of LANG_HINTS) if (re.test(fileName)) return { lang, note };
+  return { lang: 'eng', note: null };
+}
+
+/** "..._12.10.2026.pdf" -> 2026-10-12 (Indian day-month-year order). */
+export function dateFromFileName(fileName: string): string | null {
+  const m = /(?:^|[^\d])(\d{2})[._-](\d{2})[._-](20\d{2})(?:[^\d]|$)/.exec(fileName);
+  if (!m) return null;
+  const [d, mo, y] = [+m[1], +m[2], +m[3]];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts: ParseOptions = {}): Promise<ParsedDocument> {
+  const mt = doc.mediaType;
+  if (mt === 'application/json') {
+    const json = JSON.parse(new TextDecoder().decode(bytes));
+    if (json && json.kind === 'public-snapshot') {
+      const snap = json as Snapshot;
+      doc.retrievedAt = snap.retrievedAt ?? doc.retrievedAt ?? null;
+      doc.dataAsOf = snap.dataAsOf ?? doc.dataAsOf ?? null;
+      doc.sourceUrl = snap.url ?? doc.sourceUrl ?? null;
+      if (snap.source) doc.sourceOwner = snap.source;
+      if (snap.title) doc.title = snap.title;
+      doc.versionLabel = `retrieved ${snap.retrievedAt?.slice(0, 16).replace('T', ' ') ?? 'n/a'}`;
+      doc.versionDate = snap.dataAsOf?.slice(0, 10) ?? null;
+      if (snap.dataAsOfNote) doc.notes = [...(doc.notes ?? []), snap.dataAsOfNote];
+    }
+    return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], structured: json, warnings: [] };
+  }
+  if (/spreadsheetml/.test(mt)) {
+    const wb = await readWorkbook(bytes);
+    doc.pageCount = wb.sheets.length;
+    const warnings: string[] = [];
+    if (!wb.sheets.length) warnings.push('Workbook has no sheets.');
+    return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], structured: wb, warnings, ...(workbookText(wb) ? {} : {}) };
+  }
+  if (mt === 'application/pdf') {
+    const hint = ocrLanguageFor(doc.fileName);
+    const lang = opts.ocrLang !== undefined ? opts.ocrLang : hint.lang;
+    const ocr = lang === null ? 'off' : opts.ocr ?? 'auto';
+    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', onProgress: opts.onProgress });
+    doc.pageCount = parsed.pages.length;
+    doc.ocrPages = parsed.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNo);
+    if (hint.note) parsed.warnings.push(hint.note);
+    const textless = parsed.pages.filter((p) => p.text.replace(/\s/g, '').length < 20).length;
+    if (textless && lang === null) parsed.warnings.push(`${textless} of ${parsed.pages.length} pages have no text layer and were not OCR'd.`);
+    if (!doc.versionDate) doc.versionDate = dateFromFileName(doc.fileName);
+    return parsed;
+  }
+  return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], warnings: [`Unsupported file type ${mt}; registered for reference only.`] };
+}

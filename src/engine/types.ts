@@ -1,0 +1,500 @@
+// Core domain types for VeriIPO.
+// Everything the engine produces is plain JSON-serialisable data so a case can be
+// saved, exported, diffed between versions and replayed.
+
+export type DocType =
+  | 'RHP'
+  | 'DRHP'
+  | 'ABRIDGED_PROSPECTUS'
+  | 'ANCHOR_ALLOCATION'
+  | 'EXCHANGE_ISSUE_INFO'
+  | 'PRICE_BAND_AD'
+  | 'RATING_RATIONALE'
+  | 'INVESTMENT_POLICY'
+  | 'EXPOSURE_SUMMARY'
+  | 'PUBLIC_SNAPSHOT'
+  | 'PREVIOUS_NOTE'
+  | 'OUTPUT_TEMPLATE'
+  | 'OTHER';
+
+export type Confidentiality = 'PUBLIC' | 'INTERNAL' | 'CONFIDENTIAL' | 'RESTRICTED';
+
+export type Board = 'MAINBOARD' | 'SME';
+
+/** Units used across fields and metrics. Money is always stored in rupees (INR). */
+export type Unit =
+  | 'INR' // absolute rupees (money)
+  | 'INR_PER_SHARE'
+  | 'SHARES'
+  | 'PCT' // percent number, 12.5 means 12.5 %
+  | 'TIMES' // multiple, x
+  | 'DAYS'
+  | 'COUNT'
+  | 'DATE' // ISO yyyy-mm-dd
+  | 'TEXT'
+  | 'LIST' // string[]
+  | 'TABLE'; // TableValue
+
+export interface TableValue {
+  columns: string[];
+  rows: (string | number | null)[][];
+}
+
+export type FieldValue = number | string | string[] | TableValue | null;
+
+export interface SourceDocument {
+  docId: string;
+  fileName: string;
+  docType: DocType;
+  title: string;
+  versionLabel: string;
+  versionDate: string | null; // ISO date of the document version (e.g. RHP date)
+  sourceOwner: string;
+  confidentiality: Confidentiality;
+  checksumSha256: string;
+  sizeBytes: number;
+  mediaType: string;
+  ingestedAt: string; // ISO timestamp
+  ingestedBy: string;
+  pageCount: number;
+  ocrPages: number[];
+  hierarchyRank: number; // 1 = highest authority
+  retrievedAt?: string | null; // snapshots: when the data was captured
+  dataAsOf?: string | null; // snapshots: the time the data refers to
+  sourceUrl?: string | null;
+  approvalStatus?: 'approved' | 'pending' | 'rejected';
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  notes?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Parsed document model
+// ---------------------------------------------------------------------------
+
+export interface Cell {
+  text: string;
+  x0: number;
+  x1: number;
+  y: number; // baseline, PDF user space (origin bottom-left)
+  h: number; // text height
+  conf?: number; // OCR confidence 0..100
+}
+
+export interface Line {
+  y: number;
+  x0: number;
+  x1: number;
+  h: number;
+  text: string;
+  cells: Cell[];
+}
+
+export interface ParsedPage {
+  pageNo: number; // 1-based physical page
+  printedPage: string | null; // page number printed on the page, if any
+  width: number;
+  height: number;
+  lines: Line[];
+  text: string;
+  source: 'text' | 'ocr';
+  ocrConfidence?: number;
+  section?: string | null;
+}
+
+export interface ParsedDocument {
+  docId: string;
+  pages: ParsedPage[];
+  /** Map from printed page label to physical page number (when detectable). */
+  printedPageIndex: Record<string, number>;
+  /** Detected sections (from table of contents or headings). */
+  sections: SectionRange[];
+  /** Structured payload for non-PDF inputs (JSON snapshots, spreadsheets). */
+  structured?: unknown;
+  warnings: string[];
+}
+
+export interface SectionRange {
+  title: string;
+  startPage: number; // physical
+  endPage: number; // physical, inclusive
+  level: number;
+}
+
+// ---------------------------------------------------------------------------
+// Extraction
+// ---------------------------------------------------------------------------
+
+export type FieldGroup =
+  | 'issuer'
+  | 'rating'
+  | 'issue'
+  | 'capital'
+  | 'objects'
+  | 'financial'
+  | 'kpi'
+  | 'valuation'
+  | 'anchor'
+  | 'market'
+  | 'risk'
+  | 'policy'
+  | 'exposure'
+  | 'deal';
+
+export type Mandatory = 'critical' | 'non-critical' | 'optional';
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  group: FieldGroup;
+  unit: Unit;
+  periodic?: boolean; // value per financial period
+  periods?: 'annual' | 'annual+stub';
+  mandatory: Mandatory;
+  applicableTo: Board[];
+  changeable?: boolean; // market information that goes stale
+  freshnessHours?: number; // for changeable data
+  confidentiality?: Confidentiality;
+  description?: string;
+  /** Relative tolerance used when comparing values from different sources. */
+  tolerance?: number;
+  /** Absolute tolerance (in field units) used when comparing values. */
+  absTolerance?: number;
+  /** Only applicable for an issue with a fresh issue / with anchor etc. */
+  condition?: 'freshIssue' | 'ofs' | 'anchor' | 'postListing' | 'employeeReservation' | 'afterOpen';
+  /** 'none' for descriptive text that sources word differently (never a conflict). */
+  compare?: 'value' | 'none';
+  /** For changeable data: the value becomes final after the date held in this field (e.g. subscription after issue close). */
+  finalAfter?: string;
+}
+
+export interface Citation {
+  docId: string;
+  fileName: string;
+  docType: DocType;
+  page: number | null; // physical page (null for structured sources)
+  printedPage?: string | null;
+  section?: string | null;
+  excerpt: string;
+  bbox?: [number, number, number, number] | null; // x0, y0, x1, y1 in PDF points
+  locator?: string; // e.g. "Table: Summary of restated consolidated statement of profit and loss"
+}
+
+export type ExtractionMethod = 'table' | 'pattern' | 'snapshot' | 'ocr' | 'spreadsheet' | 'derived-in-source' | 'manual';
+
+export interface Candidate {
+  id: string;
+  fieldKey: string;
+  period?: string | null;
+  value: FieldValue;
+  unit: Unit;
+  rawText: string;
+  citation: Citation;
+  confidence: number; // 0..1
+  method: ExtractionMethod;
+  hierarchyRank: number;
+  observedAt?: string | null; // when the source says the value is as of
+  notes?: string[];
+  /** Unit of the last disclosed digit in field units (e.g. 10,000 INR for a figure given to 0.01 million). */
+  precision?: number | null;
+}
+
+export type FieldStatus =
+  | 'validated' // two or more independent sources agree, or a source passed all validations
+  | 'single-source'
+  | 'low-confidence'
+  | 'conflict'
+  | 'missing'
+  | 'not-applicable'
+  | 'reviewer-corrected'
+  | 'reviewer-resolved'
+  | 'analyst-input';
+
+export interface ValidationResult {
+  status: 'pass' | 'warn' | 'fail';
+  messages: string[];
+}
+
+export interface FieldRecord {
+  id: string; // fieldKey or fieldKey@period
+  fieldKey: string;
+  label: string;
+  group: FieldGroup;
+  period: string | null;
+  value: FieldValue;
+  unit: Unit;
+  status: FieldStatus;
+  validation: ValidationResult;
+  confidence: number;
+  mandatory: Mandatory;
+  primary: Candidate | null;
+  candidates: Candidate[];
+  conflict?: ConflictInfo | null;
+  override?: Override | null;
+  stale?: StalenessInfo | null;
+  changeable?: boolean;
+  confidentiality: Confidentiality;
+  /** Candidates not used, with the reason (post-dated, snapshot not approved, OCR outlier...). */
+  setAside?: SetAsideCandidate[];
+  /** Agreement, tolerance and cross-check notes shown to the reviewer. */
+  notes?: string[];
+  applicability?: string | null;
+}
+
+export interface SetAsideCandidate {
+  candidateId: string;
+  reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier';
+  detail: string;
+}
+
+export interface ConflictInfo {
+  values: { value: FieldValue; candidateIds: string[]; sources: string[] }[];
+  proposedCandidateId: string | null; // by source hierarchy; never applied silently
+  material: boolean;
+  explanation?: string | null;
+}
+
+export interface StalenessInfo {
+  dataAsOf: string | null;
+  retrievedAt: string | null;
+  ageHours: number | null;
+  status: 'fresh' | 'stale' | 'post-dated' | 'unknown';
+  message: string;
+}
+
+export interface Override {
+  eventId: string;
+  kind: 'correction' | 'selection' | 'analyst-input';
+  value: FieldValue;
+  unit: Unit;
+  reason: string;
+  source?: string | null;
+  candidateId?: string | null;
+  by: string;
+  at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Calculations
+// ---------------------------------------------------------------------------
+
+export type MetricStatus =
+  | 'ok'
+  | 'missing-input'
+  | 'div-by-zero'
+  | 'negative-denominator'
+  | 'non-comparable-period'
+  | 'input-unresolved'
+  | 'not-applicable';
+
+export interface MetricInput {
+  ref: string; // field id or metric id
+  label: string;
+  value: number | null;
+  unit: Unit;
+  period: string | null;
+  kind: 'field' | 'metric' | 'parameter';
+  status?: string;
+  citation?: Citation | null;
+}
+
+export interface MetricRecord {
+  id: string; // metricKey@period
+  key: string;
+  label: string;
+  category: 'growth' | 'profitability' | 'leverage' | 'returns' | 'liquidity' | 'efficiency' | 'valuation' | 'issue' | 'anchor' | 'exposure' | 'market';
+  period: string | null;
+  value: number | null;
+  unit: Unit;
+  formula: string;
+  /** spreadsheet formula template: {i} = input i, {*} = all inputs, {p:name} = case parameter */
+  xl?: string | null;
+  inputs: MetricInput[];
+  status: MetricStatus;
+  messages: string[];
+  /** Value reported by the issuer for the same metric (e.g. KPI table), for reconciliation. */
+  reported?: { value: number; citation: Citation; difference: number; withinTolerance: boolean } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Policy compliance
+// ---------------------------------------------------------------------------
+
+export type ComplianceStatus = 'pass' | 'fail' | 'conditional' | 'manual-review' | 'not-applicable';
+
+export interface ComplianceRecord {
+  ruleId: string;
+  rule: string;
+  category: 'eligibility' | 'concentration' | 'limit' | 'risk-control';
+  mandatory: boolean;
+  clause: string; // e.g. "Clause 4.1"
+  clauseText: string | null; // as read from the policy document
+  clausePage: number | null;
+  threshold: string;
+  thresholdValue: number | string | null;
+  actual: string;
+  actualValue: number | string | null;
+  status: ComplianceStatus;
+  reasons: string[];
+  /** the main finding in one sentence (the deciding reason) */
+  finding?: string | null;
+  inputs: MetricInput[];
+  utilisation?: { limit: number; used: number; proposed: number; total: number; headroom: number; utilisationPct: number; unit: Unit } | null;
+  reviewerNote?: string | null;
+  policyTextVerified: boolean;
+}
+
+export interface ComplianceSummary {
+  policyVersion: string | null;
+  policyEffectiveDate: string | null;
+  policyVerified: boolean;
+  conclusionBlocked: boolean;
+  blockReasons: string[];
+  counts: Record<ComplianceStatus, number>;
+  indicativeOutcome: string; // never a decision; e.g. "All mandatory checks pass" / "Breach - IC exception approval required"
+}
+
+// ---------------------------------------------------------------------------
+// Exceptions
+// ---------------------------------------------------------------------------
+
+export type ExceptionType =
+  | 'missing-field'
+  | 'conflict'
+  | 'stale-market-data'
+  | 'unsupported-calculation'
+  | 'low-confidence'
+  | 'policy-breach'
+  | 'policy-uncertain'
+  | 'validation-failure'
+  | 'post-dated-data'
+  | 'source-not-approved'
+  | 'ocr-set-aside';
+
+export type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+export interface ExceptionRecord {
+  id: string;
+  type: ExceptionType;
+  severity: Severity;
+  title: string;
+  detail: string;
+  fieldId?: string | null;
+  metricId?: string | null;
+  ruleId?: string | null;
+  citations: Citation[];
+  status: 'open' | 'resolved' | 'accepted';
+  resolution?: { by: string; at: string; rationale: string; selectedValue?: FieldValue; source?: string | null; eventId: string } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Review workflow, audit and versions
+// ---------------------------------------------------------------------------
+
+export type Role = 'analyst' | 'reviewer' | 'approver' | 'auditor' | 'viewer';
+
+export interface User {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export type ReviewEventType =
+  | 'case-created'
+  | 'document-ingested'
+  | 'document-removed'
+  | 'snapshot-approved'
+  | 'snapshot-rejected'
+  | 'pipeline-run'
+  | 'field-corrected'
+  | 'conflict-resolved'
+  | 'exception-accepted'
+  | 'exception-reopened'
+  | 'analyst-input'
+  | 'parameter-changed'
+  | 'comment-added'
+  | 'section-approved'
+  | 'section-returned'
+  | 'note-submitted'
+  | 'note-approved'
+  | 'note-returned'
+  | 'outputs-generated'
+  | 'export'
+  | 'narrative-edited';
+
+export interface ReviewEvent {
+  id: string;
+  seq: number;
+  type: ReviewEventType;
+  at: string;
+  actor: { id: string; name: string; role: Role | 'system' };
+  target?: { kind: 'field' | 'exception' | 'section' | 'document' | 'case' | 'parameter' | 'note' | 'metric' | 'rule'; id: string } | null;
+  before?: FieldValue | Record<string, unknown> | null;
+  after?: FieldValue | Record<string, unknown> | null;
+  reason?: string | null;
+  source?: string | null;
+  payload?: Record<string, unknown> | null;
+  version: number; // case version after this event
+}
+
+// ---------------------------------------------------------------------------
+// IC note
+// ---------------------------------------------------------------------------
+
+export type ContentLabel = 'extracted-fact' | 'system-calculation' | 'ai-narrative' | 'analyst-input' | 'policy-check';
+
+export interface NoteItem {
+  label: ContentLabel;
+  text: string;
+  refs: string[]; // field / metric / rule ids
+  citations: Citation[];
+  status?: string;
+  /** structured form of a fact or calculation, for tables in the exports */
+  parts?: { name: string; value: string; formula?: string };
+}
+
+export interface NoteTable {
+  /** table builder id (policy-checks, utilisation, ...) */
+  id?: string;
+  title: string;
+  columns: string[];
+  /** refs: field / metric: / rule: / doc: ids behind the row, used for access masking */
+  rows: { cells: string[]; label?: ContentLabel; citations?: Citation[]; emphasis?: boolean; refs?: string[] }[];
+  note?: string;
+}
+
+export interface NoteSection {
+  id: string;
+  title: string;
+  order: number;
+  applicable: boolean;
+  verifiedFacts: NoteItem[];
+  calculatedFacts: NoteItem[];
+  narrative: NoteItem[];
+  tables: NoteTable[];
+  sources: Citation[];
+  reviewerStatus: 'draft' | 'approved' | 'returned';
+  /** last sign-off on the section; stale says why an earlier approval no longer stands */
+  review?: { status: 'approved' | 'returned'; by: string; at: string; version: number; note: string | null; stale: string | null } | null;
+  /** field ids the section depends on (directly or through calculations and checks), for maker-checker */
+  fieldRefs?: string[];
+  populated: boolean;
+  missing: string[];
+}
+
+export interface CaseParameters {
+  appraisalDate: string; // ISO date the note is prepared as of
+  proposedAmountInr: number | null;
+  bidCategory: 'QIB' | 'ANCHOR' | 'NII';
+  bidPrice: number | null; // INR per share; default = cap price
+  board: Board;
+  freshnessHoursDefault: number;
+  exposureStaleDays: number;
+  conflictTolerancePct: number;
+  lowConfidenceThreshold: number;
+  narrativeProvider: 'extractive' | 'claude';
+  /** Post-listing reviews: price paid per share (defaults to the final issue price, then the bid price). */
+  acquisitionPrice?: number | null;
+  /** Shares actually allotted to the bank (post-allotment reviews); defaults to the proposed shares. */
+  allottedShares?: number | null;
+}

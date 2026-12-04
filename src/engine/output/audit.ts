@@ -1,0 +1,134 @@
+// Audit export (JSON with a hash chain over the event log) and CSV registers (exceptions,
+// events). The hash chain lets an auditor confirm the log was not edited: each event's hash
+// covers the previous hash and the event itself.
+
+import type { CaseResult } from '../pipeline';
+import type { ReviewEvent } from '../types';
+import { AccessIndex, canSee, maskText, ROLE_LABELS } from '../security/access';
+import { citeLabel, sourceKeys, type ExportUser } from './noteModel';
+import { EXCEPTION_TYPE_LABELS } from '../exceptions/build';
+import { sha256Hex } from '../util/hash';
+
+/** JSON with object keys sorted, so the same content always hashes the same. */
+export function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+const enc = new TextEncoder();
+
+export async function hashChain(events: ReviewEvent[]): Promise<{ event: ReviewEvent; prevHash: string; hash: string }[]> {
+  let prev = '0'.repeat(64);
+  const out: { event: ReviewEvent; prevHash: string; hash: string }[] = [];
+  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    const hash = await sha256Hex(enc.encode(prev + canonicalJson(e)));
+    out.push({ event: e, prevHash: prev, hash });
+    prev = hash;
+  }
+  return out;
+}
+
+/** Recompute the chain and report the first event whose hash does not match. */
+export async function verifyChain(entries: { event: ReviewEvent; prevHash: string; hash: string }[]): Promise<{ ok: boolean; brokenAt: number | null }> {
+  let prev = '0'.repeat(64);
+  for (let i = 0; i < entries.length; i++) {
+    const h = await sha256Hex(enc.encode(prev + canonicalJson(entries[i].event)));
+    if (entries[i].prevHash !== prev || entries[i].hash !== h) return { ok: false, brokenAt: entries[i].event.seq };
+    prev = h;
+  }
+  return { ok: true, brokenAt: null };
+}
+
+export async function buildAuditExport(result: CaseResult, user: ExportUser, generatedAt: string): Promise<Record<string, unknown>> {
+  const idx = new AccessIndex(result);
+  const keys = sourceKeys(result.docs);
+  const chain = await hashChain(result.events);
+  const fieldValues = Object.values(result.fields).map((f) => {
+    const lvl = idx.field(f.id);
+    const visible = canSee(user.role, lvl);
+    return {
+      id: f.id,
+      label: f.label,
+      status: f.status,
+      unit: f.unit,
+      value: visible ? (f.unit === 'TABLE' ? '(table)' : f.value) : maskText(lvl),
+      confidence: f.confidence,
+      confidentiality: lvl,
+      source: f.primary && visible ? { key: keys.get(f.primary.citation.docId), docId: f.primary.citation.docId, page: f.primary.citation.page, locator: f.primary.citation.locator ?? null, method: f.primary.method } : null,
+      override: f.override ? { kind: f.override.kind, by: f.override.by, at: f.override.at, reason: f.override.reason, source: f.override.source ?? null, eventId: f.override.eventId } : null,
+    };
+  });
+  return {
+    format: 'veriipo-audit/1',
+    generatedAt,
+    generatedBy: { id: user.id, name: user.name, role: user.role, roleLabel: ROLE_LABELS[user.role] },
+    engineVersion: result.engineVersion,
+    case: { caseId: result.data.caseId, title: result.data.title, createdAt: result.data.createdAt, createdBy: result.data.createdBy, version: result.version },
+    parameters: result.params,
+    documents: result.docs.map((d) => ({
+      key: keys.get(d.docId),
+      docId: d.docId,
+      title: canSee(user.role, d.confidentiality) ? d.title : maskText(d.confidentiality),
+      fileName: canSee(user.role, d.confidentiality) ? d.fileName : null,
+      docType: d.docType,
+      versionLabel: d.versionLabel,
+      versionDate: d.versionDate,
+      owner: d.sourceOwner,
+      confidentiality: d.confidentiality,
+      hierarchyRank: d.hierarchyRank,
+      sha256: d.checksumSha256,
+      sizeBytes: d.sizeBytes,
+      pages: d.pageCount,
+      ocrPages: d.ocrPages,
+      ingestedAt: d.ingestedAt,
+      ingestedBy: d.ingestedBy,
+      retrievedAt: d.retrievedAt ?? null,
+      dataAsOf: d.dataAsOf ?? null,
+      sourceUrl: d.sourceUrl ?? null,
+      approval: d.approvalStatus ? { status: d.approvalStatus, by: d.approvedBy ?? null, at: d.approvedAt ?? null } : null,
+    })),
+    events: chain.map((c) => ({ ...c.event, prevHash: c.prevHash, hash: c.hash })),
+    chainHead: chain.length ? chain[chain.length - 1].hash : null,
+    outcome: { policy: canSee(user.role, 'CONFIDENTIAL') ? result.policy.summary : maskText('CONFIDENTIAL'), stats: result.stats },
+    exceptions: result.exceptions.map((e) => {
+      const visible = canSee(user.role, idx.exception(e));
+      return { id: e.id, type: e.type, severity: e.severity, status: e.status, title: visible ? e.title : maskText(idx.exception(e)), detail: visible ? e.detail : null, resolution: e.resolution ?? null, citations: visible ? e.citations.map((c) => citeLabel(c, keys)) : [] };
+    }),
+    fields: fieldValues,
+  };
+}
+
+export function toCsv(rows: (string | number | null | undefined)[][]): string {
+  const esc = (v: string | number | null | undefined) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
+}
+
+export function exceptionsCsv(result: CaseResult, user: ExportUser): string {
+  const idx = new AccessIndex(result);
+  const keys = sourceKeys(result.docs);
+  return toCsv([
+    ['ID', 'Severity', 'Type', 'Item', 'Detail', 'Status', 'By', 'At', 'Rationale', 'Selected value', 'Source', 'Citations'],
+    ...result.exceptions.map((e) => {
+      const lvl = idx.exception(e);
+      const v = canSee(user.role, lvl);
+      return [e.id, e.severity, EXCEPTION_TYPE_LABELS[e.type], v ? e.title : maskText(lvl), v ? e.detail : '', e.status, e.resolution?.by, e.resolution?.at, e.resolution?.rationale, v && e.resolution?.selectedValue != null ? String(e.resolution.selectedValue) : '', e.resolution?.source, v ? e.citations.map((c) => citeLabel(c, keys)).join('; ') : ''];
+    }),
+  ]);
+}
+
+export function eventsCsv(result: CaseResult): string {
+  const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  return toCsv([
+    ['Seq', 'Event ID', 'At', 'Type', 'Actor', 'Role', 'Target', 'Before', 'After', 'Reason', 'Source', 'Version'],
+    ...[...result.events].sort((a, b) => a.seq - b.seq).map((e) => [e.seq, e.id, e.at, e.type, e.actor.name, e.actor.role, e.target ? `${e.target.kind}:${e.target.id}` : '', show(e.before), show(e.after), e.reason ?? '', e.source ?? '', e.version]),
+  ]);
+}

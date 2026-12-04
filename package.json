@@ -1,0 +1,49 @@
+{
+  "name": "veriipo",
+  "version": "0.1.0",
+  "description": "Decision-support workspace for IPO appraisal: cited extraction, deterministic calculations, policy checks, exception reporting, IPO Working and IC Note drafts, reviewer workflow and audit trail.",
+  "scripts": {
+    "predev": "node scripts/copy-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-assets.mjs",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "case": "tsx src/cli/run.ts",
+    "eval": "tsx src/cli/eval.ts",
+    "prepare-case": "tsx scripts/prepare-web-case.ts",
+    "synthetic": "tsx scripts/make-synthetic-inputs.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.87.0",
+    "pdfjs-dist": "^6.5.438",
+    "pdfmake": "^0.3.16",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/hin": "^1.0.0",
+    "@types/node": "^26.6.11",
+    "@types/pdfmake": "^0.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "pdf-lib": "^1.17.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

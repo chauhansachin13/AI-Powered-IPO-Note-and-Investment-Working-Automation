@@ -1,0 +1,128 @@
+// Financial period model. Indian fiscal years end on 31 March.
+//   FY2026      = twelve months ended 31-Mar-2026 (also used for balances "as at 31-Mar-2026")
+//   3M2026-06   = three months ended 30-Jun-2026 (stub period, not annualised)
+
+import { MONTH_NAMES, monthNumber } from '../util/dates';
+
+export interface Period {
+  key: string;
+  label: string;
+  endDate: string;
+  months: number;
+  kind: 'FY' | 'STUB';
+}
+
+function pad(n: number) {
+  return n.toString().padStart(2, '0');
+}
+
+const MONTH_END: Record<number, number> = { 1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
+
+export function fyPeriod(year: number): Period {
+  return { key: `FY${year}`, label: `FY${String(year).slice(2)}`, endDate: `${year}-03-31`, months: 12, kind: 'FY' };
+}
+
+export function stubPeriod(year: number, month: number, months?: number): Period {
+  const m = months ?? ((month - 3 + 12) % 12 || 12);
+  const day = month === 2 && year % 4 === 0 ? 29 : MONTH_END[month];
+  return {
+    key: `${m}M${year}-${pad(month)}`,
+    label: `${m}M ${MONTH_NAMES[month - 1].slice(0, 3)}-${String(year).slice(2)}`,
+    endDate: `${year}-${pad(month)}-${pad(day)}`,
+    months: m,
+    kind: 'STUB',
+  };
+}
+
+export function periodFromKey(key: string): Period | null {
+  let m = /^FY(\d{4})$/.exec(key);
+  if (m) return fyPeriod(+m[1]);
+  m = /^(\d{1,2})M(\d{4})-(\d{2})$/.exec(key);
+  if (m) return stubPeriod(+m[2], +m[3], +m[1]);
+  return null;
+}
+
+export function periodLabel(key: string | null | undefined): string {
+  if (!key) return '';
+  return periodFromKey(key)?.label ?? key;
+}
+
+/** Previous comparable period (FY2026 -> FY2025). Stub periods have no comparable here. */
+export function previousPeriod(key: string): string | null {
+  const p = periodFromKey(key);
+  if (!p || p.kind !== 'FY') return null;
+  return `FY${+key.slice(2) - 1}`;
+}
+
+export function comparePeriods(a: string, b: string): number {
+  const pa = periodFromKey(a);
+  const pb = periodFromKey(b);
+  if (!pa || !pb) return a.localeCompare(b);
+  return pa.endDate.localeCompare(pb.endDate);
+}
+
+const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+
+/**
+ * Interpret a column header such as "As at June 30, 2026", "For the period ended June 30, 2026",
+ * "Fiscal 2025", "FY 2024", "March 31, 2026" or a bare "2025" under a spanning
+ * "For the year ended March 31," header. `context` carries spanning header text.
+ */
+export function periodFromHeader(header: string, context = ''): Period | null {
+  const h = header.replace(/\s+/g, ' ').trim();
+  const all = `${context} ${h}`.replace(/\s+/g, ' ');
+  // explicit "month day, year"
+  const md = /([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(h) || /(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/.exec(h);
+  let month: number | null = null;
+  let year: number | null = null;
+  if (md) {
+    const a = monthNumber(md[1]);
+    const b = monthNumber(md[2]);
+    if (a) {
+      month = a;
+      year = +md[3];
+    } else if (b) {
+      month = b;
+      year = +md[3];
+    }
+  }
+  if (!year) {
+    const fy = /\b(?:fiscal|fy|financial year|f\.y\.)\s*'?(\d{2,4})\b/i.exec(h);
+    if (fy) {
+      year = fy[1].length === 2 ? 2000 + +fy[1] : +fy[1];
+      month = 3;
+    }
+  }
+  if (!year) {
+    const y = /\b(20\d{2}|19\d{2})\b/.exec(h);
+    if (y) {
+      year = +y[1];
+      // month from spanning context
+      const cm = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(context);
+      month = cm ? monthNumber(cm[1]) : /fiscal|fy|financial year|year ended/i.test(all) ? 3 : null;
+    }
+  }
+  if (!year) return null;
+  if (!month) month = 3;
+  const lower = all.toLowerCase();
+  const explicitMonths = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})[\s-]+months?\b/.exec(lower);
+  const isStubWord = /period ended|months? ended|month period|quarter ended|half year|nine months|six months|three months/.test(lower);
+  if (month === 3 && !(isStubWord && explicitMonths && explicitMonths[1] !== 'twelve' && explicitMonths[1] !== '12')) {
+    return fyPeriod(year);
+  }
+  let months: number | undefined;
+  if (explicitMonths) {
+    const w = explicitMonths[1];
+    months = WORD_MONTHS[w] ?? +w;
+  }
+  if (month === 3 && months === undefined) return fyPeriod(year);
+  return stubPeriod(year, month, months);
+}
+
+/** True when two periods can be compared directly (same length, both annual or both same-length stubs). */
+export function comparable(a: string, b: string): boolean {
+  const pa = periodFromKey(a);
+  const pb = periodFromKey(b);
+  if (!pa || !pb) return false;
+  return pa.months === pb.months;
+}
