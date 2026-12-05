@@ -8,6 +8,7 @@ import type { CrossCheckResult } from '../resolve/crossChecks';
 import type { ResolveOutput } from '../resolve/reconcile';
 import { fmtValue } from '../resolve/reconcile';
 import type { CaseState } from '../review/events';
+import { canAccept } from '../review/events';
 import { FIELD_MAP } from '../catalog/fields';
 
 /** Metric that can stand in for a field the sources do not state. */
@@ -54,8 +55,13 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
     const acc = state.accepted[e.id];
     const rec: ExceptionRecord = { status: 'open', ...e };
     if (rec.status === 'open' && acc) {
-      rec.status = 'accepted';
-      rec.resolution = { by: acc.by, at: acc.at, rationale: acc.rationale, eventId: acc.eventId };
+      if (canAccept(acc.role, rec.severity)) {
+        rec.status = 'accepted';
+        rec.resolution = { by: acc.by, at: acc.at, rationale: acc.rationale, eventId: acc.eventId };
+      } else {
+        // the acceptance stays in the audit trail but does not close the exception
+        rec.detail = `${rec.detail} Accepted by ${acc.by} (${acc.role}), which does not close a ${rec.severity} exception: a reviewer must accept it.`;
+      }
     }
     out.push(rec);
   };
@@ -102,7 +108,8 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       });
     }
     // low confidence
-    if (f.status === 'low-confidence' || (ov && ov.kind === 'selection' && !f.conflict && f.primary && f.primary.confidence < 0.75)) {
+    // (a value that fails a cross-check gets the validation-failure exception below instead)
+    if ((f.status === 'low-confidence' && f.validation.status !== 'fail') || (ov && ov.kind === 'selection' && !f.conflict && f.primary && f.primary.confidence < 0.75)) {
       push({
         id: `low-confidence:${f.id}`,
         type: 'low-confidence',

@@ -1,7 +1,7 @@
 // Financial statement tables (balance sheet, profit and loss, cash flow) -> periodic fields.
 
 import type { ParsedPage } from '../types';
-import { readTables, Table, TRow } from '../pdf/tables';
+import { LIST_MARKER, readTables, Table, TRow } from '../pdf/tables';
 import { LabelSpec, matchLabel, norm } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { add, confidenceForPage, ExtractContext } from './common';
@@ -15,9 +15,16 @@ interface RowRule {
   perShare?: boolean;
   /** Sum all matching rows (e.g. trade payables split into MSME and others). */
   sum?: boolean;
-  /** Use the group heading to disambiguate (e.g. "Borrowings" under non-current liabilities). */
-  group?: RegExp;
+  /**
+   * Only rows printed under this balance sheet heading (Schedule III lists "Borrowings" once under
+   * non-current and once under current liabilities).
+   */
+  section?: BsSection;
+  /** Used only for periods the earlier rules for the same field did not fill. */
+  fallback?: boolean;
 }
+
+export type BsSection = 'non-current assets' | 'current assets' | 'equity' | 'non-current liabilities' | 'current liabilities';
 
 export const STATEMENT_RULES: RowRule[] = [
   // balance sheet
@@ -31,11 +38,30 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.otherBankBalances', stmt: 'BS', spec: { any: ['other bank balances', 'bank balances other than cash and cash equivalents'] } },
   { key: 'fin.currentAssets', stmt: 'BS', spec: { any: ['total current assets'] } },
   { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'] } },
-  { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital'], minScore: 0.8 } },
-  { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity'], minScore: 0.78 } },
+  // Indian GAAP balance sheets (SME issuers): "Share Capital" and "Reserves and Surplus"
+  { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital', 'share capital'], not: ['preference', 'application', 'suspense'], minScore: 0.8 } },
+  { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity', 'reserves and surplus'], minScore: 0.78 } },
   { key: 'fin.totalEquity', stmt: 'BS', spec: { any: ['total equity'], not: ['liabilities'] } },
   { key: 'fin.ltBorrowings', stmt: 'BS', spec: { any: ['long term borrowings', 'non-current borrowings', 'long-term borrowings'] } },
   { key: 'fin.stBorrowings', stmt: 'BS', spec: { any: ['short term borrowings', 'current borrowings', 'short-term borrowings'], not: ['proceeds', 'repayment'] } },
+  // Ind AS Schedule III: "Borrowings" (and, for finance companies, "Debt securities" and
+  // "Borrowings (other than debt securities)") under the non-current and current liability headings
+  {
+    key: 'fin.ltBorrowings',
+    stmt: 'BS',
+    section: 'non-current liabilities',
+    sum: true,
+    fallback: true,
+    spec: { any: ['borrowings', 'debt securities', 'borrowings other than debt securities'], not: ['lease', 'proceeds', 'repayment', 'maturities', 'interest'] },
+  },
+  {
+    key: 'fin.stBorrowings',
+    stmt: 'BS',
+    section: 'current liabilities',
+    sum: true,
+    fallback: true,
+    spec: { any: ['borrowings', 'debt securities', 'borrowings other than debt securities'], not: ['lease', 'proceeds', 'repayment', 'maturities', 'interest'] },
+  },
   { key: 'fin.leaseLiabilities', stmt: 'BS', spec: { any: ['long term lease liabilities', 'short term lease liabilities', 'lease liabilities'], not: ['repayment'], minScore: 0.8 }, sum: true },
   { key: 'fin.deferredTaxLiab', stmt: 'BS', spec: { any: ['deferred tax liabilities net', 'deferred tax liabilities'] } },
   { key: 'fin.tradePayables', stmt: 'BS', spec: { any: ['total outstanding dues of micro enterprises and small enterprises', 'total outstanding dues of creditors other than micro and small enterprises', 'trade payables'], not: ['increase', 'decrease', 'days'], minScore: 0.8 }, sum: true },
@@ -55,7 +81,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.totalExpenses', stmt: 'PL', spec: { any: ['total expenses'] } },
   { key: 'fin.pbtPreExceptional', stmt: 'PL', spec: { any: ['profit before exceptional items and tax', 'profit loss before exceptional and extraordinary items and tax'], minScore: 0.8 } },
   { key: 'fin.exceptionalItems', stmt: 'PL', spec: { any: ['exceptional items'], not: ['before', 'after'] } },
-  { key: 'fin.pbt', stmt: 'PL', spec: { any: ['restated profit before tax', 'profit before tax', 'profit loss before tax'], not: ['exceptional', 'net profit before tax'] } },
+  { key: 'fin.pbt', stmt: 'PL', spec: { any: ['restated profit before tax', 'profit before tax', 'profit loss before tax'], not: ['exceptional', 'extraordinary', 'net profit before tax'] } },
   { key: 'fin.pat', stmt: 'PL', spec: { any: ['restated profit net of tax', 'profit after tax', 'restated profit for the year', 'profit for the year', 'profit loss for the year'], not: ['comprehensive', 'before', 'attributable to non', 'margin'], minScore: 0.8 } },
   { key: 'fin.epsBasic', stmt: 'PL', perShare: true, spec: { any: ['basic earnings per share', 'basic eps'], minScore: 0.72 } },
   { key: 'fin.epsDiluted', stmt: 'PL', perShare: true, spec: { any: ['diluted earnings per share', 'diluted eps'], minScore: 0.72 } },
@@ -67,13 +93,65 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.closingCash', stmt: 'CF', spec: { any: ['cash and cash equivalents at the end of the year/period', 'cash and cash equivalents at the end'], minScore: 0.8 } },
 ];
 
-export function classifyTable(t: Table, prev: Statement | null): Statement | null {
-  const s = norm(`${t.caption} ${t.headerText}`);
+function classifyText(s: string): Statement | null {
   if (/assets and liabilities|balance sheet|financial position/.test(s)) return 'BS';
   if (/profit and loss|profit or loss|income statement/.test(s)) return 'PL';
   if (/cash flow/.test(s)) return 'CF';
   if (/key performance indicators|kpis/.test(s)) return 'KPI';
+  return null;
+}
+
+/** A statement title line ("Summary of restated consolidated statement of profit and loss"). */
+const TITLE_LINE = /^(?:summary\s+(?:of\s+)?)?(?:the\s+)?(?:restated\s+)?(?:(?:consolidated|standalone)\s+)?(?:summary\s+)?(?:statement\s+of\s+|balance\s+sheet\b|cash\s+flow\s+statement\b)/i;
+
+export function classifyTable(t: Table, prev: Statement | null): Statement | null {
+  const direct = classifyText(norm(`${t.caption} ${t.headerText}`));
+  if (direct) return direct;
+  // a title printed a few lines above the column headers (only title lines, so a row such as
+  // "...gains on cash flow hedges" above a table does not make it a cash flow statement)
+  for (const line of t.context ?? []) {
+    if (!TITLE_LINE.test(line.trim())) continue;
+    const s = classifyText(norm(line));
+    if (s) return s;
+  }
   return prev;
+}
+
+/**
+ * The balance sheet heading in force at every figure line of the statement pages, read in page
+ * order so a heading carries over a page break ("Current liabilities" on one page, its rows on
+ * the next). Keyed by page number and line baseline.
+ */
+export function balanceSheetSections(pages: ParsedPage[]): Map<string, BsSection> {
+  const out = new Map<string, BsSection>();
+  let cur: BsSection | null = null;
+  for (const page of pages) {
+    for (const ln of page.lines) {
+      const t = ln.text.replace(LIST_MARKER, '').replace(/^\(?[A-Z]\)?[.)]?\s+/, '').trim();
+      const hasFigures = /\d/.test(t);
+      const head = /^(total\s+)?(non[-\s]*current|current)\s+(assets|liabilities)\b/i.exec(t);
+      // a heading opens a section; its "Total ..." line is the last line of it
+      if (head && !head[1] && !hasFigures) cur = `${/non/i.test(head[2]) ? 'non-current' : 'current'} ${head[3].toLowerCase()}` as BsSection;
+      else if (!hasFigures && /^(equity|equity and liabilities|shareholders'? funds)$/i.test(t)) cur = 'equity';
+      if (cur) out.set(`${page.pageNo}:${ln.y.toFixed(1)}`, cur);
+      if (head && head[1]) cur = null;
+    }
+  }
+  return out;
+}
+
+/** "Basic" / "Diluted" rows under an earnings per share heading, or labelled "(₹ per share)". */
+function epsRowScore(row: TRow, kind: 'basic' | 'diluted'): number {
+  const bare = row.label
+    .replace(LIST_MARKER, '')
+    .replace(/\((?:in\s*)?(?:₹|rs\.?|inr)[^)]*\)|\(₹\s*per\s*(?:equity\s*)?share\)/gi, ' ')
+    .replace(/[^A-Za-z ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!new RegExp(`^${kind}(?: eps)?$`).test(bare)) return 0;
+  const context = `${row.group ?? ''} ${row.label}`;
+  return /earnings per|per (?:equity )?share|\beps\b|₹|\brs\b/i.test(context) ? 0.9 : 0;
 }
 
 export interface StatementTable {
@@ -122,15 +200,25 @@ interface Hit {
  */
 export function extractStatementRows(ctx: ExtractContext, tables: StatementTable[], locatorPrefix: string, confidence = 0.97): number {
   let n = 0;
+  const bsPages: ParsedPage[] = [];
+  for (const st of tables) if (st.stmt === 'BS' && !bsPages.includes(st.page)) bsPages.push(st.page);
+  const sections = balanceSheetSections(bsPages);
+  const emitted = new Set<string>();
   for (const rule of STATEMENT_RULES) {
+    const score = (r: TRow): number => {
+      const s = matchLabel(r.label, rule.spec);
+      if (s > 0 || !rule.perShare) return s;
+      return epsRowScore(r, rule.key === 'fin.epsDiluted' ? 'diluted' : 'basic');
+    };
     // period -> hits (best single row, or all rows for sum rules)
     const byPeriod = new Map<string, Hit[]>();
     for (const st of tables) {
       if (st.stmt !== rule.stmt) continue;
       const t = st.table;
-      const matches = t.rows.filter((r) => matchLabel(r.label, rule.spec) > 0);
+      let matches = t.rows.filter((r) => score(r) > 0);
+      if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
       if (!matches.length) continue;
-      const rows = rule.sum ? matches : [matches.sort((a, b) => matchLabel(b.label, rule.spec) - matchLabel(a.label, rule.spec))[0]];
+      const rows = rule.sum ? matches : [matches.sort((a, b) => score(b) - score(a))[0]];
       t.columns.forEach((col, ci) => {
         if (!col.period) return;
         const pk = col.period.key;
@@ -146,6 +234,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       });
     }
     for (const [pk, hits] of byPeriod) {
+      if (rule.fallback && emitted.has(`${rule.key}@${pk}`)) continue;
       const scale: MoneyScale | null = rule.perShare ? null : hits[0].st.table.scale;
       if (!rule.perShare && !scale) continue;
       let total = 0;
@@ -179,8 +268,51 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
         precision,
         notes: derived ? [`Sum of ${hits.length} line items disclosed in the statement`] : undefined,
       });
+      emitted.add(`${rule.key}@${pk}`);
       n++;
     }
+  }
+  n += shareholdersFundsTotal(ctx, tables, locatorPrefix, confidence, emitted);
+  return n;
+}
+
+/**
+ * Indian GAAP balance sheets have no "Total equity" caption: shareholders' funds end in a bare
+ * "Total" after share capital and reserves. That row is total equity when it is their sum.
+ */
+function shareholdersFundsTotal(ctx: ExtractContext, tables: StatementTable[], locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  let n = 0;
+  for (const st of tables) {
+    if (st.stmt !== 'BS' || !st.table.scale) continue;
+    const scale = st.table.scale;
+    const rows = st.table.rows;
+    const i = rows.findIndex((r) => norm(r.label) === 'total');
+    if (i < 2) continue;
+    const parts = rows.slice(Math.max(0, i - 4), i);
+    const cap = parts.some((r) => matchLabel(r.label, { any: ['share capital', 'equity share capital'], not: ['preference', 'application'] }) > 0);
+    const res = parts.some((r) => matchLabel(r.label, { any: ['reserves and surplus', 'other equity'] }) > 0);
+    if (!cap || !res) continue;
+    st.table.columns.forEach((col, ci) => {
+      if (!col.period || emitted.has(`fin.totalEquity@${col.period.key}`)) return;
+      const tc = rows[i].values[ci];
+      if (!tc || tc.parsed.value === null) return;
+      const sum = parts.reduce((acc, r) => acc + (r.values[ci]?.parsed.value ?? 0), 0);
+      if (Math.abs(sum - tc.parsed.value) > 0.011 * parts.length) return; // a rounding difference per line at most
+      add(ctx, 'fin.totalEquity', Number(shiftDecimal(tc.parsed.value, SCALE_EXP[scale]).toFixed(4)), {
+        period: col.period.key,
+        raw: tc.text,
+        page: st.page,
+        excerpt: `Shareholders' funds — Total: ${tc.text} (₹ ${scale.toLowerCase()})`,
+        bbox: [rows[i].x0, rows[i].y - 2, rows[i].x1, rows[i].yTop],
+        locator: `${locatorPrefix}: shareholders' funds`,
+        confidence: confidenceForPage(st.page, confidence - 0.02),
+        method: 'table',
+        precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+        notes: ["The \"Total\" of shareholders' funds, equal to share capital plus reserves on the same statement"],
+      });
+      emitted.add(`fin.totalEquity@${col.period.key}`);
+      n++;
+    });
   }
   return n;
 }
@@ -210,70 +342,101 @@ const KPI_RULES: KpiRule[] = [
   { key: 'kpi.workingCapitalDays', spec: { any: ['working capital days'] } },
   { key: 'kpi.exportShare', spec: { any: ['export share in revenue', 'export share'] }, pct: true },
   { key: 'kpi.orderBook', spec: { any: ['confirmed order book', 'order book'], not: ['split'] } },
+  { key: 'fin.totalBorrowings', spec: { any: ['total borrowings'] } },
 ];
 
 /** Strip unit words that sit in the label zone of KPI tables ("₹ million", "%", "Times"). */
-function kpiLabel(label: string): { label: string; scale: MoneyScale | null } {
+function kpiLabel(label: string): { label: string; scale: MoneyScale | null; pct: boolean; money: boolean } {
   let scale: MoneyScale | null = null;
   if (/₹\s*(in\s+)?million|rs\.?\s*million|in million/i.test(label)) scale = 'MILLION';
   else if (/₹\s*(in\s+)?crore|in crore/i.test(label)) scale = 'CRORE';
   else if (/₹\s*(in\s+)?lakh|in lakh/i.test(label)) scale = 'LAKH';
+  const pct = /%|\bper\s?cent\b/i.test(label);
+  const money = scale !== null || /₹|\brs\.?(?=\s|$|\))|\binr\b/i.test(label);
   const clean = label
     .replace(/^\d{1,2}\s+/, '')
     .replace(/\(\d{1,2}\)/g, ' ')
+    .replace(/([A-Za-z)])\d{1,2}\b/g, '$1') // footnote numbers glued to a word: "EBITDA2", "Margin (%)3"
     .replace(/₹\s*(in\s+)?(million|crore|lakhs?)/gi, ' ')
     .replace(/\bno\.? of days\b/gi, ' ')
     .replace(/\brefer note \d+#?/gi, ' ')
+    .replace(/\(\s*(?:%|in %|₹|times|x)\s*\)/gi, ' ')
     .replace(/\btimes\s*$/i, ' ')
     .replace(/(^|\s)%(?=\s|$)/g, ' ')
+    .replace(/([A-Za-z])%(?=\s|$)/g, '$1') // "ROCE%"
     .replace(/\s+/g, ' ')
     .trim();
-  return { label: clean, scale };
+  return { label: clean, scale, pct, money };
 }
 
 export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[]): number {
   let n = 0;
+  // the first KPI table read (later tables compare peers); its continuation on the next page counts
+  let first: { pageNo: number; table: Table } | null = null;
   for (const page of pages) {
-    if (!/key performance indicators|\bKPIs?\b/i.test(page.text)) continue;
-    const tables = readTables(page);
-    for (const t of tables) {
-      const periods = t.columns.filter((c) => c.period);
-      if (periods.length < 2) continue;
+    if (first && page.pageNo > first.pageNo + 1) break;
+    if (!first && !/key performance indicators|\bKPIs?\b/i.test(page.text)) continue;
+    for (const raw of readTables(page)) {
+      let t = raw;
+      if (first) {
+        // carried over to the next page: no header row of its own, the same columns
+        if (page.pageNo !== first.pageNo + 1 || t.columns.some((c) => c.period) || !sameColumns(first.table, t)) continue;
+        const above = first.table;
+        t = { ...t, scale: t.scale ?? above.scale, columns: t.columns.map((c, i) => ({ ...c, period: above.columns[i].period })) };
+      } else if (t.columns.filter((c) => c.period).length < 2) continue;
       // KPI tables list our company only (peer comparison tables have company columns, no periods)
-      for (const rule of KPI_RULES) {
-        const match = t.rows
-          .map((r) => ({ r, k: kpiLabel(r.label) }))
-          .map((x) => ({ ...x, s: matchLabel(x.k.label, rule.spec) }))
-          .filter((x) => x.s > 0)
-          .sort((a, b) => b.s - a.s)[0];
-        if (!match) continue;
-        const scale = match.k.scale;
-        t.columns.forEach((col, ci) => {
-          if (!col.period) return;
-          const cell = match.r.values[ci];
-          if (!cell || cell.parsed.value === null) return;
-          const v = cell.parsed.value;
-          const isMoney = !rule.pct && rule.key !== 'kpi.workingCapitalDays' && rule.key !== 'kpi.fixedAssetTurnover';
-          if (isMoney && !scale) return;
-          const value = isMoney && scale ? shiftDecimal(v, SCALE_EXP[scale]) : v;
-          const precision = isMoney && scale ? shiftDecimal(Math.pow(10, -cell.parsed.decimals), SCALE_EXP[scale]) : Math.pow(10, -cell.parsed.decimals);
-          add(ctx, rule.key, value, {
-            period: col.period.key,
-            raw: cell.text,
-            page,
-            excerpt: `${match.k.label} — ${col.period.kind === 'FY' ? 'FY ended' : `${col.period.months}M ended`} ${col.period.endDate}: ${cell.text}${match.k.scale ? ` (₹ ${match.k.scale.toLowerCase()})` : ''}`,
-            bbox: [match.r.x0, match.r.y - 2, match.r.x1, match.r.yTop],
-            locator: 'Basis for Offer Price: Key Performance Indicators',
-            confidence: confidenceForPage(page, 0.95),
-            method: 'table',
-            precision,
-            notes: /\*/.test(cell.text) ? ['Not annualised (stub period)'] : undefined,
-          });
-          n++;
-        });
-      }
-      if (n) return n; // first KPI table only (later tables compare peers)
+      const got = kpiRows(ctx, page, t, !!first);
+      if (got && !first) first = { pageNo: page.pageNo, table: t };
+      n += got;
     }
+  }
+  return n;
+}
+
+/** Two tables with the same number of columns at the same places (a table continued on a new page). */
+function sameColumns(a: Table, b: Table): boolean {
+  return a.columns.length === b.columns.length && a.columns.every((c, i) => Math.abs(c.right - b.columns[i].right) <= 12);
+}
+
+function kpiRows(ctx: ExtractContext, page: ParsedPage, t: Table, continued: boolean): number {
+  let n = 0;
+  for (const rule of KPI_RULES) {
+    const isMoney = !rule.pct && rule.key !== 'kpi.workingCapitalDays' && rule.key !== 'kpi.fixedAssetTurnover';
+    const match = t.rows
+      .map((r) => ({ r, k: kpiLabel(r.label) }))
+      // a percentage row never fills an amount, and an amount row never fills a percentage
+      .filter((x) => (rule.pct ? !x.k.money : !(isMoney && x.k.pct)))
+      .map((x) => ({ ...x, s: matchLabel(x.k.label, rule.spec) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s)[0];
+    if (!match) continue;
+    // the unit printed with the row, else the table's "(₹ in million)" note
+    const scale = match.k.scale ?? (isMoney ? t.scale : null);
+    t.columns.forEach((col, ci) => {
+      if (!col.period) return;
+      const cell = match.r.values[ci];
+      if (!cell || cell.parsed.value === null) return;
+      const v = cell.parsed.value;
+      if (isMoney && !scale) return;
+      const value = isMoney && scale ? shiftDecimal(v, SCALE_EXP[scale]) : v;
+      const precision = isMoney && scale ? shiftDecimal(Math.pow(10, -cell.parsed.decimals), SCALE_EXP[scale]) : Math.pow(10, -cell.parsed.decimals);
+      const notes: string[] = [];
+      if (/\*/.test(cell.text)) notes.push('Not annualised (stub period)');
+      if (continued) notes.push('Table continued from the previous page; columns as headed there');
+      add(ctx, rule.key, value, {
+        period: col.period.key,
+        raw: cell.text,
+        page,
+        excerpt: `${match.k.label} — ${col.period.kind === 'FY' ? 'FY ended' : `${col.period.months}M ended`} ${col.period.endDate}: ${cell.text}${isMoney && scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
+        bbox: [match.r.x0, match.r.y - 2, match.r.x1, match.r.yTop],
+        locator: 'Basis for Offer Price: Key Performance Indicators',
+        confidence: confidenceForPage(page, match.k.scale || !isMoney ? 0.95 : 0.93),
+        method: 'table',
+        precision,
+        notes: notes.length ? notes : undefined,
+      });
+      n++;
+    });
   }
   return n;
 }

@@ -137,9 +137,10 @@ export function fmtValue(v: FieldValue, unit: string): string {
   if (Array.isArray(v)) return v.join('; ');
   if (typeof v === 'object') return `table (${(v as any).rows?.length ?? 0} rows)`;
   if (typeof v === 'number') {
-    if (unit === 'INR') return `₹${(v / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 4 })} cr`;
-    if (unit === 'PCT') return `${v}%`;
-    if (unit === 'TIMES') return `${v}x`;
+    if (unit === 'INR') return `${v < 0 ? '-' : ''}₹${(Math.abs(v) / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 4 })} cr`;
+    // a computed ratio can carry many decimals; four keep every figure the sources state
+    if (unit === 'PCT') return `${v.toLocaleString('en-IN', { maximumFractionDigits: 4 })}%`;
+    if (unit === 'TIMES') return `${v.toLocaleString('en-IN', { maximumFractionDigits: 4 })}x`;
     return v.toLocaleString('en-IN', { maximumFractionDigits: 6 });
   }
   return String(v);
@@ -342,7 +343,9 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
     fields[id] = rec;
   }
 
-  applyApplicability(fields, params.board, refMs);
+  // an anchor allocation filing in the case (and not set aside) means there is an anchor portion
+  const anchorFiled = docs.some((d) => d.docType === 'ANCHOR_ALLOCATION' && !excluded.has(d.docId));
+  applyApplicability(fields, params.board, refMs, anchorFiled);
   applyStaleness(fields, docMap, refTime);
   return { fields, periods, referenceTime: refTime, docUse };
 }
@@ -356,7 +359,7 @@ function num(fields: Record<string, FieldRecord>, id: string): number | null {
   return typeof v === 'number' ? v : null;
 }
 
-function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number) {
+function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number, anchorFiled: boolean) {
   const openDate = fields['issue.openDate']?.value as string | null;
   const listing = fields['mkt.listingDate'];
   const listed = listing && typeof listing.value === 'string' && toTime(listing.value) <= refMs && listing.status !== 'missing';
@@ -381,7 +384,9 @@ function applyApplicability(fields: Record<string, FieldRecord>, board: Board, r
           if (!anchorUsable) {
             const anchorDate = fields['issue.anchorBidDate']?.value as string | null;
             if (anchorDate && toTime(anchorDate) > refMs) na = `Anchor allocation on ${fmtDate(anchorDate)}, after the appraisal date`;
-            else if (board === 'SME') na = 'No anchor portion';
+            // SME issues may have no anchor portion; with an allocation filing in the case, values not
+            // read are gaps to report, not "not applicable"
+            else if (board === 'SME' && !anchorFiled) na = 'No anchor portion';
           }
           break;
         case 'postListing':

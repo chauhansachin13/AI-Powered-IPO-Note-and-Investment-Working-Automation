@@ -15,7 +15,7 @@
 import ExcelJS from 'exceljs';
 import type { MetricRecord, Role, TableValue, Unit } from '../types';
 import type { CaseResult } from '../pipeline';
-import { AccessIndex, canSee, classificationFor, maskText, ROLE_LABELS } from '../security/access';
+import { AccessIndex, canSee, classificationFor, maskEvent, maskText, ROLE_LABELS } from '../security/access';
 import { citeLabel, sourceKeys, type ExportUser } from './noteModel';
 import { DOC_TYPE_LABELS } from '../catalog/sources';
 import { EXCEPTION_TYPE_LABELS } from '../exceptions/build';
@@ -514,11 +514,10 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
   const audCols = ['Seq', 'Event ID', 'Time', 'Type', 'By', 'Role', 'Target', 'Before', 'After', 'Reason', 'Source', 'Case version'];
   headerRow(aud, 4, audCols);
   const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v).slice(0, 300) : String(v));
-  const events = eventsOf(result);
+  const events = eventsOf(result).map((x) => maskEvent(x, idx, role));
   events.forEach((e, i) => {
     const row = aud.getRow(5 + i);
-    const targetVisible = !e.target || e.target.kind !== 'field' || canSee(role, idx.field(e.target.id));
-    const vals: ExcelJS.CellValue[] = [e.seq, e.id, fmtDateTime(e.at), e.type, e.actor.name, e.actor.role, e.target ? `${e.target.kind}: ${e.target.id}` : '', targetVisible ? show(e.before) : '[masked]', targetVisible ? show(e.after) : '[masked]', e.reason ?? '', e.source ?? '', e.version];
+    const vals: ExcelJS.CellValue[] = [e.seq, e.id, fmtDateTime(e.at), e.type, e.actor.name, e.actor.role, e.target ? `${e.target.kind}: ${e.target.id}` : '', show(e.before), show(e.after), e.reason ?? '', e.source ?? '', e.version];
     vals.forEach((v, j) => (row.getCell(j + 1).value = v));
   });
   aud.columns = [{ width: 6 }, { width: 28 }, { width: 18 }, { width: 20 }, { width: 18 }, { width: 10 }, { width: 34 }, { width: 30 }, { width: 30 }, { width: 60 }, { width: 30 }, { width: 10 }];

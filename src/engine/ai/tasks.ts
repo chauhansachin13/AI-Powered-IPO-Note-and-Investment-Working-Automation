@@ -65,8 +65,8 @@ export class CaseCorpus {
   search(query: string, k: number, first: CorpusPage[] = []): { pages: CorpusPage[]; hits: PageHit[] } {
     const pages: CorpusPage[] = [];
     const hits: PageHit[] = [];
-    const add = (p: CorpusPage, score: number) => {
-      if (pages.length >= k || pages.includes(p)) return;
+    const add = (p: CorpusPage, score: number, room = k) => {
+      if (pages.length >= room || pages.includes(p)) return;
       pages.push(p);
       hits.push({ docId: p.docId, page: p.page, score: Math.round(score * 100) / 100 });
     };
@@ -77,7 +77,8 @@ export class CaseCorpus {
     // The prospectus has hundreds of pages and would otherwise take every place, so up to three places
     // go to other kinds of document that match nearly as well (exchange notice, advertisement, anchor
     // filing): they often state what the prospectus leaves as [●]. A short one (three pages or fewer)
-    // comes whole, since BM25 cannot tell which of its pages holds the answer.
+    // comes whole, since BM25 cannot tell which of its pages holds the answer, even when that takes
+    // up to two places more than k (otherwise the last one in could arrive without its key page).
     const main = k - Math.min(3, Math.max(0, k - pages.length - 2));
     for (const h of scored) {
       if (pages.length >= main) break;
@@ -89,9 +90,10 @@ export class CaseCorpus {
       const kind = this.doc(p.docId)?.docType;
       if (pages.length >= k || kinds.has(kind) || h.score < top * 0.3) continue;
       kinds.add(kind);
-      add(p, h.score);
       const all = this.pages.filter((x) => x.docId === p.docId);
-      if (all.length <= 3) for (const x of all) add(x, scoreOf.get(x) ?? 0);
+      const room = all.length <= 3 ? k + 2 : k;
+      add(p, h.score, room);
+      if (all.length <= 3) for (const x of all) add(x, scoreOf.get(x) ?? 0, room);
     }
     for (const h of scored) add(this.pages[h.i], h.score);
     return { pages, hits };

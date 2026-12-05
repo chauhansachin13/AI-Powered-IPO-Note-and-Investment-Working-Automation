@@ -297,6 +297,10 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         inputs.push(used, prop, ind, fin('issuer.industry'));
         const groupRec = fields['exp.group'];
         const grp = met('groupAfter');
+        // The group limit rests on the business group mapping: when it does not apply, the mapping
+        // decided that; when it applies, the group exposure was looked up by it.
+        const groupBasis = !groupRec || groupRec.status === 'not-applicable' ? fin('issuer.group') : fin('exp.group');
+        inputs.push(groupBasis);
         if (ind.value === null || used.value === null || prop.value === null) {
           reasons.push(`Industry exposure not computed (${[metrics['industryAfter']?.messages.join('; '), fields['exp.industry']?.status].filter(Boolean).join('; ')})`);
           break;
@@ -312,7 +316,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
           reasons.push('Group exposure not computed');
           break;
         }
-        const indLow = lowConf([used, fin('issuer.industry')]);
+        const indLow = lowConf([used, fin('issuer.industry'), groupBasis]);
         const over: string[] = [];
         if (!indOk) over.push(`the industry IPO book would be ${fmtCrore(ind.value)} (existing ${fmtCrore(used.value)} + proposed ${fmtCrore(prop.value)}), ${fmtCrore(ind.value - limit)} above the ${fmtCrore(limit)} limit; the largest amount within the limit is ${fmtCrore(Math.max(0, limit - used.value))}`);
         if (groupApplicable && grp.value !== null && grp.value > limit + 1e-6) over.push(`the group IPO book would be ${fmtCrore(grp.value)}, above the ${fmtCrore(limit)} limit`);

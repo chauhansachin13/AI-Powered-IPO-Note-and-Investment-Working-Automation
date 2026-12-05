@@ -1,0 +1,612 @@
+{
+ "caseId": "crystal-crop-protection-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-17",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine. Each value was read from the page named (PDF page numbers) with a separate PDF reader (Apple PDFKit), and from the rendered page image where the text layer is missing, garbled or out of order ('image': true). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct; 'derived' marks a value an analyst adds up from printed lines. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Crystal Crop Protection Limited",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 1,
+   "evidence": "CRYSTAL CROP PROTECTION LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U72100GJ1994PLC097033",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 1,
+   "evidence": "U72100GJ1994PLC097033"
+  },
+  {
+   "id": "rating.longTerm",
+   "value": "A+",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 60,
+   "evidence": "CRISIL A+/Stable"
+  },
+  {
+   "id": "rating.outlook",
+   "value": "Stable",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 60,
+   "evidence": "CRISIL A+/Stable"
+  },
+  {
+   "id": "rating.agency",
+   "value": "CRISIL Ratings Limited",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 60,
+   "evidence": "CRISIL A+/Stable",
+   "accept": [
+    "CRISIL"
+   ]
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-12",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 1,
+   "evidence": "Dated: November 12, 2026"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 3702694,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 1,
+   "evidence": "3,702,694"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 1,
+   "evidence": "face value of ₹10"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 259,
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "Rs. 259 to Rs. 272"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 272,
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "Rs. 259 to Rs. 272"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 55,
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "55 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.employeeDiscount",
+   "value": 25,
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "Rs. 25/- per equity share"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-17",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 2,
+   "evidence": "November 17, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-11-18",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 2,
+   "evidence": "18, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-11-20",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 2,
+   "evidence": "20, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 3,
+   "evidence": "not more than 50% of the Net Offer"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 15% of the Net Offer"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Net Offer"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 4557160000,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "4,557.16",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 4509030000,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "4,509.03",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 2,
+   "evidence": "MUFG Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "IIFL Capital Services Limited",
+    "DAM Capital Advisors Limited",
+    "Motilal Oswal Investment Advisors Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "Motilal Oswal Investment Advisors Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 150116700,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 128,
+   "evidence": "150,116,700"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 127463651,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 146,
+   "evidence": "127,463,651"
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 84.92,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 146,
+   "evidence": "84.92"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 22299270000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "22,299.27"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 26905100000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "26,905.10"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 31519680000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "31,519.68"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 11971490000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "11,971.49"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 31809790000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "31,809.79"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 891600000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "891.60"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 1983510000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,983.51"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 1674060000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,674.06"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 1933910000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,933.91"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 872370000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "872.37"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 1183920000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,183.92"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 1449140000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,449.14"
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 1357830000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 106,
+   "evidence": "1,357.83"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 11.43,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 107,
+   "evidence": "11.43"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 11.06,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 107,
+   "evidence": "11.06"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 39272440000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "39,272.44"
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 44982710000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "44,982.71"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 18256780000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "18,256.78",
+   "accept": [
+    18151120000
+   ]
+  },
+  {
+   "id": "fin.totalEquity@FY2024",
+   "value": 13246980000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "13,246.98",
+   "accept": [
+    13077410000
+   ]
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 2642180000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "2,642.18"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 5558210000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 105,
+   "evidence": "5,558.21"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 13790720000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "13,790.72"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 6046070000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "6,046.07"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 749780000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 104,
+   "evidence": "749.78"
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 3377870000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 109,
+   "evidence": "3,377.87"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 3830290000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 109,
+   "evidence": "3,830.29"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 2564150000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 109,
+   "evidence": "2,564.15"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -2159010000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 109,
+   "evidence": "(2,159.01)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 4562290000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "4,562.29"
+  },
+  {
+   "id": "kpi.ebitda@3M2026-06",
+   "value": 2417760000,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "2,417.76"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 14.47,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "14.47"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 4.56,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "4.56"
+  },
+  {
+   "id": "kpi.grossMargin@FY2026",
+   "value": 38.49,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "38.49"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 7.94,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "7.94"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 16.06,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "16.06"
+  },
+  {
+   "id": "kpi.workingCapitalDays@FY2026",
+   "value": 139,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 191,
+   "evidence": "139"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 24.59,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "24.59",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 23.42,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "23.42",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 31.2,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 189,
+   "evidence": "Highest 31.20"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 12.13,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 189,
+   "evidence": "Lowest 12.13"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 20.07,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 189,
+   "evidence": "Average 20.07"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 7.06,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 189,
+   "evidence": "Weighted Average 7.06"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 10.01,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 188,
+   "evidence": "Weighted Average 10.01 9.82"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 9.82,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 188,
+   "evidence": "Weighted Average 10.01 9.82"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 160.03,
+   "file": "Crystal Crop Protection Ltd_RHP.pdf",
+   "page": 189,
+   "evidence": "160.03"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 44381770000,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "44,381.77",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 42430260000,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "42,430.26",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-17",
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 1,
+   "evidence": "November 17, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 272,
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 1,
+   "evidence": "272",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 4998708,
+   "file": "POSTANCHOR_PARAMETERS_CRYSTALCP.pdf",
+   "page": 1,
+   "evidence": "49,98,708"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 1359648576,
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 2,
+   "evidence": "1,35,96,48,576",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 17,
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 2,
+   "evidence": "17",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 2213506,
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 2,
+   "evidence": "22,13,506",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 44.28,
+   "file": "CCPL Anchor Intimation letter.pdf",
+   "page": 2,
+   "evidence": "44.28",
+   "image": true
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 16763577,
+   "atFloor": 17419685,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "1,67,63,577"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "atCap": 13060883,
+   "atFloor": 13716991,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "1,30,60,883"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "atCap": 163177583,
+   "atFloor": 163833691,
+   "file": "CCPL_Price Band Advt.pdf",
+   "page": 1,
+   "evidence": "16,31,77,583"
+  }
+ ]
+}

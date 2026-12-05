@@ -6,6 +6,7 @@ import { fmtDateTime } from '../../engine/util/dates';
 import { maskText } from '../../engine/security/access';
 import type { ExceptionRecord } from '../../engine/types';
 import { FieldPanel } from './Fields';
+import { canAccept } from '../../engine/review/events';
 import { ExportPanel } from './Overview';
 
 function ActModal({ e, mode, onClose }: { e: ExceptionRecord; mode: 'accept' | 'reopen'; onClose: () => void }) {
@@ -58,7 +59,7 @@ function ActModal({ e, mode, onClose }: { e: ExceptionRecord; mode: 'accept' | '
 }
 
 export function Exceptions({ initial, go }: { initial?: string; go: (tab: string, q?: string) => void }) {
-  const { result, can } = useWs();
+  const { result, can, user } = useWs();
   const { idx, see } = useAccess();
   const [status, setStatus] = useState(initial && !result.exceptions.some((e) => e.id === initial) ? initial : 'open');
   const [sev, setSev] = useState('all');
@@ -170,11 +171,16 @@ export function Exceptions({ initial, go }: { initial?: string; go: (tab: string
                           Check
                         </button>
                       )}
-                      {e.status === 'open' && can('exception-accepted') && vis && (
-                        <button type="button" className="btn-small" onClick={() => setAct({ e, mode: 'accept' })}>
-                          Accept
-                        </button>
-                      )}
+                      {e.status === 'open' && can('exception-accepted') && vis &&
+                        (canAccept(user.role, e.severity) ? (
+                          <button type="button" className="btn-small" onClick={() => setAct({ e, mode: 'accept' })}>
+                            Accept
+                          </button>
+                        ) : (
+                          <span className="muted small" title="Maker-checker: a critical exception is accepted by a reviewer, not by the analyst who prepares the case">
+                            A reviewer accepts
+                          </span>
+                        ))}
                       {e.status !== 'open' && can('exception-reopened') && vis && (
                         <button type="button" className="btn-small" onClick={() => setAct({ e, mode: 'reopen' })}>
                           Reopen

@@ -5,10 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { agreesAtPrecision, fmtCrore, fmtIndian, fmtPct, parseNumber, round } from '../src/engine/util/numbers';
 import { checkWeekdayDate } from '../src/engine/util/dates';
+import { fmtValue } from '../src/engine/resolve/reconcile';
 import { ratingRank } from '../src/engine/policy/engine';
 import { DEMO_USERS, can, makeEvent, makerCheckerConflict, replay } from '../src/engine/review/events';
 import { DEFAULT_PARAMS } from '../src/engine/params';
-import { canonicalJson, hashChain, verifyChain } from '../src/engine/output/audit';
+import { canonicalJson, hashChain, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import { canSee, maxLevel } from '../src/engine/security/access';
 import type { ReviewEvent } from '../src/engine/types';
 
@@ -46,6 +47,13 @@ describe('formatting', () => {
     expect(fmtCrore(40097500000)).toBe('₹4,009.75 cr');
     expect(fmtIndian(-1773700000 / 1e7)).toBe('(177.37)');
     expect(fmtPct(0.49883, 4)).toBe('0.4988%');
+  });
+  it('shows a computed value in exception text without long decimals or a sign after the rupee mark', () => {
+    expect(fmtValue(14.564061024299038, 'PCT')).toBe('14.5641%');
+    expect(fmtValue(15, 'PCT')).toBe('15%');
+    expect(fmtValue(81.62, 'TIMES')).toBe('81.62x');
+    expect(fmtValue(-130370000, 'INR')).toBe('-₹13.037 cr');
+    expect(fmtValue(320000000, 'INR')).toBe('₹32 cr');
   });
 });
 
@@ -146,6 +154,20 @@ describe('review event log', () => {
   });
 });
 
+describe('case versions', () => {
+  it('moves the case version on a change but not when outputs are generated', () => {
+    const ev = log();
+    const v = ev[ev.length - 1].version;
+    ev.push(makeEvent(ev, 'outputs-generated', analyst, { target: { kind: 'case', id: 'c' } }));
+    ev.push(makeEvent(ev, 'export', analyst, { target: { kind: 'case', id: 'c' } }));
+    expect(ev.slice(-2).map((e) => e.version)).toEqual([v, v]);
+    expect(ev.slice(-2).map((e) => e.seq)).toEqual([ev.length - 1, ev.length]);
+    ev.push(makeEvent(ev, 'comment-added', reviewer, { reason: 'Check the peers' }));
+    expect(ev[ev.length - 1].version).toBe(v + 1);
+    expect(replay(DEFAULT_PARAMS, ev).version).toBe(v + 1);
+  });
+});
+
 describe('audit hash chain', () => {
   it('canonical JSON does not depend on key order', () => {
     expect(canonicalJson({ b: 1, a: { d: 2, c: [3, { f: 1, e: 2 }] } })).toBe(canonicalJson({ a: { c: [3, { e: 2, f: 1 }], d: 2 }, b: 1 }));
@@ -165,6 +187,43 @@ describe('audit hash chain', () => {
     const chain = await hashChain(log());
     const v = await verifyChain([chain[0], ...chain.slice(2)]);
     expect(v.ok).toBe(false);
+  });
+
+  // The audit view checks the links stored when each event was recorded. Working the chain out
+  // again from the stored events and checking it against itself would pass whatever was edited.
+  it('stores a link on each event when it is recorded, over the event without its link', async () => {
+    const events = log();
+    const sealed = await sealEvents([], events);
+    const chain = await hashChain(events);
+    expect(sealed.map((e) => e.seal)).toEqual(chain.map((c) => ({ prevHash: c.prevHash, hash: c.hash })));
+    expect((await verifyStoredChain(sealed)).ok).toBe(true);
+    // appending one more event continues the stored chain
+    const more = makeEvent(sealed, 'comment-added', reviewer, { at: '2026-10-15T10:00:00+05:30', reason: 'Looks fine' });
+    const [next] = await sealEvents(sealed, [more]);
+    expect(next.seal!.prevHash).toBe(sealed[sealed.length - 1].seal!.hash);
+    expect((await verifyStoredChain([...sealed, next])).ok).toBe(true);
+  });
+  it('finds an event edited after it was recorded', async () => {
+    const sealed = await sealEvents([], log());
+    const edited = sealed.map((e) => ({ ...e }));
+    edited[2].reason = 'edited later';
+    const v = await verifyStoredChain(edited);
+    expect(v).toEqual({ ok: false, brokenAt: edited[2].seq, unsealed: [] });
+    // a later event added on top of the edited log does not hide the edit
+    const [next] = await sealEvents(edited, [makeEvent(edited, 'comment-added', reviewer, { at: '2026-10-15T10:00:00+05:30' })]);
+    expect((await verifyStoredChain([...edited, next])).brokenAt).toBe(edited[2].seq);
+  });
+  it('finds an event removed after it was recorded', async () => {
+    const sealed = await sealEvents([], log());
+    const v = await verifyStoredChain([...sealed.slice(0, 2), ...sealed.slice(3)]);
+    expect(v.ok).toBe(false);
+    expect(v.brokenAt).toBe(sealed[3].seq);
+  });
+  it('reports events that have no stored link instead of passing them', async () => {
+    const sealed = await sealEvents([], log());
+    const { seal: _drop, ...bare } = sealed[4];
+    const v = await verifyStoredChain([...sealed.slice(0, 4), bare]);
+    expect(v).toEqual({ ok: false, brokenAt: bare.seq, unsealed: [bare.seq] });
   });
 });
 

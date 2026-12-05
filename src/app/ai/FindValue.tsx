@@ -98,7 +98,7 @@ export function FindWithAi({ f, onRecord }: { f: FieldRecord; onRecord: ((init: 
         <div className={`box ${r.verified ? 'box-ok' : r.found ? 'box-warn' : ''} small`}>
           {!r.found ? (
             <>
-              <strong>Not found</strong> in the {r.pages.length} pages searched ({r.pages.map((p) => `${keys.get(p.docId) ?? p.docId} p.${p.page}`).join(', ')}). The documents may not state this value; if you have it from another source, enter it by hand with
+              <strong>Not found</strong> in the {r.pages.length === 1 ? 'page' : `${r.pages.length} pages`} searched ({r.pages.map((p) => `${keys.get(p.docId) ?? p.docId} p.${p.page}`).join(', ')}). The documents may not state this value; if you have it from another source, enter it by hand with
               that source.
               {r.answer.where && <div className="muted">Model's note: {r.answer.where}</div>}
             </>

@@ -1,0 +1,494 @@
+{
+ "caseId": "maxwell-engineering-sme-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-10-29",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine. Each value was read from the page named (PDF page numbers) with a separate PDF reader (Apple PDFKit), and from the rendered page image where the text layer is missing, garbled or out of order ('image': true). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct; 'derived' marks a value an analyst adds up from printed lines. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Maxwell Engineering Solutions Limited",
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "MAXWELL ENGINEERING SOLUTIONS LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U29308GJ2022PLC135432",
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "U29308GJ2022PLC135432"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-10-26",
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "Dated: October 26, 2026"
+  },
+  {
+   "id": "issue.totalOfferShares",
+   "value": 3648000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "36,48,000"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "value": 3648000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "36,48,000"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "Rs.10 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 150,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "Rs. 150/- to Rs. 158/-"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 158,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "Rs. 150/- to Rs. 158/-"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 800,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "800 Equity Shares and in multiples thereof"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-10-29",
+   "file": "FE - Ahmedabad - 27-10-2026.pdf",
+   "page": 1,
+   "evidence": "OCTOBER 29, 2026",
+   "image": true
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-10-30",
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "October"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-11-03",
+   "file": "RHP_Maxwell.pdf",
+   "page": 1,
+   "evidence": "November 03, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "RHP_Maxwell.pdf",
+   "page": 3,
+   "evidence": "not more than 50% of the Net Issue"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "RHP_Maxwell.pdf",
+   "page": 3,
+   "evidence": "than 15% of the Net Issue"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "RHP_Maxwell.pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Net Issue"
+  },
+  {
+   "id": "issue.marketMaker",
+   "value": "JDA Capital Services Limited",
+   "file": "RHP_Maxwell.pdf",
+   "page": 12,
+   "evidence": "JDA Capital Services Limited"
+  },
+  {
+   "id": "issue.marketMakerShares",
+   "value": 222400,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "2,22,400"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "JDA Capital Services Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "JDA Capital Services Limited"
+  },
+  {
+   "id": "issue.registrar",
+   "value": "KFin Technologies Limited",
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "KFin Technologies Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 10050275,
+   "file": "RHP_Maxwell.pdf",
+   "page": 86,
+   "evidence": "1,00,50,275"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 13698275,
+   "file": "RHP_Maxwell.pdf",
+   "page": 86,
+   "evidence": "1,36,98,275"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 9775075,
+   "file": "RHP_Maxwell.pdf",
+   "page": 91,
+   "evidence": "97,75,075"
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 97.26,
+   "file": "RHP_Maxwell.pdf",
+   "page": 91,
+   "evidence": "97.26%"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 105433000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "1,054.33"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 220998000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "2,209.98"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 294483000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "2,944.83"
+  },
+  {
+   "id": "fin.revenue@4M2026-07",
+   "value": 118751000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "1,187.51"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 307568000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "3,075.68"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 10699000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "106.99"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 10317000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "103.17"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 110560000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "1,105.60"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 143965000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "1,439.65"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 31614000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "316.14"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 91757000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "917.57"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 118617000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "1,186.17"
+  },
+  {
+   "id": "fin.pat@4M2026-07",
+   "value": 30521000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "305.21"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 11.8,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "11.80"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 11.8,
+   "file": "RHP_Maxwell.pdf",
+   "page": 65,
+   "evidence": "11.80"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 475528000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "4,755.28"
+  },
+  {
+   "id": "fin.totalAssets@4M2026-07",
+   "value": 517918000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "5,179.18"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 248690000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "2,486.90"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 128694000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "1,286.94"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 38605000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "386.05"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 61318000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "613.18"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 58692000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "586.92"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 27585000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 63,
+   "evidence": "275.85"
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 35777000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 67,
+   "evidence": "357.77",
+   "image": true
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 73719000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 67,
+   "evidence": "737.19",
+   "image": true
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 74795000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 67,
+   "evidence": "747.95"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -135781000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 67,
+   "evidence": "(1,357.81)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 151897000,
+   "file": "RHP_Maxwell.pdf",
+   "page": 133,
+   "evidence": "1518.97"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 51.58,
+   "file": "RHP_Maxwell.pdf",
+   "page": 133,
+   "evidence": "51.58%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 40.28,
+   "file": "RHP_Maxwell.pdf",
+   "page": 133,
+   "evidence": "40.28%"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 38.46,
+   "file": "RHP_Maxwell.pdf",
+   "page": 133,
+   "evidence": "38.46%"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 62.63,
+   "file": "RHP_Maxwell.pdf",
+   "page": 133,
+   "evidence": "62.63%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 13.39,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "12.71 13.39"
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 12.71,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "12.71 13.39"
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 5325.45,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "Highest 5325.45"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": -163.35,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "Lowest -163.35"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 32.69,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "Average 32.69"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 63.18,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "Weighted Average 63.18%"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 9.48,
+   "file": "RHP_Maxwell.pdf",
+   "page": 130,
+   "evidence": "Weighted Average 9.48"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 24.74,
+   "file": "RHP_Maxwell.pdf",
+   "page": 131,
+   "evidence": "24.74"
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-10-29",
+   "file": "Anchor Letter.pdf",
+   "page": 3,
+   "evidence": "OCTOBER 29, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 158,
+   "file": "Anchor Letter.pdf",
+   "page": 3,
+   "evidence": "158",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 1024000,
+   "file": "POSTANCHOR_PARAMETERS_MAXENGS.pdf",
+   "page": 1,
+   "evidence": "10,24,000"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 161792000,
+   "file": "Anchor Letter.pdf",
+   "page": 3,
+   "evidence": "16,17,92,000",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 9,
+   "file": "Anchor Letter.pdf",
+   "page": 3,
+   "evidence": "9",
+   "image": true
+  }
+ ],
+ "priceDependent": []
+}

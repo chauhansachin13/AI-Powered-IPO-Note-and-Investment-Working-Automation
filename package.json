@@ -12,6 +12,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "case": "tsx src/cli/run.ts",
     "eval": "tsx src/cli/eval.ts",
+    "eval:ai": "tsx src/cli/evalAi.ts",
+    "holdout": "tsx src/cli/holdout.ts",
     "prepare-case": "tsx scripts/prepare-web-case.ts",
     "synthetic": "tsx scripts/make-synthetic-inputs.ts"
   },

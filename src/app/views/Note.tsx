@@ -353,7 +353,11 @@ function Section({ s, onEdit, onSign }: { s: NoteSection; onEdit: () => void; on
               <button type="button" className="btn-small" onClick={() => onSign('section-returned')}>
                 Return section
               </button>
-              {own.length > 0 && <span className="small bad">You changed {own.join(', ')} in this section; another reviewer must approve it (maker-checker).</span>}
+              {own.length > 0 && (
+                <span className="small bad">
+                  You changed {own.map((id) => result.fields[id]?.label ?? id).join(', ')}, which this section uses; another reviewer must approve it (maker-checker).
+                </span>
+              )}
             </>
           )}
         </div>
@@ -377,7 +381,7 @@ export function Note() {
     [recWritten, 'Analyst recommendation written'],
     [st.status === 'submitted' || st.status === 'approved', 'Note submitted for review'],
     [approved.length === applicable.length, `Applicable sections approved by a reviewer (${approved.length} of ${applicable.length})`],
-    [openCritical.length === 0, `No open critical exceptions (${openCritical.length} open; resolve or accept with rationale)`],
+    [openCritical.length === 0, openCritical.length === 0 ? 'No open critical exceptions' : `No open critical exceptions (${openCritical.length} open; resolve, or a reviewer accepts with rationale)`],
   ];
   const canApprove = checklist.every(([ok]) => ok) && st.status === 'submitted' && st.by !== user.name;
 

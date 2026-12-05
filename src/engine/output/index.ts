@@ -37,6 +37,6 @@ export async function generateOutputs(result: CaseResult, user: ExportUser, gene
   }
   if (want.has('exception-report')) await add('exception-report', `Exception_Report_${stem}.csv`, 'text/csv', enc.encode(exceptionsCsv(result, user)));
   if (want.has('audit-json')) await add('audit-json', `Audit_Export_${stem}.json`, 'application/json', enc.encode(JSON.stringify(await buildAuditExport(result, user, generatedAt), null, 2)));
-  if (want.has('audit-events')) await add('audit-events', `Audit_Events_${stem}.csv`, 'text/csv', enc.encode(eventsCsv(result)));
+  if (want.has('audit-events')) await add('audit-events', `Audit_Events_${stem}.csv`, 'text/csv', enc.encode(eventsCsv(result, user)));
   return out;
 }

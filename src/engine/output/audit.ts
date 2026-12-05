@@ -4,7 +4,7 @@
 
 import type { CaseResult } from '../pipeline';
 import type { ReviewEvent } from '../types';
-import { AccessIndex, canSee, maskText, ROLE_LABELS } from '../security/access';
+import { AccessIndex, canSee, maskEvent, maskText, ROLE_LABELS } from '../security/access';
 import { citeLabel, sourceKeys, type ExportUser } from './noteModel';
 import { EXCEPTION_TYPE_LABELS } from '../exceptions/build';
 import { sha256Hex } from '../util/hash';
@@ -22,33 +22,90 @@ export function canonicalJson(v: unknown): string {
 }
 
 const enc = new TextEncoder();
+const GENESIS = '0'.repeat(64);
 
-export async function hashChain(events: ReviewEvent[]): Promise<{ event: ReviewEvent; prevHash: string; hash: string }[]> {
-  let prev = '0'.repeat(64);
-  const out: { event: ReviewEvent; prevHash: string; hash: string }[] = [];
+export interface ChainEntry {
+  event: ReviewEvent;
+  prevHash: string;
+  hash: string;
+}
+
+/** The event as it is hashed: every field except the stored link itself. */
+export function eventBody(e: ReviewEvent): ReviewEvent {
+  if (!('seal' in e)) return e;
+  const { seal: _seal, ...body } = e;
+  return body;
+}
+
+function linkHash(prev: string, e: ReviewEvent): Promise<string> {
+  return sha256Hex(enc.encode(prev + canonicalJson(eventBody(e))));
+}
+
+/** Work the chain out from the events as they are now (for a log that has no stored links). */
+export async function hashChain(events: ReviewEvent[]): Promise<ChainEntry[]> {
+  let prev = GENESIS;
+  const out: ChainEntry[] = [];
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
-    const hash = await sha256Hex(enc.encode(prev + canonicalJson(e)));
-    out.push({ event: e, prevHash: prev, hash });
+    const hash = await linkHash(prev, e);
+    out.push({ event: eventBody(e), prevHash: prev, hash });
     prev = hash;
   }
   return out;
 }
 
 /** Recompute the chain and report the first event whose hash does not match. */
-export async function verifyChain(entries: { event: ReviewEvent; prevHash: string; hash: string }[]): Promise<{ ok: boolean; brokenAt: number | null }> {
-  let prev = '0'.repeat(64);
+export async function verifyChain(entries: ChainEntry[]): Promise<{ ok: boolean; brokenAt: number | null }> {
+  let prev = GENESIS;
   for (let i = 0; i < entries.length; i++) {
-    const h = await sha256Hex(enc.encode(prev + canonicalJson(entries[i].event)));
+    const h = await linkHash(prev, entries[i].event);
     if (entries[i].prevHash !== prev || entries[i].hash !== h) return { ok: false, brokenAt: entries[i].event.seq };
     prev = h;
   }
   return { ok: true, brokenAt: null };
 }
 
+/**
+ * Write the chain link onto events as they are recorded: each new event stores the hash of the
+ * event before it and its own hash. Checking the log later against these stored links shows an
+ * event edited in storage (it no longer matches its own hash) or removed (the next event's link no
+ * longer matches).
+ */
+export async function sealEvents(log: ReviewEvent[], fresh: ReviewEvent[]): Promise<ReviewEvent[]> {
+  const ordered = [...log].sort((a, b) => a.seq - b.seq);
+  const last = ordered[ordered.length - 1];
+  // a log recorded before links were stored is linked to from its worked-out head
+  let prev = !last ? GENESIS : (last.seal?.hash ?? (await hashChain(ordered))[ordered.length - 1].hash);
+  const out: ReviewEvent[] = [];
+  for (const e of [...fresh].sort((a, b) => a.seq - b.seq)) {
+    const body = eventBody(e);
+    const hash = await linkHash(prev, body);
+    out.push({ ...body, seal: { prevHash: prev, hash } });
+    prev = hash;
+  }
+  return out;
+}
+
+export interface StoredChainCheck {
+  ok: boolean;
+  /** sequence number of the first event that does not match its stored link */
+  brokenAt: number | null;
+  /** events that have no stored link (recorded by a version that did not store them) */
+  unsealed: number[];
+}
+
+/** Check a log against the links stored when each event was recorded. */
+export async function verifyStoredChain(events: ReviewEvent[]): Promise<StoredChainCheck> {
+  const ordered = [...events].sort((a, b) => a.seq - b.seq);
+  const v = await verifyChain(ordered.map((e) => ({ event: eventBody(e), prevHash: e.seal?.prevHash ?? '', hash: e.seal?.hash ?? '' })));
+  return { ...v, unsealed: ordered.filter((e) => !e.seal).map((e) => e.seq) };
+}
+
 export async function buildAuditExport(result: CaseResult, user: ExportUser, generatedAt: string): Promise<Record<string, unknown>> {
   const idx = new AccessIndex(result);
   const keys = sourceKeys(result.docs);
-  const chain = await hashChain(result.events);
+  // the links stored when each event was recorded, so an edit made in storage shows in the export
+  const ordered = [...result.events].sort((a, b) => a.seq - b.seq);
+  const check = await verifyStoredChain(ordered);
   const fieldValues = Object.values(result.fields).map((f) => {
     const lvl = idx.field(f.id);
     const visible = canSee(user.role, lvl);
@@ -93,8 +150,13 @@ export async function buildAuditExport(result: CaseResult, user: ExportUser, gen
       sourceUrl: d.sourceUrl ?? null,
       approval: d.approvalStatus ? { status: d.approvalStatus, by: d.approvedBy ?? null, at: d.approvedAt ?? null } : null,
     })),
-    events: chain.map((c) => ({ ...c.event, prevHash: c.prevHash, hash: c.hash })),
-    chainHead: chain.length ? chain[chain.length - 1].hash : null,
+    // an event recorded above the role's clearance keeps its links but not its content, so it cannot be re-hashed from this file
+    events: ordered.map((e) => {
+      const m = maskEvent(eventBody(e), idx, user.role);
+      return { ...m, prevHash: e.seal?.prevHash ?? null, hash: e.seal?.hash ?? null, ...(m.masked ? { contentMasked: true } : {}) };
+    }),
+    chainHead: ordered.length ? (ordered[ordered.length - 1].seal?.hash ?? null) : null,
+    chainCheck: { verified: check.ok, brokenAt: check.brokenAt, eventsWithoutStoredHash: check.unsealed },
     outcome: { policy: canSee(user.role, 'CONFIDENTIAL') ? result.policy.summary : maskText('CONFIDENTIAL'), stats: result.stats },
     exceptions: result.exceptions.map((e) => {
       const visible = canSee(user.role, idx.exception(e));
@@ -125,10 +187,14 @@ export function exceptionsCsv(result: CaseResult, user: ExportUser): string {
   ]);
 }
 
-export function eventsCsv(result: CaseResult): string {
+export function eventsCsv(result: CaseResult, user: ExportUser): string {
+  const idx = new AccessIndex(result);
   const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   return toCsv([
     ['Seq', 'Event ID', 'At', 'Type', 'Actor', 'Role', 'Target', 'Before', 'After', 'Reason', 'Source', 'Version'],
-    ...[...result.events].sort((a, b) => a.seq - b.seq).map((e) => [e.seq, e.id, e.at, e.type, e.actor.name, e.actor.role, e.target ? `${e.target.kind}:${e.target.id}` : '', show(e.before), show(e.after), e.reason ?? '', e.source ?? '', e.version]),
+    ...[...result.events]
+      .sort((a, b) => a.seq - b.seq)
+      .map((x) => maskEvent(x, idx, user.role))
+      .map((e) => [e.seq, e.id, e.at, e.type, e.actor.name, e.actor.role, e.target ? `${e.target.kind}:${e.target.id}` : '', show(e.before), show(e.after), e.reason ?? '', e.source ?? '', e.version]),
   ]);
 }

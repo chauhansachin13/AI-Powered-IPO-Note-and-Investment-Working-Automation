@@ -23,6 +23,13 @@ export interface CaseManifest {
   caseId: string;
   title: string;
   createdBy: string;
+  /** when the case was opened (ISO time with offset); seeded events follow it minute by minute */
+  createdAt?: string;
+  /**
+   * The analyst's confirmation of the bank's industry classification, when the case starts with
+   * one. Without it the derived classification stays unconfirmed for a reviewer.
+   */
+  industryConfirmation?: { reason: string; by?: string };
   parameters: Record<string, unknown>;
   scenarios?: { id: string; label: string; appraisalDate: string; acquisitionPrice?: number }[];
   documents: ManifestDoc[];
@@ -33,7 +40,7 @@ export function readManifest(file: string): CaseManifest {
 }
 
 // Bump when parsing changes so cached parses are recomputed.
-export const PARSER_VERSION = 'p2';
+export const PARSER_VERSION = 'p3';
 const CACHE = path.join(REPO_ROOT, '.cache', 'parsed');
 
 export interface LoadedDoc {

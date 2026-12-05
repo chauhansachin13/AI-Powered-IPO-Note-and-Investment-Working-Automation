@@ -1,0 +1,524 @@
+{
+ "caseId": "eaaa-india-alternatives-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-10-23",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine. Each value was read from the page named (PDF page numbers) with a separate PDF reader (Apple PDFKit), and from the rendered page image where the text layer is missing, garbled or out of order ('image': true). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct; 'derived' marks a value an analyst adds up from printed lines. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "EAAA India Alternatives Limited",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "EAAA INDIA ALTERNATIVES LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U67190MH2008PLC182205",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 1,
+   "evidence": "U67190MH2008PLC182205"
+  },
+  {
+   "id": "rating.longTerm",
+   "value": "A+",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 60,
+   "evidence": "CRISIL rating for NCDs A+"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-10-19",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "Dated October 19, 2026"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 5,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "FACE VALUE OF ₹ 5 EACH"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 1585,
+   "file": "POSTANCHOR_PARAMETERS_EDELALTS.pdf",
+   "page": 1,
+   "evidence": "Rs. 1585/- to Rs. 1665/-"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 1665,
+   "file": "POSTANCHOR_PARAMETERS_EDELALTS.pdf",
+   "page": 1,
+   "evidence": "Rs. 1585/- to Rs. 1665/-"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 9,
+   "file": "POSTANCHOR_PARAMETERS_EDELALTS.pdf",
+   "page": 1,
+   "evidence": "9 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-10-23",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "OCTOBER 23, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-10-26",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "OCTOBER 26, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-10-28",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "OCTOBER 28, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "not more than 50% of the Offer"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 15% of the Offer"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 35% of the Offer"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 12000000000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "12,000.00",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 12000000000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "12,000.00",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 2,
+   "evidence": "MUFG Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "Axis Capital Limited",
+    "Jefferies India Private Limited",
+    "Motilal Oswal Investment Advisors Limited",
+    "Nuvama Wealth Management Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_EDELALTS.pdf",
+   "page": 1,
+   "evidence": "Axis Capital Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 64655246,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 119,
+   "evidence": "64,655,246"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 64655246,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 119,
+   "evidence": "64,655,246"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 61440246,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 127,
+   "evidence": "61,440,246"
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 95.03,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 127,
+   "evidence": "95.03"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 4925790000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "4,925.79"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 6702590000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "6,702.59"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 8695400000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "8,695.40"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 2755290000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "2,755.29"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 9637590000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "9,637.59"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 559580000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "559.58",
+   "image": true
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 130150000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "130.15",
+   "image": true
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 2843070000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "2,843.07"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 3386360000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "3,386.36"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 1751600000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "1,751.60"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 2297790000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "2,297.79"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 2651970000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "2,651.97"
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 807060000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "807.06"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 41.26,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "41.26"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 40.36,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 85,
+   "evidence": "40.36"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 21702770000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "21,702.77",
+   "image": true
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 21018390000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "21,018.39",
+   "image": true
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 10755360000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "10,755.36",
+   "image": true
+  },
+  {
+   "id": "fin.totalBorrowings@FY2026",
+   "value": 4410270000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 146,
+   "evidence": "4,410.27"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 2500000000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "2,500.00",
+   "image": true,
+   "derived": "non-current borrowings (nil) plus non-current debt securities 2,500.00"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 1910270000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "1,427.97",
+   "image": true,
+   "derived": "current borrowings 1,427.97 plus current debt securities 482.30"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 1669000000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "1,669.00",
+   "image": true
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 1605390000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 83,
+   "evidence": "1,605.39",
+   "image": true
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": -132700000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 86,
+   "evidence": "(132.70)"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": -1201690000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 86,
+   "evidence": "(1,201.69)"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 2352440000,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 86,
+   "evidence": "2,352.44"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 27.52,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 146,
+   "evidence": "27.52%"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 25.97,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 146,
+   "evidence": "25.97%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 41.25,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "41.25",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 39.27,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "39.27",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 90.69,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 144,
+   "evidence": "90.69"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 20.24,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 144,
+   "evidence": "20.24"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 39.89,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 144,
+   "evidence": "Average 39.89"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 26.57,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 144,
+   "evidence": "Weighted Average 26.57"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 37.09,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 143,
+   "evidence": "37.09"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 36.64,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 143,
+   "evidence": "36.64"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 163.69,
+   "file": "EAAA INDIA ALTERNATIVES LIMITED_RHP.pdf",
+   "page": 144,
+   "evidence": "163.69"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 107650980000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "107,650.98",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 102478560000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "102,478.56",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-10-23",
+   "file": "SE Intimation_anchor.pdf",
+   "page": 1,
+   "evidence": "October 23, 2026"
+  },
+  {
+   "id": "anchor.price",
+   "value": 1665,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 1,
+   "evidence": "1,665"
+  },
+  {
+   "id": "anchor.shares",
+   "value": 2162161,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 1,
+   "evidence": "21,62,161"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 3599998065,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 2,
+   "evidence": "3,59,99,98,065"
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 26,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 2,
+   "evidence": "26"
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 1414458,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 3,
+   "evidence": "14,14,458"
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 65.42,
+   "file": "SE Intimation_anchor.pdf",
+   "page": 3,
+   "evidence": "65.42"
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 7207207,
+   "atFloor": 7570977,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "7,207,207"
+  },
+  {
+   "id": "issue.ofsShares",
+   "atCap": 7207207,
+   "atFloor": 7570977,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf",
+   "page": 1,
+   "evidence": "7,207,207"
+  }
+ ]
+}

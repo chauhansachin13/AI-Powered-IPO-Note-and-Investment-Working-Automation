@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useWs } from '../workspace';
-import { Chip, Empty, Modal } from '../ui';
-import { hashChain, verifyChain } from '../../engine/output/audit';
+import { Chip, Empty, Modal, useAccess } from '../ui';
+import { verifyStoredChain, type StoredChainCheck } from '../../engine/output/audit';
 import { fmtDateTime } from '../../engine/util/dates';
-import { ROLE_LABELS } from '../../engine/security/access';
+import { ROLE_LABELS, maskEvent } from '../../engine/security/access';
 import type { ReviewEvent } from '../../engine/types';
 import { ExportPanel } from './Overview';
 
@@ -41,30 +41,40 @@ function short(v: unknown): string {
 
 export function Audit() {
   const { events, localEvents, latest, asOfVersion, setAsOfVersion, reset, user } = useWs();
-  const [chain, setChain] = useState<{ hash: string; prevHash: string; event: ReviewEvent }[] | null>(null);
-  const [verified, setVerified] = useState<{ ok: boolean; brokenAt: number | null } | null>(null);
+  const [verified, setVerified] = useState<StoredChainCheck | null>(null);
   const [type, setType] = useState('all');
   const [confirmReset, setConfirmReset] = useState(false);
   const [show, setShow] = useState<ReviewEvent | null>(null);
   const sorted = useMemo(() => [...events].sort((a, b) => a.seq - b.seq), [events]);
 
+  // Each event carries the link stored when it was recorded; the check works every hash out again
+  // and compares it with the stored one, so an event changed or removed later shows here.
   useEffect(() => {
     let alive = true;
+    setVerified(null);
     (async () => {
-      const c = await hashChain(sorted);
-      const v = await verifyChain(c);
-      if (alive) {
-        setChain(c);
-        setVerified(v);
-      }
+      const v = await verifyStoredChain(sorted);
+      if (alive) setVerified(v);
     })();
     return () => {
       alive = false;
     };
   }, [sorted]);
 
-  const hashOf = new Map((chain ?? []).map((c) => [c.event.id, c.hash]));
-  const rows = sorted.filter((e) => type === 'all' || e.type === type);
+  const head = sorted.length ? sorted[sorted.length - 1].seal?.hash : undefined;
+  const chainStatus =
+    verified === null ? (
+      'checking...'
+    ) : verified.ok ? (
+      <Chip tone="ok">Verified</Chip>
+    ) : verified.brokenAt !== null && verified.unsealed.includes(verified.brokenAt) ? (
+      <Chip tone="warn">No stored hash from event {verified.brokenAt}</Chip>
+    ) : (
+      <Chip tone="bad">Broken at event {verified.brokenAt}</Chip>
+    );
+  // what each event records is shown at the level of the thing it acts on (masked above the role's clearance)
+  const { idx } = useAccess();
+  const rows = sorted.filter((e) => type === 'all' || e.type === type).map((e) => maskEvent(e, idx, user.role));
   const local = new Set(localEvents.map((e) => e.id));
   const types = [...new Set(sorted.map((e) => e.type))];
 
@@ -89,9 +99,9 @@ export function Audit() {
             <dt>Latest version</dt>
             <dd>{sorted.length ? Math.max(...sorted.map((e) => e.version)) : 0}</dd>
             <dt>Hash chain</dt>
-            <dd>{verified === null ? 'checking...' : verified.ok ? <Chip tone="ok">Verified</Chip> : <Chip tone="bad">Broken at event {verified.brokenAt}</Chip>}</dd>
+            <dd>{chainStatus}</dd>
             <dt>Chain head</dt>
-            <dd className="mono wrap">{chain?.length ? chain[chain.length - 1].hash : '-'}</dd>
+            <dd className="mono wrap">{head ?? '-'}</dd>
             <dt>Viewing</dt>
             <dd>{asOfVersion === null ? 'latest version' : `version ${asOfVersion} (read only)`}</dd>
           </dl>
@@ -115,7 +125,7 @@ export function Audit() {
         </select>
         <span className="muted small">{rows.length} shown</span>
         <span className="spacer" />
-        {localEvents.length > 0 && user.role !== 'viewer' && (
+        {localEvents.length > 0 && user.role !== 'viewer' && user.role !== 'auditor' && (
           <button type="button" className="btn-small" onClick={() => setConfirmReset(true)}>
             Reset demo
           </button>
@@ -163,7 +173,7 @@ export function Audit() {
                     {e.reason && <div>{short(e.reason)}</div>}
                     {e.source && <div className="muted">{short(e.source)}</div>}
                   </td>
-                  <td className="mono">{hashOf.get(e.id)?.slice(0, 12) ?? ''}</td>
+                  <td className="mono">{e.seal?.hash.slice(0, 12) ?? 'not stored'}</td>
                   <td className="actions">
                     <button type="button" className="btn-small" onClick={() => setShow(e)}>
                       Details
@@ -186,9 +196,9 @@ export function Audit() {
               {show.actor.name} ({show.actor.role === 'system' ? 'system' : ROLE_LABELS[show.actor.role]})
             </dd>
             <dt>Hash</dt>
-            <dd className="mono wrap">{hashOf.get(show.id)}</dd>
+            <dd className="mono wrap">{show.seal?.hash ?? 'not stored (recorded by an earlier version)'}</dd>
             <dt>Previous hash</dt>
-            <dd className="mono wrap">{chain?.find((c) => c.event.id === show.id)?.prevHash}</dd>
+            <dd className="mono wrap">{show.seal?.prevHash ?? '-'}</dd>
           </dl>
           <pre className="json">{JSON.stringify(show, null, 2)}</pre>
         </Modal>
@@ -210,13 +220,13 @@ export function Audit() {
                   setConfirmReset(false);
                 }}
               >
-                Clear {localEvents.length} events
+                Clear {localEvents.length} {localEvents.length === 1 ? 'event' : 'events'}
               </button>
             </>
           }
         >
           <p>
-            This clears the {localEvents.length} events recorded in this browser for this case and returns it to the published case file. It exists for demonstrations only; in a deployed system the event log is append-only and kept on the server.
+            This clears the {localEvents.length === 1 ? 'one event' : `${localEvents.length} events`} recorded in this browser for this case and returns it to the published case file. It exists for demonstrations only; in a deployed system the event log is append-only and kept on the server.
           </p>
         </Modal>
       )}

@@ -236,6 +236,18 @@ describe('language model tasks on the reference case', () => {
     const types = new Set(pages.map((p) => corpus.doc(p.docId)?.docType));
     expect(types.size).toBeGreaterThanOrEqual(3);
     expect(pages.some((p) => p.text.includes('Price Range Rs. 665 to Rs. 700 per Equity Share'))).toBe(true);
+    // a short document comes whole even when it is the last one in (here the exchange notice came
+    // in on its second page when every place was taken, without the first page that states the range)
+    for (const q of ['What is the price band of the offer?', 'Price band - cap price']) {
+      const got = corpus.search(q, q.startsWith('What') ? 10 : 6).pages;
+      expect(got.some((p) => p.text.includes('Price Range Rs. 665 to Rs. 700 per Equity Share'))).toBe(true);
+      const byDoc = new Map<string, number>();
+      for (const p of got) byDoc.set(p.docId, (byDoc.get(p.docId) ?? 0) + 1);
+      for (const [docId, n] of byDoc) {
+        const total = corpus.pages.filter((x) => x.docId === docId).length;
+        if (total <= 3) expect(n).toBe(total);
+      }
+    }
     const anchor = corpus.search('Who are the anchor investors?', 10).pages;
     expect(anchor.some((p) => corpus.doc(p.docId)?.docType === 'ANCHOR_ALLOCATION')).toBe(true);
   });

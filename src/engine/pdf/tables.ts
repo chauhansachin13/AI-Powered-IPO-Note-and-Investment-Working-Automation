@@ -38,12 +38,17 @@ export interface Table {
   page: number;
   printedPage: string | null;
   caption: string;
+  /** the few lines above the header block (where a statement title usually sits) */
+  context: string[];
   scale: MoneyScale | null;
   columns: TColumn[];
   rows: TRow[];
   headerText: string;
   bbox: [number, number, number, number];
 }
+
+/** "(iii) Trade payables", "i) Borrowings", "2. Revenue": a numbered item starts, not a wrapped label. */
+export const LIST_MARKER = /^(?:\(?(?:[ivx]{1,5}|[a-h]|\d{1,2})\)|(?:[ivx]{1,5}|\d{1,2})\.)\s*(?=\S)/i;
 
 export interface ReadOptions {
   minNumericCols?: number; // a line needs this many numeric cells to count as a data row
@@ -186,6 +191,8 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   const rows: TRow[] = [];
   let group: string | null = null;
   let pendingLabel: { text: string; y: number; x0: number }[] = [];
+  // y of the last line that went into the previous row's label (its own line or a wrapped line)
+  let prevLabelY = Infinity;
   const startIdx = Math.max(0, first);
   for (let i = startIdx; i <= last; i++) {
     const ln = lines[i];
@@ -222,9 +229,11 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
           prev &&
           pendingLabel.length === 0 &&
           /^[a-z(]/.test(labelText) &&
-          prev.y - ln.y < spacing * 1.6;
+          !LIST_MARKER.test(labelText) &&
+          prevLabelY - ln.y < spacing * 1.6;
         if (looksContinuation) {
           prev.label = `${prev.label} ${labelText}`.trim();
+          prevLabelY = ln.y;
         } else {
           pendingLabel.push({ text: labelText, y: ln.y, x0: ln.x0 });
         }
@@ -234,8 +243,15 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     let label = labelText;
     if (pendingLabel.length) {
       // pending lines directly above belong to this row if they are close; otherwise they are a heading
-      const close = pendingLabel.filter((p) => p.y - ln.y < spacing * (pendingLabel.length + 1.2));
+      let close = pendingLabel.filter((p) => p.y - ln.y < spacing * (pendingLabel.length + 1.2));
       const heading = pendingLabel.filter((p) => !close.includes(p));
+      // a numbered item among the close lines starts this row; numbered lines above it are headings
+      // ("(iii) Trade payables" over "(a) total outstanding dues of small" over the figures)
+      const lastItem = close.map((p) => LIST_MARKER.test(p.text)).lastIndexOf(true);
+      if (lastItem > 0) {
+        heading.push(...close.slice(0, lastItem));
+        close = close.slice(lastItem);
+      }
       if (heading.length) group = heading.map((h) => h.text).join(' ');
       if (!label && close.length) label = close.map((p) => p.text).join(' ');
       else if (close.length && label) {
@@ -256,8 +272,22 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       x0: ln.x0,
       x1: ln.x1,
     });
+    prevLabelY = ln.y;
   }
   if (!rows.length) return null;
+  // The last row's label may wrap onto lines after the block's last figures
+  // ("Net cash flow from" / "operating activities (A)").
+  {
+    const lastRow = rows[rows.length - 1];
+    for (let i = last + 1; i < lines.length && i <= last + 3; i++) {
+      const ln = lines[i];
+      const t = ln.text.trim();
+      if (numericCellsOf(ln, null).length || !/^[a-z(]/.test(t) || LIST_MARKER.test(t) || prevLabelY - ln.y >= spacing * 1.6) break;
+      if (ln.x0 > lastRow.x0 + 60) break; // not in the label column
+      lastRow.label = `${lastRow.label} ${t}`.replace(/\s+/g, ' ').trim();
+      prevLabelY = ln.y;
+    }
+  }
   for (const col of columns) {
     if (!Number.isFinite(col.x0)) {
       col.x0 = col.right - 30;
@@ -274,7 +304,11 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     if (dataFlags && dataFlags[i]) break;
     const words = ln.text.split(/\s+/).length;
     const wide = ln.x1 - ln.x0 > page.width * 0.72;
-    if (wide && words > 14 && !/\b(19|20)\d{2}\b/.test(ln.text)) break; // prose paragraph
+    const proseWords = (ln.text.match(/\b[a-z]{2,}\b/g) ?? []).length;
+    // the sentence that introduces a table ("... are set out below:") is not a column header
+    if (ln.cells.length === 1 && proseWords >= 3 && /[a-z)]\s*:$/.test(ln.text.trim())) break;
+    // prose paragraph; one that names years is still prose when it is a single run of text
+    if (wide && words > 14 && (!/\b(19|20)\d{2}\b/.test(ln.text) || ln.cells.length === 1)) break;
     headerLines.push(ln);
   }
   headerLines.reverse();
@@ -321,6 +355,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     page: page.pageNo,
     printedPage: page.printedPage,
     caption,
+    context: capLines,
     scale,
     columns,
     rows,

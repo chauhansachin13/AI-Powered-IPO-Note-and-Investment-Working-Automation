@@ -26,13 +26,22 @@ export function can(role: Role, type: ReviewEventType): boolean {
   return PERMISSIONS[role].includes(type);
 }
 
+/**
+ * Maker-checker for exceptions: a critical exception (a policy breach, a missing critical value) is
+ * accepted by a reviewer, never by the analyst who prepares the case. Anything else either may accept.
+ */
+export function canAccept(role: Role | 'system', severity: string): boolean {
+  if (role === 'system' || !can(role, 'exception-accepted')) return false;
+  return severity !== 'critical' || role === 'reviewer';
+}
+
 export interface CaseState {
   params: CaseParameters;
   overrides: Record<string, Override>;
   approvals: Record<string, { status: 'approved' | 'rejected'; by: string; at: string; note?: string | null }>;
   excludedDocIds: string[];
   removedDocIds: string[];
-  accepted: Record<string, { by: string; at: string; rationale: string; eventId: string }>;
+  accepted: Record<string, { by: string; role: Role | 'system'; at: string; rationale: string; eventId: string }>;
   sections: Record<string, { status: 'approved' | 'returned'; by: string; at: string; note?: string | null; version: number }>;
   /** saved narrative per section; `ai` names the model when the text started as an AI draft */
   narrative: Record<string, { text: string; by: string; at: string; eventId: string; ai?: string | null }>;
@@ -114,7 +123,7 @@ function apply(s: CaseState, e: ReviewEvent): void {
       if (!s.excludedDocIds.includes(tid)) s.excludedDocIds.push(tid);
       break;
     case 'exception-accepted':
-      s.accepted[tid] = { by, at: e.at, rationale: e.reason ?? '', eventId: e.id };
+      s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id };
       break;
     case 'exception-reopened':
       delete s.accepted[tid];
@@ -158,6 +167,9 @@ export function newEventId(): string {
   return `ev-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/** Events that record something about the case without changing it: they keep the case version. */
+const KEEPS_VERSION: ReviewEventType[] = ['outputs-generated', 'export'];
+
 export function makeEvent(
   events: ReviewEvent[],
   type: ReviewEventType,
@@ -165,12 +177,22 @@ export function makeEvent(
   fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>> = {},
 ): ReviewEvent {
   const seq = events.length ? Math.max(...events.map((e) => e.seq)) + 1 : 1;
-  const version = events.length ? Math.max(...events.map((e) => e.version)) + 1 : 1;
+  // recording an export changes nothing in the case, so files generated together share a version
+  const step = KEEPS_VERSION.includes(type) ? 0 : 1;
+  const version = events.length ? Math.max(...events.map((e) => e.version)) + step : 1;
   return { id: newEventId(), seq, type, at: fields.at ?? new Date().toISOString(), actor: { id: actor.id, name: actor.name, role: actor.role }, version, ...fields };
 }
 
-/** Maker-checker: the person who resolved or corrected a value cannot approve the section that uses it. */
+/**
+ * Maker-checker: the person whose value is in use (they corrected, selected, confirmed or entered
+ * it) cannot approve a section that uses it. Once someone else sets the value again, or the change
+ * is reopened, the value is no longer theirs.
+ */
 export function makerCheckerConflict(events: ReviewEvent[], approverId: string, fieldIds: string[]): string[] {
-  const touched = events.filter((e) => ['field-corrected', 'conflict-resolved', 'analyst-input'].includes(e.type) && e.actor.id === approverId && e.target && fieldIds.includes(e.target.id));
-  return [...new Set(touched.map((e) => e.target!.id))];
+  const author = new Map<string, string | null>();
+  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
+    if (['field-corrected', 'conflict-resolved', 'analyst-input'].includes(e.type) && e.target) author.set(e.target.id, e.actor.id);
+    else if (e.type === 'exception-reopened' && e.payload?.fieldId) author.set(String(e.payload.fieldId), null);
+  }
+  return [...new Set(fieldIds.filter((id) => author.get(id) === approverId))];
 }

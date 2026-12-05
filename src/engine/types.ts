@@ -239,6 +239,11 @@ export interface FieldRecord {
   /** Agreement, tolerance and cross-check notes shown to the reviewer. */
   notes?: string[];
   applicability?: string | null;
+  /**
+   * Fields this value was worked out from, such as the industry exposure looked up by the issuer's
+   * industry. A section using this value also depends on them (maker-checker, stale approvals).
+   */
+  dependsOn?: string[];
 }
 
 export interface SetAsideCandidate {
@@ -435,6 +440,12 @@ export interface ReviewEvent {
   source?: string | null;
   payload?: Record<string, unknown> | null;
   version: number; // case version after this event
+  /**
+   * Hash chain link written when the event is recorded: the hash of the event before it and this
+   * event's own hash (over every other field). Checking these stored links, not hashes worked out
+   * again, is what shows an event was changed or removed after it was recorded.
+   */
+  seal?: { prevHash: string; hash: string } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -451,6 +462,8 @@ export interface NoteItem {
   status?: string;
   /** structured form of a fact or calculation, for tables in the exports */
   parts?: { name: string; value: string; formula?: string };
+  /** text a person wrote or a model drafted for the section: it cites nothing itself, so it takes the section's confidentiality */
+  freeText?: boolean;
 }
 
 export interface NoteTable {

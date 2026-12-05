@@ -13,6 +13,7 @@ import { REPO_ROOT, terminateOcr, useNodePlatform } from './nodePlatform';
 import { buildCaseData } from './buildCase';
 import { runCase, type CaseResult } from '../engine/pipeline';
 import { DEMO_USERS, makeEvent } from '../engine/review/events';
+import { sealEvents } from '../engine/output/audit';
 import { generateOutputs } from '../engine/output';
 import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 
@@ -51,7 +52,7 @@ async function main() {
   const tRun = performance.now() - t1;
   const sc = data.scenarios!.find((s) => s.id === 'post-listing')!;
   const ev = [...data.events];
-  ev.push(makeEvent(ev, 'parameter-changed', { id: 'system', name: 'Scenario', role: 'system' }, { at: '2026-12-04T23:59:00+05:30', after: { appraisalDate: sc.appraisalDate, acquisitionPrice: sc.acquisitionPrice }, reason: sc.label }));
+  ev.push(...(await sealEvents(ev, [makeEvent(ev, 'parameter-changed', { id: 'system', name: 'Scenario', role: 'system' }, { at: '2026-12-04T23:59:00+05:30', after: { appraisalDate: sc.appraisalDate, acquisitionPrice: sc.acquisitionPrice }, reason: sc.label })])));
   const post = runCase(data, ev);
 
   const t2 = performance.now();

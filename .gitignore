@@ -18,3 +18,15 @@ data/sources/**/*.zip
 public/cases/*/docs/
 public/pdfjs/
 public/tesseract/
+
+# filed with the offer documents but used by no case: application forms, general information
+# documents and further editions of an advertisement already kept
+data/sources/**/*Form.pdf
+data/sources/**/*_GID.pdf
+data/sources/**/GID_*.pdf
+data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Bengaluru*
+data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chandigarh*
+data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chennai*
+
+# scratch scripts
+scratch-*.ts

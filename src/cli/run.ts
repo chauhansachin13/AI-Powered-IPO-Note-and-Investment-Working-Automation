@@ -7,6 +7,7 @@ import { useNodePlatform, terminateOcr, REPO_ROOT } from './nodePlatform';
 import { buildCaseData, writeJson } from './buildCase';
 import { runCase, CaseResult } from '../engine/pipeline';
 import { makeEvent } from '../engine/review/events';
+import { sealEvents } from '../engine/output/audit';
 import { generateOutputs } from '../engine/output';
 import fs from 'node:fs';
 import { DEMO_USERS } from '../engine/review/events';
@@ -37,7 +38,7 @@ async function main() {
     const sc = data.scenarios?.find((s) => s.appraisalDate === date);
     const events = [...data.events];
     if (date !== data.baseParams.appraisalDate || sc?.acquisitionPrice) {
-      events.push(makeEvent(events, 'parameter-changed', { id: 'system', name: 'Scenario', role: 'system' }, { at: '2026-12-04T23:59:00+05:30', after: { appraisalDate: date, ...(sc?.acquisitionPrice ? { acquisitionPrice: sc.acquisitionPrice } : {}) }, reason: sc?.label ?? 'Scenario' }));
+      events.push(...(await sealEvents(events, [makeEvent(events, 'parameter-changed', { id: 'system', name: 'Scenario', role: 'system' }, { at: '2026-12-04T23:59:00+05:30', after: { appraisalDate: date, ...(sc?.acquisitionPrice ? { acquisitionPrice: sc.acquisitionPrice } : {}) }, reason: sc?.label ?? 'Scenario' })])));
     }
     const r = runCase(data, events);
     printSummary(r);

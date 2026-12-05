@@ -69,7 +69,9 @@ const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4,
  * "For the year ended March 31," header. `context` carries spanning header text.
  */
 export function periodFromHeader(header: string, context = ''): Period | null {
-  const h = header.replace(/\s+/g, ' ').trim();
+  // "July 31,2026": a year straight after the comma is still the date's year
+  const h = header.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ').replace(/\s+/g, ' ').trim();
+  context = context.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
   const all = `${context} ${h}`.replace(/\s+/g, ' ');
   // explicit "month day, year"
   const md = /([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(h) || /(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/.exec(h);

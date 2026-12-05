@@ -15,6 +15,7 @@ function tableOf(rec: FieldRecord | undefined): TableValue | null {
 
 function setDerived(target: FieldRecord, value: number, book: FieldRecord, row: (string | number | null)[] | null, basis: FieldRecord, note: string, lowConfidence: boolean) {
   if (target.override) return; // a reviewer value wins
+  target.dependsOn = [book.id, basis.id];
   const cit = book.primary!.citation;
   const c: Candidate = {
     id: `${cit.docId}/${target.id}/lookup`,
@@ -60,6 +61,7 @@ export function linkExposure(fields: Record<string, FieldRecord>): void {
     if (/no business group|individual promoters?|not part of any group/i.test(g)) {
       const rec = fields['exp.group'];
       if (!rec.override) {
+        rec.dependsOn = [group.id];
         rec.status = 'not-applicable';
         rec.applicability = 'Issuer has individual promoters and no business group; group exposure is not aggregated (policy definition of group)';
       }

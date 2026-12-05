@@ -6,9 +6,14 @@ export function norm(s: string): string {
     .toLowerCase()
     .replace(/[‘’“”]/g, "'")
     .replace(/[–—−]/g, '-')
+    // "Profit/(Loss) before tax", "(Loss)/Profit for the year": the loss alternative adds nothing
+    .replace(/\s*\/\s*\(\s*loss\s*\)/g, ' ')
+    .replace(/\(\s*loss\s*\)\s*\/\s*/g, ' ')
     .replace(/&/g, ' and ')
     .replace(/[*#^$†‡§¶@~]/g, ' ')
     .replace(/\((\d|[ivx]+|[a-z])\)/g, ' ') // (1) (ii) (a) markers
+    .replace(/^\s*(?:[ivx]{1,5}|[a-h]|\d{1,2})\)\s*/, ' ') // "i) Borrowings", "a) Loans"
+    .replace(/\((?:[ivx]+\s*=\s*)?[ivx]+(?:\s*[-+]\s*[ivx]+)+\)/g, ' ') // "(VII=V-VI)", "(III = I-II)": statement line arithmetic
     .replace(/[^a-z0-9%/+.\- ]+/g, ' ')
     .replace(/(^|\s)[-.]+(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
@@ -17,10 +22,19 @@ export function norm(s: string): string {
 
 const STOP = new Set(['the', 'of', 'a', 'an', 'for', 'and', 'to', 'in', 'on', 'from', 'by', 'as', 'at', 'with', 'our', 'its', 'year', 'period']);
 
+/** One spelling per word: US and UK forms, and singular for the plural statement captions use. */
+const SAME_WORD: Record<string, string> = {
+  amortization: 'amortisation',
+  capitalization: 'capitalisation',
+  utilization: 'utilisation',
+  expenses: 'expense',
+};
+
 export function tokens(s: string): string[] {
   return norm(s)
     .split(' ')
     .map((t) => t.replace(/^[-.]+|[-.]+$/g, ''))
+    .map((t) => SAME_WORD[t] ?? t)
     .filter((t) => t.length > 0 && !STOP.has(t));
 }
 
@@ -35,11 +49,13 @@ export function labelScore(label: string, target: string): number {
   const na = norm(label);
   const nb = norm(target);
   if (na === nb) return 1;
+  // distinct words, so a repeated word ("cash and cash equivalents") cannot push precision past 1
   const setA = new Set(a);
+  const setB = new Set(b);
   let hit = 0;
-  for (const t of b) if (setA.has(t)) hit++;
-  const recall = hit / b.length;
-  const precision = hit / a.length;
+  for (const t of setB) if (setA.has(t)) hit++;
+  const recall = hit / setB.size;
+  const precision = hit / setA.size;
   if (recall < 1) return recall * 0.6 * precision;
   return 0.7 + 0.3 * precision;
 }
@@ -55,7 +71,8 @@ export function matchLabel(label: string, spec: LabelSpec): number {
   if (spec.not && spec.not.some((n) => nl.includes(norm(n)))) return 0;
   let best = 0;
   for (const p of spec.any) best = Math.max(best, labelScore(label, p));
-  return best >= (spec.minScore ?? 0.85) ? best : 0;
+  // small tolerance: 0.7 + 0.3 * (1/3) is 0.7999... in floating point, not 0.8
+  return best >= (spec.minScore ?? 0.85) - 1e-9 ? best : 0;
 }
 
 /** Split prose into sentences, keeping abbreviations common in offer documents intact. */

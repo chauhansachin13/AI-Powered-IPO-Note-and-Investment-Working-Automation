@@ -25,6 +25,18 @@ From `npm run eval -- --cold` (full report: [docs/evaluation-results.md](docs/ev
 
 The case has 14 documents and 607 pages; 21 scanned pages are read by OCR. A full run with OCR takes about 4 to 5 minutes on a laptop. Recomputing the case after a review action takes well under a second.
 
+### On IPOs not used to build it
+
+Tonbo was used to build the engine, so its score says little about a new IPO. Three more IPOs were run through it untouched, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), and Tonbo had to stay at 102/102.
+
+| Case | Board | Hand-checked values | First run | After fixes |
+|---|---|---|---|---|
+| Crystal Crop Protection | Mainboard | 79 | 37 (46.8%), 4 wrong | 78 (98.7%), 0 wrong |
+| EAAA India Alternatives | Mainboard | 68 | 27 (39.7%), 2 wrong | 68 (100%), 0 wrong |
+| Maxwell Engineering Solutions | SME | 68 | 29 (42.6%), 1 wrong | 67 (98.5%), 0 wrong |
+
+The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. After their fixes, all three are development data like Tonbo. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
+
 ## The four rules
 
 These come from the idea pitch, and the code keeps them:
@@ -32,7 +44,7 @@ These come from the idea pitch, and the code keeps them:
 1. **No source, no fact.** Every value carries its file, page, the line it was read from and a confidence score. A value that cannot be found is marked missing and listed as an exception. It is never guessed. The tests check that each value's quoted text is on the cited page.
 2. **AI does not do the maths.** Every ratio and limit is computed by fixed formulas in code, on exact values, with guards (division by zero, a negative base, periods of different length). The same inputs always give the same result. The IPO Working repeats each calculation as a live Excel formula and checks it against the engine.
 3. **Never pick a value silently.** Sources are ranked (RHP, then exchange and company filings, then the anchor filing, then internal files, then approved market snapshots). When sources disagree, both values are shown and nothing is applied until a person selects one and writes a reason. Calculations and policy checks that need the value wait. A low-confidence OCR reading that disagrees with a stronger source is set aside as a misread, with the reason shown.
-4. **People make every decision.** The policy result is labelled indicative. The recommendation box is written by the analyst. A reviewer approves each section, and the approver signs off the note (maker-checker). Any later change to a value a section uses puts that section back to draft.
+4. **People make every decision.** The policy result is labelled indicative. The recommendation box is written by the analyst. A reviewer approves each section, and the approver signs off the note (maker-checker). A reviewer cannot approve a section that uses a value they set, and a critical exception, such as a policy breach, can be accepted only by a reviewer, never by the analyst who prepares the case. Any later change to a value a section uses, including a value it was looked up by (the industry behind an exposure figure), puts that section back to draft.
 
 ## What it does
 
@@ -43,7 +55,7 @@ These come from the idea pitch, and the code keeps them:
 | 3. Catch conflicts and gaps | Values from different sources are compared at the precision each source prints. Readings published after the appraisal date, or from unapproved snapshots, are set aside, and the reason is kept. Exception types: missing field, conflict, stale or post-dated data, unsupported calculation, low confidence, OCR reading set aside, source not approved, policy breach, policy uncertain. |
 | 4. Calculate and check the policy | 141 calculations (growth, margins, returns, leverage, working capital, valuation against peers, anchor book, the bank's proposed investment and limits). Each one shows its formula, inputs, period and sources. Issuer-reported KPIs are recalculated and compared. 13 policy rules: the 7 from the pitch plus issuer, annual, direct and aggregate capital market exposure (CME), IPO book and data-age limits. Each rule reads its threshold and clause from the ingested policy and gives pass, fail, conditional or manual review. A mandatory check in manual review withholds the overall conclusion. |
 | 5. Write the IPO Working and IC note | The IPO Working (xlsx) has these sheets: Cover, Parameters, Inputs, Financials, Calculations (live formulas), Policy, Exceptions, Sources, Tables and Audit. Change a parameter, such as the amount or the bid price, and Excel recalculates. The IC note (docx and pdf) follows the Mainboard or SME template. Every line is labelled as an extracted fact, a system calculation, drafted narrative, an analyst input or a policy check, and carries its source key and page. The exception report is a CSV. The audit export is JSON with a hash chain. |
-| 6. Review, approve and audit | Demo users for five roles: analyst (maker), reviewer (checker), IC approver, internal audit (read only) and business viewer (masked). Actions include correcting a value, selecting between sources, entering a missing value with its source, accepting or reopening an exception, approving a snapshot, and editing narrative. Sections are approved and the note is submitted, approved or returned. Every action is an event with a reason. The case is recomputed from the events, so any earlier version can be viewed read-only. The event log is hash-chained, so a change or a removed event is detected. The viewer sees confidential policy and restricted exposure data as masked, on screen and in the exports. |
+| 6. Review, approve and audit | Demo users for five roles: analyst (maker), reviewer (checker), IC approver, internal audit (read only) and business viewer (masked). Actions include correcting a value, selecting between sources, entering a missing value with its source, accepting or reopening an exception, approving a snapshot, and editing narrative. Sections are approved and the note is submitted, approved or returned. Every action is an event with a reason. The case is recomputed from the events, so any earlier version can be viewed read-only. Each event stores the hash of the event before it and its own hash when it is recorded; the audit trail and the audit export check those stored hashes, so an event changed or removed later is reported with its number. The viewer sees confidential policy and restricted exposure data as masked, on screen and in the exports. Text a person writes (narrative, recommendation, a reason in the audit trail) is masked at the level of what it is about. |
 
 ## Language model features (optional)
 
@@ -57,6 +69,7 @@ The pitch promised an AI layer: a language model with page search, whose answers
 
 - **Model and connection.** Claude, through the official Anthropic TypeScript SDK, called from the browser with the analyst's own API key. The default model is Claude Opus 5.5 (`claude-opus-5-5`). The model name and the API address can be changed, so a gateway inside the bank can be used instead of Anthropic's API. The key stays in the browser tab (or on the computer, if the analyst ticks "remember") and is sent only to that address. Answers stream as they are written and show the tokens used. On Anthropic's own API, server-side fallback is on: if the model declines a request, a fallback model may answer, and the answer says so.
 - **What is sent.** Only pages of PUBLIC documents (prospectus, exchange notices, anchor filing, advertisements): the 10 pages that best match a question, or 6 for a field, found by BM25 page search over words and word pairs. The prospectus would fill every place, so a few places go to the other kinds of document. For drafting, only the facts and calculations of a section whose content is all public. The Investment Policy, the exposure summary, the bank's proposed amount and anything an analyst typed are never sent, and the summary, policy, exceptions and recommendation sections are never drafted.
+- **Live check.** `npm run eval:ai` runs the three features against a real model with your own API key and scores them against the hand-checked values (`--dry-run` shows the plan and cost first; `--out docs/live-model-check.md` saves the report). It has not been run for this build, because no API key was used.
 - **People still decide.** A found value is never filled in by itself. The analyst opens it in the value editor, prefilled with the source page and the quoted passage, and records it as analyst input with a reason. A saved draft is labelled *Drafted narrative* with the model's name and the name of the person who saved it. Both go into the audit trail like any other action.
 
 ## Try the demo
@@ -66,8 +79,8 @@ The pitch promised an AI layer: a language model with page search, whose answers
 3. **Extracted fields:** open any value to see its page. The viewer highlights the line. Try *Peer group P/E - average*: the Hindi ad's OCR read 84.62 where the ad prints 81.62, and that reading is set aside as a misread.
 4. **Calculations** and **Policy checks:** formulas, inputs, clause text and the limit bars.
 5. Open *Change parameters*, pick the prepared scenario **Post-listing review (4 Dec 2026)** and record the change. The approved market snapshots now apply. Two real conflicts between public sources appear (anchor mutual fund share, overall subscription), and the conclusion is withheld until they are resolved.
-6. Switch user at the top right. As the analyst, resolve a conflict with a reason and write the recommendation. As the reviewer, approve the sections. As the approver, approve the note. Then change a value as the analyst and watch the affected sections go back to draft.
-7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail verifies the hash chain, and "View case" shows any earlier version.
+6. Switch user at the top right. As the analyst, confirm the business group (a low-confidence value) with a reason, write the recommendation and submit the note. As the reviewer, accept the R6 policy breach with a rationale (the analyst cannot) and approve the sections. As the approver, approve the note. Then change the proposed amount as the analyst and watch the note and its sections go back to draft.
+7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail checks each event against the hash stored when it was recorded, and "View case" shows any earlier version. Switch to the business viewer to see the masked note and audit trail.
 8. **Ask the documents** (needs your own Anthropic API key, or a gateway address): press *Set up*, add the key, then try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Net asset value per share (FY24)* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
 9. **New case:** upload your own files, or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. All 14 files take about 5 to 8 minutes, most of it OCR.
 
@@ -75,6 +88,7 @@ The pitch promised an AI layer: a language model with page search, whose answers
 
 - **Public documents (real):** the Red Herring Prospectus and abridged prospectus, the NSE pre- and post-anchor issue information, the anchor allocation letter, and the price band advertisements in Financial Express (English), Jansatta (Hindi) and Vishwavani (Kannada).
 - **Market snapshots (public, saved with timestamps):** NSE issue information and quote, Chittorgarh.com and InvestorGain pages. These are marked unofficial where they are.
+- **Three more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives and Maxwell Engineering Solutions (an SME issue), with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
 - **Synthetic (made for this demo):** the Investment Policy v4.2 extract and the CME and IPO exposure summary as on 30 Sep 2026. They are built by `npm run synthetic` (scripts/make-synthetic-inputs.ts) and labelled SYNTHETIC on every page. They are not the bank's documents and contain no real limits or exposure.
 
 ## Run it locally
@@ -84,8 +98,10 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 82 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
+npm test             # 92 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
+npm run holdout -- --case crystal --case eaaa --case maxwell   # score the three other IPOs against their hand-checked values
+npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)
 npm run case -- --out out   # command line: run both scenarios and write all outputs to out/
 npm run build        # production build in dist/
 ```
@@ -114,8 +130,8 @@ src/engine/
   ai/          optional language model layer: public page file, BM25 page search, Claude calls through the
                Anthropic SDK, checks on quotes, figures, scales and dates
 src/app/       React workspace: case list, new case, the 9 case screens, page viewer with highlights
-src/cli/       Node runner, evaluation, case builder
-tests/         unit tests, end-to-end tests on the reference case (gold set in data/gold/tonbo.json), and the
+src/cli/       Node runner, evaluation, holdout scoring, live model check, case builder
+tests/         unit tests, end-to-end tests on the reference case (gold sets in data/gold/), and the
                language model tests, which run the real SDK against a local stand-in for the Messages API
 ```
 
@@ -130,6 +146,8 @@ Changes from the idea pitch:
 - The abridged prospectus is registered but gives no values; its figures repeat the RHP.
 - The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.
-- The language model features were tested against a local stand-in for the API, which checks the requests, the streaming, the citations and every check above. Their answer quality with a live model has not been scored, because no API key was used in this build. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair.
+- The language model features were tested, in the tests and in the browser, against a local stand-in for the API, which checks the requests, the streaming, the citations and every check above. Their answer quality with a live model has not been scored, because no API key was used in this build; `npm run eval:ai` does it with your key. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair.
+- Four IPOs is still a small sample. On the three new ones, the first run found under half of the hand-checked values; the gaps were fixed in general code, but a fifth IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values.
+- The audit trail in this browser demo is kept in the browser's storage. The stored hashes show an edited or removed event, but someone who rewrites the whole store could recompute them; a deployment keeps the log and its latest hash on a server.
 - Page search is keyword based (BM25). A question in words the documents do not use can miss the right page.
-- Next: more Mainboard and SME cases for the gold set, BSE snapshots, a scored question set for the language model features, and a bank-hosted model gateway.
+- Next: more Mainboard and SME cases scored on their first run, BSE snapshots, the live model check with a bank key, and a bank-hosted model gateway.

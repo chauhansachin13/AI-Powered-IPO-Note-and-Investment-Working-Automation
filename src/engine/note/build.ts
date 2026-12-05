@@ -278,6 +278,9 @@ export function buildNote(input: NoteInput): IcNote {
         continue;
       }
       out.add(r);
+      // a value looked up by another field's value depends on that field too
+      const basis = fields[r]?.dependsOn;
+      if (basis?.length) fieldDeps(basis, out, seen);
     }
     return out;
   };
@@ -328,11 +331,11 @@ export function buildNote(input: NoteInput): IcNote {
     if (edited)
       narrative = [
         edited.ai
-          ? { label: 'ai-narrative', text: edited.text, refs: [], citations: [], status: `drafted with ${modelName(edited.ai)} from the section's facts, figures checked, saved by ${edited.by}` }
-          : { label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}` },
+          ? { label: 'ai-narrative', text: edited.text, refs: [], citations: [], status: `drafted with ${modelName(edited.ai)} from the section's facts, figures checked, saved by ${edited.by}`, freeText: true }
+          : { label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}`, freeText: true },
       ];
     if (spec.id === 'recommendation') {
-      if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}` }];
+      if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}`, freeText: true }];
       else missing.push('Analyst recommendation (critical): to be written by the analyst; the system does not make investment decisions');
       calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
     }
@@ -358,7 +361,8 @@ export function buildNote(input: NoteInput): IcNote {
       if (ch.docs > v) why.push('documents or snapshot approvals changed');
       if ((ch.narrative[spec.id] ?? 0) > v) why.push('narrative edited');
       const changed = [...deps].filter((id) => (ch.fields[id] ?? 0) > v);
-      if (changed.length) why.push(`values changed (${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ', ...' : ''})`);
+      const name = (id: string) => (fields[id] ? `${fields[id].label}${fields[id].period ? ` (${periodLabel(fields[id].period)})` : ''}` : id);
+      if (changed.length) why.push(`values changed (${changed.slice(0, 4).map(name).join(', ')}${changed.length > 4 ? ', ...' : ''})`);
       if (why.length) stale = `Approved by ${sec.by} at version ${v}; since then ${why.join('; ')}. Needs approval again.`;
     }
     return {

@@ -7,6 +7,7 @@ import type { CaseData, CaseResult } from '../engine/pipeline';
 import { runCase } from '../engine/pipeline';
 import type { ReviewEvent, ReviewEventType, User } from '../engine/types';
 import { DEMO_USERS, can, makeEvent } from '../engine/review/events';
+import { sealEvents } from '../engine/output/audit';
 import { clearEvents, getCase, getFile, loadEvents, saveEvents } from './store';
 import { ensurePlatform } from './platform';
 
@@ -113,7 +114,7 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     async (type, fields) => {
       if (!data) return null;
       if (!can(user.role, type)) return null;
-      const e = makeEvent(events, type, user, { at: new Date().toISOString(), ...fields });
+      const [e] = await sealEvents(events, [makeEvent(events, type, user, { at: new Date().toISOString(), ...fields })]);
       const next = [...localEvents, e];
       setLocalEvents(next);
       await saveEvents(data.caseId, next);

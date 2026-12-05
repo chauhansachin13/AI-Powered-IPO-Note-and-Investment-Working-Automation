@@ -2,6 +2,10 @@
   "caseId": "tonbo-imaging-ipo-2026",
   "title": "Tonbo Imaging India Limited - IPO appraisal (reference case)",
   "createdBy": "u-priya",
+  "createdAt": "2026-12-04T23:30:00+05:30",
+  "industryConfirmation": {
+    "reason": "Confirmed: the RHP describes the issuer as a defence and security electro-optics company, which the bank classifies under Aerospace & Defence"
+  },
   "parameters": {
     "appraisalDate": "2026-10-14",
     "proposedAmountInr": 200000000,

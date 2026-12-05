@@ -18,8 +18,8 @@ import { buildCaseData, type BuiltCase } from '../src/cli/buildCase';
 import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline';
 import { DEMO_USERS, makeEvent, makerCheckerConflict } from '../src/engine/review/events';
 import { generateOutputs, type OutputFile } from '../src/engine/output';
-import { AccessIndex, maskNote } from '../src/engine/security/access';
-import { verifyChain } from '../src/engine/output/audit';
+import { AccessIndex, maskEvent, maskNote } from '../src/engine/security/access';
+import { eventsCsv, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import type { Candidate, ReviewEvent } from '../src/engine/types';
 import { Evaluator } from './helpers/xlformula';
 
@@ -307,6 +307,92 @@ describe('review workflow', () => {
     expect(makerCheckerConflict(ev, reviewer.id, val.fieldRefs ?? [])).toEqual([]);
   });
 
+  it('counts the values a lookup was keyed on: the industry and business group behind the exposure limits', () => {
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'section-approved', reviewer, { target: { kind: 'section', id: 'policy' } }));
+    const before = runCase(data, ev);
+    const pol0 = before.note.sections.find((s) => s.id === 'policy')!;
+    expect(pol0.fieldRefs).toEqual(expect.arrayContaining(['exp.industry', 'issuer.industry', 'issuer.group']));
+    expect(pol0.review?.stale).toBeNull();
+    // the industry exposure is looked up by the issuer's industry: correcting the industry puts the
+    // approved policy section back to draft
+    ev.push(makeEvent(ev, 'field-corrected', analyst, { target: { kind: 'field', id: 'issuer.industry' }, before: before.fields['issuer.industry'].value, after: 'Electronics', reason: 'Test change', source: 'Test' }));
+    const after = runCase(data, ev);
+    expect(after.note.sections.find((s) => s.id === 'policy')!.review?.stale).toMatch(/values changed \(Industry/);
+    // maker-checker: the reviewer who confirmed the business group cannot approve the policy section
+    const group = before.fields['issuer.group'];
+    ev.push(makeEvent(ev, 'conflict-resolved', reviewer, { target: { kind: 'field', id: 'issuer.group' }, before: null, after: group.value, reason: 'Confirmed against the source', payload: { candidateId: group.primary!.id, unit: group.unit, confirm: true } }));
+    expect(makerCheckerConflict(ev, reviewer.id, pol0.fieldRefs ?? [])).toContain('issuer.group');
+    // once the analyst confirms the value again it is the analyst's, and the reviewer can check it
+    ev.push(makeEvent(ev, 'conflict-resolved', analyst, { target: { kind: 'field', id: 'issuer.group' }, before: null, after: group.value, reason: 'Promoters are individuals named on the cover', payload: { candidateId: group.primary!.id, unit: group.unit, confirm: true } }));
+    expect(makerCheckerConflict(ev, reviewer.id, pol0.fieldRefs ?? [])).not.toContain('issuer.group');
+    expect(makerCheckerConflict(ev, analyst.id, pol0.fieldRefs ?? [])).toContain('issuer.group');
+  });
+
+  it('holds the industry and group limit at conditional while the business group mapping is low confidence', () => {
+    // ₹18 cr is the largest amount within the industry limit; the group limit was set aside on a
+    // business group read with low confidence
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'parameter-changed', analyst, { at: '2026-10-14T12:00:00+05:30', after: { proposedAmountInr: 180000000 }, reason: 'Within the industry limit' }));
+    const r = runCase(data, ev);
+    expect(r.fields['issuer.group'].status).toBe('low-confidence');
+    const r6 = r.policy.records.find((x) => x.ruleId === 'R6')!;
+    expect(r6.status).toBe('conditional');
+    expect(r6.inputs.map((i) => i.ref)).toContain('issuer.group');
+    // a reviewer confirms the mapping: the check passes
+    const group = r.fields['issuer.group'];
+    ev.push(makeEvent(ev, 'conflict-resolved', reviewer, { target: { kind: 'field', id: 'issuer.group' }, before: null, after: group.value, reason: 'Promoters are individuals', payload: { candidateId: group.primary!.id, unit: group.unit, confirm: true } }));
+    expect(runCase(data, ev).policy.records.find((x) => x.ruleId === 'R6')!.status).toBe('pass');
+  });
+
+  it('closes a critical exception only when a reviewer accepts it (maker-checker)', () => {
+    const breach = pre.exceptions.find((e) => e.type === 'policy-breach' && e.severity === 'critical')!;
+    expect(breach.status).toBe('open');
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'exception-accepted', analyst, { target: { kind: 'exception', id: breach.id }, reason: 'IC exception to be sought for the industry limit', payload: { type: breach.type, severity: breach.severity } }));
+    const byMaker = runCase(data, ev).exceptions.find((e) => e.id === breach.id)!;
+    expect(byMaker.status).toBe('open');
+    expect(byMaker.detail).toMatch(/a reviewer must accept it/);
+    ev.push(makeEvent(ev, 'exception-accepted', reviewer, { target: { kind: 'exception', id: breach.id }, reason: 'IC exception to be sought for the industry limit', payload: { type: breach.type, severity: breach.severity } }));
+    const byChecker = runCase(data, ev).exceptions.find((e) => e.id === breach.id)!;
+    expect(byChecker.status).toBe('accepted');
+    expect(byChecker.resolution?.by).toBe(reviewer.name);
+    // a non-critical exception may still be accepted by the analyst
+    const low = pre.exceptions.find((e) => e.status === 'open' && e.severity === 'low')!;
+    const ev2 = [...data.events];
+    ev2.push(makeEvent(ev2, 'exception-accepted', analyst, { target: { kind: 'exception', id: low.id }, reason: 'Understood; not needed for the note', payload: { type: low.type, severity: low.severity } }));
+    expect(runCase(data, ev2).exceptions.find((e) => e.id === low.id)!.status).toBe('accepted');
+  });
+
+  it('masks free text and audit events at the level of what they are about', () => {
+    const breach = pre.exceptions.find((e) => e.type === 'policy-breach')!;
+    const ev = [...data.events];
+    // the analyst rewrites the policy section and the recommendation in their own words
+    ev.push(makeEvent(ev, 'narrative-edited', analyst, { target: { kind: 'section', id: 'policy' }, after: 'The industry IPO book would reach 52 crore against the 50 crore limit.', reason: 'Own words' }));
+    ev.push(makeEvent(ev, 'narrative-edited', analyst, { target: { kind: 'section', id: 'recommendation' }, after: 'Apply for 18 crore so the industry book stays within the limit.', reason: 'Recommendation' }));
+    ev.push(makeEvent(ev, 'exception-accepted', reviewer, { target: { kind: 'exception', id: breach.id }, reason: 'IC exception to be sought for the industry limit', payload: { type: breach.type, severity: breach.severity } }));
+    ev.push(makeEvent(ev, 'narrative-edited', analyst, { target: { kind: 'section', id: 'issuer' }, after: 'Tonbo Imaging makes electro-optic systems.', reason: 'Own words' }));
+    const r = runCase(data, ev);
+    const idx = new AccessIndex(r);
+    const text = (role: typeof viewer.role) => JSON.stringify(maskNote(r.note, idx, role));
+    expect(text(analyst.role)).toContain('52 crore against the 50 crore limit');
+    expect(text(viewer.role)).not.toContain('52 crore against the 50 crore limit');
+    expect(text(viewer.role)).not.toContain('Apply for 18 crore');
+    expect(text(viewer.role)).toMatch(/Text withheld \[masked: (confidential|restricted)\]/);
+    expect(text(viewer.role)).toContain('Tonbo Imaging makes electro-optic systems.'); // a public section stays readable
+    // the audit trail shows each event at the level of what it acts on
+    const shown = (role: typeof viewer.role) => r.events.map((e) => maskEvent(e, idx, role));
+    const accepted = (role: typeof viewer.role) => shown(role).find((e) => e.type === 'exception-accepted')!;
+    expect(accepted(analyst.role).reason).toMatch(/industry limit/);
+    expect(accepted(viewer.role).reason).toMatch(/^\[masked: (confidential|restricted)\]$/);
+    expect(accepted(viewer.role).target).toEqual({ kind: 'exception', id: breach.id });
+    expect(shown(viewer.role).find((e) => e.type === 'narrative-edited' && e.target?.id === 'issuer')!.after).toMatch(/electro-optic/);
+    const csv = eventsCsv(r, viewer);
+    expect(csv).not.toContain('52 crore');
+    expect(csv).not.toContain('IC exception to be sought');
+    expect(eventsCsv(r, auditor)).toContain('IC exception to be sought');
+  });
+
   it('masks confidential policy and exposure data for the business viewer', () => {
     const idx = new AccessIndex(pre);
     const exposureFigure = '1,160.00'; // direct capital market exposure after the proposal, in crore
@@ -404,6 +490,10 @@ describe('outputs', () => {
     const chain = audit.events.map(({ prevHash, hash, ...event }: any) => ({ event, prevHash, hash }));
     expect((await verifyChain(chain)).ok).toBe(true);
     expect(audit.chainHead).toBe(chain[chain.length - 1].hash);
+    expect(audit.chainCheck).toEqual({ verified: true, brokenAt: null, eventsWithoutStoredHash: [] });
+    // the case file's events carry the links stored when they were recorded
+    expect(pre.events.every((e) => e.seal)).toBe(true);
+    expect((await verifyStoredChain(pre.events)).ok).toBe(true);
     expect(audit.documents.every((d: any) => /^[0-9a-f]{64}$/.test(d.sha256))).toBe(true);
   });
 

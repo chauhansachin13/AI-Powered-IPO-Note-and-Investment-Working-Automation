@@ -121,6 +121,14 @@ const ISSUE_CHECKS: Check[] = [
     relation: 'lte',
   },
   {
+    id: 'price-band-order',
+    label: 'Floor price not above cap price',
+    fields: ['issue.priceBandLow', 'issue.priceBandHigh'],
+    eval: (g) => [g('issue.priceBandLow').v, g('issue.priceBandHigh').v, 1e-9],
+    describe: (a, e) => `Floor ₹${fmtIndian(a)} vs cap ₹${fmtIndian(e)}`,
+    relation: 'lte',
+  },
+  {
     id: 'size-at-cap',
     label: 'Offer size at cap = offer shares x cap - employee discount',
     fields: ['issue.sizeAtCap', 'issue.totalOfferShares', 'issue.priceBandHigh', 'issue.employeeReservationShares', 'issue.employeeDiscount'],
@@ -232,12 +240,19 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
     const detail = `${c.describe(actual, expected)}${c.relation === 'lte' ? '' : `; tolerance ${fmtIndian(tol, 4)}`}${truncNote}`;
     results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail });
     for (const r of recs) {
-      if (ok) {
-        r.notes = [...(r.notes ?? []), `Cross-check passed: ${c.label} (${detail})`];
-        if (r.status === 'single-source' || r.status === 'low-confidence') r.status = 'validated';
-      } else {
-        r.validation = { status: 'fail', messages: [...r.validation.messages, `${c.label}: ${detail}`] };
-      }
+      if (ok) r.notes = [...(r.notes ?? []), `Cross-check passed: ${c.label} (${detail})`];
+      else r.validation = { status: 'fail', messages: [...r.validation.messages, `${c.label}: ${detail}`] };
+    }
+  }
+  // A passed check corroborates its fields; a failed one means at least one of them is wrong, so
+  // none of them is shown as validated until a reviewer has looked (a failure outweighs a pass).
+  const touched = new Set(results.filter((x) => x.status !== 'skipped').flatMap((x) => x.fieldIds));
+  for (const id of touched) {
+    const r = fields[id];
+    if (r.validation.status === 'fail') {
+      if (r.status === 'validated' || r.status === 'single-source') r.status = 'low-confidence';
+    } else if (results.some((x) => x.status === 'pass' && x.fieldIds.includes(id)) && (r.status === 'single-source' || r.status === 'low-confidence')) {
+      r.status = 'validated';
     }
   }
   return results;

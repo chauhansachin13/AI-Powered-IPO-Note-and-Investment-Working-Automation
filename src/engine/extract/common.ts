@@ -199,6 +199,64 @@ export function firstFlat(parsed: ParsedDocument, re: RegExp, scope: SearchScope
   return searchFlat(parsed, re, { ...scope, maxHits: 1 })[0] ?? null;
 }
 
+export interface KeyValueHit {
+  label: string;
+  text: string;
+  page: ParsedPage;
+  lines: Line[];
+}
+
+/**
+ * Read one entry of a two-column "label | value" layout (the exchanges' security parameter
+ * circulars): the cells right of the label cell, plus the lines below that start exactly in the
+ * value column, which is where a long value wraps. A line starting in the label column, or a
+ * centred heading, ends the value.
+ */
+export function keyValue(parsed: ParsedDocument, label: RegExp, scope: SearchScope = {}): KeyValueHit | null {
+  for (const page of pagesIn(parsed, scope)) {
+    const L = page.lines;
+    for (let i = 0; i < L.length; i++) {
+      const cells = L[i].cells;
+      if (!cells.length || !label.test(cells[0].text.trim())) continue;
+      // the value column: right of the label on its own line, else on the line above or below
+      const valueX = cells[1]?.x0 ?? [L[i - 1], L[i + 1]].find((ln) => ln && ln.x0 > cells[0].x1)?.x0;
+      if (valueX === undefined) continue;
+      const valueOnly = (ln: Line | undefined) => !!ln && Math.abs(ln.x0 - valueX) <= 6;
+      const keyLine = (ln: Line | undefined) => !!ln && ln.x0 < valueX - 6;
+      const own = (ln: Line) => ln.cells.filter((c) => c.x0 >= valueX - 6).map((c) => c.text).join(' ').trim();
+      // A label centred on a value of several lines has part of the value above it. A value line
+      // between two labels belongs to the lower one when that label's own text is empty or carries
+      // on a sentence ("equity shares (including ..."), else to the upper one.
+      const startsValue = (ln: Line | undefined) => !!ln && keyLine(ln) && (own(ln) === '' || /^[a-z(]/.test(own(ln)));
+      const parts = [own(L[i])];
+      const lines = [L[i]];
+      if (startsValue(L[i]))
+        for (let j = i - 1; j >= 0 && lines.length < 6 && valueOnly(L[j]); j--) {
+          parts.unshift(L[j].text);
+          lines.unshift(L[j]);
+        }
+      for (let j = i + 1; j < L.length && lines.length < 6; j++) {
+        if (!valueOnly(L[j]) || startsValue(L[j + 1])) break;
+        parts.push(L[j].text);
+        lines.push(L[j]);
+      }
+      const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      return { label: cells[0].text.trim(), text, page, lines };
+    }
+  }
+  return null;
+}
+
+/**
+ * True when a grouped figure is whole ("1,27,463,651" or "127,463,651"), not the front part of a
+ * number that wrapped onto the next line of a narrow table column ("127,46").
+ */
+export function isWholeGroupedNumber(raw: string): boolean {
+  const s = raw.trim();
+  return /^\d+$/.test(s) || /^\d{1,3}(?:,\d{3})+$/.test(s) || /^\d{1,2}(?:,\d{2})*,\d{3}$/.test(s);
+}
+
 // ---------------------------------------------------------------------------
 // Values
 // ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import { ensurePlatform } from '../platform';
 import { Chip, Row } from '../ui';
 import { can } from '../../engine/review/events';
 import { LEVELS } from '../../engine/security/access';
+import { sealEvents } from '../../engine/output/audit';
 
 interface Item {
   key: string;
@@ -153,7 +154,9 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           }
           await saveFile(caseId, doc.docId, it.bytes);
           ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, values: ctx.out.length } });
-          upd(it.key, { state: `done: ${ctx.out.length} values from ${doc.pageCount || 1} ${doc.mediaType === 'application/pdf' ? 'pages' : doc.mediaType.includes('sheet') ? 'sheets' : 'file'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR` : ''}` });
+          const n = doc.pageCount || 1;
+          const unit = doc.mediaType === 'application/pdf' ? 'page' : doc.mediaType.includes('sheet') ? 'sheet' : 'file';
+          upd(it.key, { state: `done: ${ctx.out.length} ${ctx.out.length === 1 ? 'value' : 'values'} from ${n} ${unit}${n === 1 || unit === 'file' ? '' : 's'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR` : ''}` });
         } catch (e) {
           upd(it.key, { state: 'failed', error: String((e as Error).message ?? e) });
         }
@@ -161,7 +164,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       if (!docs.length) throw new Error('No document could be read.');
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
-      const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, baseParams: params, events, pageText };
+      const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, baseParams: params, events: await sealEvents([], events), pageText };
       await savePages(caseId, pages);
       await saveCase(data);
       onCreated(caseId);

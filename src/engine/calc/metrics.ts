@@ -8,7 +8,7 @@
 // both are disclosed to.
 
 import type { CaseParameters, Citation, FieldRecord, MetricInput, MetricRecord, MetricStatus, Unit } from '../types';
-import type { CasePeriods } from '../resolve/reconcile';
+import { fmtValue, type CasePeriods } from '../resolve/reconcile';
 import { periodFromKey } from '../catalog/periods';
 import { daysBetween } from '../util/dates';
 
@@ -114,7 +114,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
             messages.push(`Denominator ${s.inputs[d].label} is zero`);
           } else if (v < 0 && s.negDenMeaningless) {
             status = 'negative-denominator';
-            messages.push(`Denominator ${s.inputs[d].label} is negative (${v}); the ratio is not meaningful`);
+            messages.push(`Denominator ${s.inputs[d].label} is negative (${fmtValue(v, s.inputs[d].unit)}); the ratio is not meaningful`);
           }
         }
       }
