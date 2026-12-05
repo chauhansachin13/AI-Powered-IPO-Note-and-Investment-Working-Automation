@@ -9,6 +9,7 @@ import type { CasePeriods } from '../resolve/reconcile';
 import type { CrossCheckResult } from '../resolve/crossChecks';
 import { templateFor, NoteTemplate } from './templates';
 import { draftNarrative } from '../narrative/extractive';
+import { modelName } from '../ai/claude';
 import { formatValue } from '../util/format';
 import { fmtDate, fmtDateTime } from '../util/dates';
 import { fmtCrore, fmtIndian, fmtPct } from '../util/numbers';
@@ -324,7 +325,12 @@ export function buildNote(input: NoteInput): IcNote {
     }
     let narrative: NoteItem[] = spec.narrative && !na ? draftNarrative(spec.id, { fields, metrics, periods, policy, proposedAmountInr: params.proposedAmountInr }) : [];
     const edited = state.narrative[spec.id];
-    if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}` }];
+    if (edited)
+      narrative = [
+        edited.ai
+          ? { label: 'ai-narrative', text: edited.text, refs: [], citations: [], status: `drafted with ${modelName(edited.ai)} from the section's facts, figures checked, saved by ${edited.by}` }
+          : { label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}` },
+      ];
     if (spec.id === 'recommendation') {
       if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}` }];
       else missing.push('Analyst recommendation (critical): to be written by the analyst; the system does not make investment decisions');

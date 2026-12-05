@@ -12,10 +12,12 @@ import { fmtDate } from '../engine/util/dates';
 import type { User } from '../engine/types';
 import { type CaseRef, WorkspaceProvider, useCurrentUser, useWorkspaceState } from './workspace';
 import { DocViewer } from './DocViewer';
+import { STORE_BLOCKED, STORE_READY } from './store';
 import { Home } from './views/Home';
 import { NewCase } from './views/NewCase';
 import { Overview } from './views/Overview';
 import { Documents } from './views/Documents';
+import { Ask } from './views/Ask';
 import { Fields } from './views/Fields';
 import { Calculations } from './views/Calculations';
 import { Policy } from './views/Policy';
@@ -52,6 +54,7 @@ function parse(hash: string): Route {
 const TABS: [string, string][] = [
   ['overview', 'Overview'],
   ['documents', 'Documents'],
+  ['ask', 'Ask the documents'],
   ['fields', 'Extracted fields'],
   ['calculations', 'Calculations'],
   ['policy', 'Policy checks'],
@@ -106,6 +109,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
   const view = {
     overview: <Overview go={go} />,
     documents: <Documents />,
+    ask: <Ask />,
     fields: <Fields key={route.q ?? ''} initial={route.q} />,
     calculations: <Calculations key={route.q ?? ''} initial={route.q} />,
     policy: <Policy key={route.q ?? ''} initial={route.q} />,
@@ -150,9 +154,25 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
   );
 }
 
+function useStoreBlocked(): boolean {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const on = () => setBlocked(true);
+    const off = () => setBlocked(false);
+    window.addEventListener(STORE_BLOCKED, on);
+    window.addEventListener(STORE_READY, off);
+    return () => {
+      window.removeEventListener(STORE_BLOCKED, on);
+      window.removeEventListener(STORE_READY, off);
+    };
+  }, []);
+  return blocked;
+}
+
 export function App() {
   const [hash, nav] = useHash();
   const [user, setUser] = useCurrentUser();
+  const blocked = useStoreBlocked();
   const route = parse(hash);
   return (
     <div className="app">
@@ -164,6 +184,11 @@ export function App() {
         <span className="spacer" />
         <UserSwitch user={user} setUser={setUser} />
       </header>
+      {blocked && (
+        <div className="banner banner-warn">
+          VeriIPO has been updated, and another tab still has the earlier version open. Close or reload that tab; this one continues on its own once it is closed.
+        </div>
+      )}
       {route.view === 'home' && <Home user={user} open={nav} create={() => nav('#/new')} />}
       {route.view === 'new' && <NewCase user={user} onCreated={(id) => nav(`#/local/${id}/overview`)} onCancel={() => nav('#/')} />}
       {route.view === 'case' && <CaseShell key={route.ref.kind === 'reference' ? route.ref.slug : route.ref.caseId} route={route} user={user} nav={nav} />}

@@ -62,8 +62,19 @@ There is no measured baseline from the bank's desk, so the gain is an estimate w
 
 Estimated gain: about 88%. If the manual times were half of those assumed, the gain would still be about 76%. Writing the recommendation is the analyst's work in both cases, so it is not counted.
 
+## 7. The optional language model features
+
+The language model features are not part of the six targets: no number in the results above comes from a model. Their checks are tested in `tests/ai.test.ts` (35 tests):
+
+- **The checks themselves**, on fixed text: a quoted passage is found on its page even with different line breaks, dashes, quotes or letter case, and a passage that is not there is rejected; figures compare by value (1,21,74,046 equals 12,174,046), labels such as FY2026 or S1 are not figures, and a figure no source contains is flagged; dates in the forms Indian offer documents use; the scale of an amount.
+- **The data boundary.** The page file of the reference case holds public documents only, documents taken out of a case are not searched, and a request sends no internal document. Sections that use internal data, and the summary, policy, exceptions and recommendation sections, are never drafted. Narrative a person wrote is not sent.
+- **The model calls**, with the real Anthropic SDK against a local stand-in for the Messages API that streams replies with citations, as the API does. The tests use the real public pages of the case. A correct cited answer passes; a quote that is not on its page, a figure not in any quote, and an answer with no citation fail. *Find with AI* proposes the FY2024 net asset value per share (₹45.77, RHP page 409 or 433) and FY2025 borrowings (₹781.35 million, converted to rupees); the same answer with the scale given as crore, a figure not in the quote, a date not in the quote, and NOT FOUND are all refused. A draft with a figure that is not in the section is flagged. Errors (refusal, cut-off answer, wrong key, unknown model, bad request, stop) come back as plain messages, and a server-side fallback is reported with the model that answered.
+
+What these tests do not show is how good a live model's answers are. That needs a scored question set and an API key, and it is listed as a next step.
+
 ## What is not measured here
 
 - Other IPOs. The gold set covers one case. The extractors rely on the RHP's standard SEBI ICDR structure, but a new issuer's layout can still break a pattern. Such a field shows up as missing, never as a wrong value, and that is the failure mode the design aims for.
 - OCR on other scans. The OCR readings here are checked against the page images, and readings below 0.9 confidence that disagree with a stronger source are set aside. Poorer scans will give more "low confidence" exceptions.
 - The time estimate is not a measured study.
+- Answer quality of the optional language model features with a live model (see section 7).

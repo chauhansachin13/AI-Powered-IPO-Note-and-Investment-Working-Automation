@@ -135,6 +135,7 @@ export function Home({ user, open, create }: { user: User; open: (hash: string) 
           <li>Users and roles are demonstration accounts; switch user at the top right to see the analyst, reviewer, approver, audit and business-viewer views, including masking.</li>
           <li>The Investment Policy and exposure summary in the reference case are synthetic samples. Offer documents, filings and advertisements are public documents of the reference issuer.</li>
           <li>Everything runs in the browser. Review events and new cases are stored in this browser's IndexedDB.</li>
+          <li>The language model features (Ask the documents, Find with AI, Draft with AI) are optional and need your own API key. They send only public page text or a section's public facts, to the address you set, and every answer is checked against the pages before it can be used.</li>
         </ul>
       </section>
       {del && (

@@ -7,6 +7,8 @@ import { fmtDateTime } from '../../engine/util/dates';
 import { maskText } from '../../engine/security/access';
 import { citeLabel, sourceKeys } from '../../engine/output/noteModel';
 import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../../engine/types';
+import { findable } from '../../engine/ai/tasks';
+import { type EditorInit, FindWithAi } from '../ai/FindValue';
 
 const METHOD: Record<string, string> = {
   table: 'table',
@@ -34,12 +36,15 @@ function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefi
   return unit === 'INR' ? Math.round(n * scale * 100) / 100 : n;
 }
 
-function ValueEditor({ f, mode, onClose }: { f: FieldRecord; mode: 'correct' | 'input'; onClose: () => void }) {
+/** How the value box names its unit. */
+const UNIT_WORDS: Partial<Record<Unit, string>> = { INR_PER_SHARE: '₹ per share', SHARES: 'number of shares', PCT: '%', TIMES: 'times', DAYS: 'days', COUNT: 'count', DATE: 'date', TEXT: 'text' };
+
+function ValueEditor({ f, mode, init, onClose }: { f: FieldRecord; mode: 'correct' | 'input'; init?: EditorInit | null; onClose: () => void }) {
   const { record } = useWs();
-  const [raw, setRaw] = useState(f.value !== null && typeof f.value !== 'object' ? (f.unit === 'INR' && typeof f.value === 'number' ? String(f.value / 1e7) : String(f.value)) : '');
-  const [scale, setScale] = useState(1e7);
-  const [reason, setReason] = useState('');
-  const [source, setSource] = useState('');
+  const [raw, setRaw] = useState(init ? init.raw : f.value !== null && typeof f.value !== 'object' ? (f.unit === 'INR' && typeof f.value === 'number' ? String(f.value / 1e7) : String(f.value)) : '');
+  const [scale, setScale] = useState(init?.scale ?? 1e7);
+  const [reason, setReason] = useState(init?.reason ?? '');
+  const [source, setSource] = useState(init?.source ?? '');
   const value = parseInput(raw, f.unit, scale);
   const ok = value !== undefined && reason.trim().length >= 5 && source.trim().length >= 3;
   return (
@@ -56,7 +61,7 @@ function ValueEditor({ f, mode, onClose }: { f: FieldRecord; mode: 'correct' | '
             className="btn btn-primary"
             disabled={!ok}
             onClick={async () => {
-              await record(mode === 'correct' ? 'field-corrected' : 'analyst-input', { target: { kind: 'field', id: f.id }, before: (typeof f.value === 'object' && f.value !== null && !Array.isArray(f.value) ? null : f.value) as FieldValue, after: value!, reason, source, payload: { unit: f.unit } });
+              await record(mode === 'correct' ? 'field-corrected' : 'analyst-input', { target: { kind: 'field', id: f.id }, before: (typeof f.value === 'object' && f.value !== null && !Array.isArray(f.value) ? null : f.value) as FieldValue, after: value!, reason, source, payload: { unit: f.unit, ...(init?.payload ?? {}) } });
               onClose();
             }}
           >
@@ -66,7 +71,8 @@ function ValueEditor({ f, mode, onClose }: { f: FieldRecord; mode: 'correct' | '
       }
     >
       <p className="hint">The extracted readings stay on record; this value is used from now on and is labelled as reviewer input in every output.</p>
-      <Row label={`Value${f.unit === 'INR' ? '' : ` (${f.unit.toLowerCase().replace(/_/g, ' ')})`}`}>
+      {init && <p className="hint">Prefilled from the checked AI proposal. Compare it with the page before recording; you can change any of it.</p>}
+      <Row label={`Value${UNIT_WORDS[f.unit] ? ` (${UNIT_WORDS[f.unit]})` : ''}`}>
         <div className="inline">
           <input type={f.unit === 'DATE' ? 'date' : 'text'} value={raw} onChange={(e) => setRaw(e.target.value)} />
           {f.unit === 'INR' && (
@@ -149,6 +155,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
   const { idx, see } = useAccess();
   const f = result.fields[id];
   const [edit, setEdit] = useState<'correct' | 'input' | null>(null);
+  const [init, setInit] = useState<EditorInit | null>(null);
   const [pick, setPick] = useState<Candidate | null>(null);
   if (!f) return null;
   const lvl = idx.field(f.id);
@@ -245,7 +252,14 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
             </button>
           )}
           {canInput && (f.status === 'missing' || f.status === 'conflict') && f.unit !== 'TABLE' && (
-            <button type="button" className="btn" onClick={() => setEdit('input')}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setInit(null);
+                setEdit('input');
+              }}
+            >
               Enter value
             </button>
           )}
@@ -256,6 +270,20 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
           )}
         </div>
         {!canCorrect && !canSelect && <ReadOnlyNote action="change values" />}
+        {f.status === 'missing' && findable(f) && lvl === 'PUBLIC' && (canInput || canSelect) && (
+          <FindWithAi
+            key={f.id}
+            f={f}
+            onRecord={
+              canInput
+                ? (i) => {
+                    setInit(i);
+                    setEdit('input');
+                  }
+                : null
+            }
+          />
+        )}
 
         <h4>
           Readings from the sources ({f.candidates.length})
@@ -297,7 +325,17 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
           </div>
         )}
       </div>
-      {edit && <ValueEditor f={f} mode={edit} onClose={() => setEdit(null)} />}
+      {edit && (
+        <ValueEditor
+          f={f}
+          mode={edit}
+          init={edit === 'input' ? init : null}
+          onClose={() => {
+            setEdit(null);
+            setInit(null);
+          }}
+        />
+      )}
       {pick && <SelectModal f={f} c={pick} onClose={() => setPick(null)} />}
     </aside>
   );

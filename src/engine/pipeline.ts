@@ -32,6 +32,8 @@ export interface CaseData {
   pageText?: Record<string, Record<number, string>>;
   /** where the web app can fetch each source file (docId -> URL), for the page viewer */
   files?: Record<string, string>;
+  /** where the web app can fetch the public page texts (for page search by the language model) */
+  pagesUrl?: string;
 }
 
 export interface CaseStats {

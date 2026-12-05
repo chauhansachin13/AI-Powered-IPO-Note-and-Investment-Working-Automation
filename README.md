@@ -6,7 +6,7 @@ AUreka Hackathon by AU Small Finance Bank, problem statement UC2: *AI-Powered IP
 
 Team: Sachin Chauhan, Nishaad Gangal.
 
-**Live demo:** https://veriipo.netlify.app (runs in the browser; nothing is uploaded to a server)
+**Live demo:** https://veriipo.netlify.app (runs in the browser; documents are not uploaded to a server. The optional language model features send only public page text, and only to the model you connect.)
 
 VeriIPO prepares the slow parts of an IPO appraisal for the DCM desk. It reads the offer documents, exchange filings, newspaper advertisements, the Investment Policy and the exposure summary. From them it drafts the IPO Working (Excel) and the IC note (Word and PDF), with an exception report and an audit trail. It supports the decision but never makes or carries out an investment decision: people review, correct and approve every draft.
 
@@ -45,6 +45,20 @@ These come from the idea pitch, and the code keeps them:
 | 5. Write the IPO Working and IC note | The IPO Working (xlsx) has these sheets: Cover, Parameters, Inputs, Financials, Calculations (live formulas), Policy, Exceptions, Sources, Tables and Audit. Change a parameter, such as the amount or the bid price, and Excel recalculates. The IC note (docx and pdf) follows the Mainboard or SME template. Every line is labelled as an extracted fact, a system calculation, drafted narrative, an analyst input or a policy check, and carries its source key and page. The exception report is a CSV. The audit export is JSON with a hash chain. |
 | 6. Review, approve and audit | Demo users for five roles: analyst (maker), reviewer (checker), IC approver, internal audit (read only) and business viewer (masked). Actions include correcting a value, selecting between sources, entering a missing value with its source, accepting or reopening an exception, approving a snapshot, and editing narrative. Sections are approved and the note is submitted, approved or returned. Every action is an event with a reason. The case is recomputed from the events, so any earlier version can be viewed read-only. The event log is hash-chained, so a change or a removed event is detected. The viewer sees confidential policy and restricted exposure data as masked, on screen and in the exports. |
 
+## Language model features (optional)
+
+The pitch promised an AI layer: a language model with page search, whose answers are checked against the page. It is built, and it is off until an analyst connects a model. Everything above (extraction, calculations, policy checks, the evaluation results) works without it and does not depend on it.
+
+| Feature | Where | What the model does | What VeriIPO checks before anyone can use it |
+|---|---|---|---|
+| Ask the documents | its own screen | Answers a question from the public pages, citing passages | Every quoted passage is on the page it cites (outlined in the page viewer), and every figure in the answer appears in a quoted passage. Answers are for reading; nothing in the case changes. |
+| Find with AI | a missing field | Looks for the value on the public pages and quotes where it is printed | The passage is on the cited page, the value is in the passage, an amount's scale (₹ million, ₹ crore) is printed on that page, a date is printed in the passage. Only then is "Review and record" offered. |
+| Draft with AI | the note editor | Writes a section's narrative from that section's facts and calculations | Every figure in the draft must be one of the section's figures. Save stays off until they all match. |
+
+- **Model and connection.** Claude, through the official Anthropic TypeScript SDK, called from the browser with the analyst's own API key. The default model is Claude Opus 5.5 (`claude-opus-5-5`). The model name and the API address can be changed, so a gateway inside the bank can be used instead of Anthropic's API. The key stays in the browser tab (or on the computer, if the analyst ticks "remember") and is sent only to that address. Answers stream as they are written and show the tokens used. On Anthropic's own API, server-side fallback is on: if the model declines a request, a fallback model may answer, and the answer says so.
+- **What is sent.** Only pages of PUBLIC documents (prospectus, exchange notices, anchor filing, advertisements): the 10 pages that best match a question, or 6 for a field, found by BM25 page search over words and word pairs. The prospectus would fill every place, so a few places go to the other kinds of document. For drafting, only the facts and calculations of a section whose content is all public. The Investment Policy, the exposure summary, the bank's proposed amount and anything an analyst typed are never sent, and the summary, policy, exceptions and recommendation sections are never drafted.
+- **People still decide.** A found value is never filled in by itself. The analyst opens it in the value editor, prefilled with the source page and the quoted passage, and records it as analyst input with a reason. A saved draft is labelled *Drafted narrative* with the model's name and the name of the person who saved it. Both go into the audit trail like any other action.
+
 ## Try the demo
 
 1. Open the live demo and choose **Tonbo Imaging India Limited (reference case)**.
@@ -54,7 +68,8 @@ These come from the idea pitch, and the code keeps them:
 5. Open *Change parameters*, pick the prepared scenario **Post-listing review (4 Dec 2026)** and record the change. The approved market snapshots now apply. Two real conflicts between public sources appear (anchor mutual fund share, overall subscription), and the conclusion is withheld until they are resolved.
 6. Switch user at the top right. As the analyst, resolve a conflict with a reason and write the recommendation. As the reviewer, approve the sections. As the approver, approve the note. Then change a value as the analyst and watch the affected sections go back to draft.
 7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail verifies the hash chain, and "View case" shows any earlier version.
-8. **New case:** upload your own files, or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. All 14 files take about 5 to 8 minutes, most of it OCR.
+8. **Ask the documents** (needs your own Anthropic API key, or a gateway address): press *Set up*, add the key, then try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Net asset value per share (FY24)* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
+9. **New case:** upload your own files, or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. All 14 files take about 5 to 8 minutes, most of it OCR.
 
 ## Data used
 
@@ -69,7 +84,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 47 tests: units plus the full reference case (first run parses and OCRs, about 5 minutes)
+npm test             # 82 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run case -- --out out   # command line: run both scenarios and write all outputs to out/
 npm run build        # production build in dist/
@@ -96,20 +111,25 @@ src/engine/
   review/      event log, replay, roles, maker-checker, approval staleness
   security/    confidentiality levels, role clearance, masking
   output/      IPO Working (exceljs), IC note (docx, pdfmake), exception report, audit export with hash chain
-src/app/       React workspace: case list, new case, the 8 case screens, page viewer with highlights
+  ai/          optional language model layer: public page file, BM25 page search, Claude calls through the
+               Anthropic SDK, checks on quotes, figures, scales and dates
+src/app/       React workspace: case list, new case, the 9 case screens, page viewer with highlights
 src/cli/       Node runner, evaluation, case builder
-tests/         unit tests and end-to-end tests on the reference case (gold set in data/gold/tonbo.json)
+tests/         unit tests, end-to-end tests on the reference case (gold set in data/gold/tonbo.json), and the
+               language model tests, which run the real SDK against a local stand-in for the Messages API
 ```
 
 Changes from the idea pitch:
 
 - **Stack.** The pitch planned Python, FastAPI, Streamlit and PostgreSQL. The prototype instead runs as a static web app. Files are parsed and stored in the browser (IndexedDB), so documents never leave the user's machine. That keeps the "data stays inside" promise without a server, and the same code runs on a bank server through the Node runner. PDF.js replaces PyMuPDF and pdfplumber, Tesseract.js replaces Tesseract, exceljs replaces openpyxl, and docx with pdfmake replaces python-docx.
-- **Where AI is used.** Facts are read by layout-aware patterns, table parsing and OCR, then verified against the page. This is deterministic, so every number is reproducible and testable (rule 2). The narrative is drafted from the resolved facts only. A language model layer, for drafting text and answering questions over the pages with citations, can be added behind the same checks. Every number it writes would have to match a cited fact.
+- **Where AI is used.** Facts are read by layout-aware patterns, table parsing and OCR, then verified against the page. This is deterministic, so every number is reproducible and testable (rule 2), and the results above do not depend on a model. The language model with page search from the pitch is an optional layer on top (see *Language model features*). It answers questions, looks for missing values and drafts narrative, and each of its outputs passes the same kind of check before a person can use it.
 
 ## Limits and next steps
 
 - The Kannada advertisement (Vishwavani) is registered but not read: no Kannada OCR model is bundled.
 - The abridged prospectus is registered but gives no values; its figures repeat the RHP.
-- The outstanding litigation summary is not extracted (left as a missing non-critical field for the analyst).
+- The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.
-- Next: more Mainboard and SME cases for the gold set, BSE snapshots, and a bank-hosted language model for narrative and question answering.
+- The language model features were tested against a local stand-in for the API, which checks the requests, the streaming, the citations and every check above. Their answer quality with a live model has not been scored, because no API key was used in this build. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair.
+- Page search is keyword based (BM25). A question in words the documents do not use can miss the right page.
+- Next: more Mainboard and SME cases for the gold set, BSE snapshots, a scored question set for the language model features, and a bank-hosted model gateway.

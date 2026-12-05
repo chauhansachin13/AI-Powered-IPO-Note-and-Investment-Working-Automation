@@ -10,7 +10,8 @@ import { registerDocument } from '../../engine/ingest/registry';
 import { parseDocument, dateFromFileName } from '../../engine/ingest/parse';
 import { extractDocument } from '../../engine/extract';
 import { DEFAULT_PARAMS } from '../../engine/params';
-import { saveCase, saveFile } from '../store';
+import { saveCase, saveFile, savePages } from '../store';
+import { PAGES_FORMAT, type PagesFile, aiReadable, compactPages } from '../../engine/ai/corpus';
 import { ensurePlatform } from '../platform';
 import { Chip, Row } from '../ui';
 import { can } from '../../engine/review/events';
@@ -105,6 +106,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       const candidates: Candidate[] = [];
       const docNotes: Record<string, string[]> = {};
       const pageText: Record<string, Record<number, string>> = {};
+      const pages: PagesFile = { format: PAGES_FORMAT, docs: {} };
       const events: ReviewEvent[] = [];
       const actor = { id: user.id, name: user.name, role: user.role };
       const ev = (e: Omit<ReviewEvent, 'id' | 'seq' | 'version'>) => {
@@ -145,6 +147,10 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             pageText[doc.docId] = {};
             for (const p of parsed.pages) if (cited.has(p.pageNo)) pageText[doc.docId][p.pageNo] = p.text;
           }
+          if (aiReadable(doc)) {
+            const recs = compactPages(parsed);
+            if (recs.length) pages.docs[doc.docId] = recs;
+          }
           await saveFile(caseId, doc.docId, it.bytes);
           ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, values: ctx.out.length } });
           upd(it.key, { state: `done: ${ctx.out.length} values from ${doc.pageCount || 1} ${doc.mediaType === 'application/pdf' ? 'pages' : doc.mediaType.includes('sheet') ? 'sheets' : 'file'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR` : ''}` });
@@ -156,6 +162,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
       const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, baseParams: params, events, pageText };
+      await savePages(caseId, pages);
       await saveCase(data);
       onCreated(caseId);
     } catch (e) {

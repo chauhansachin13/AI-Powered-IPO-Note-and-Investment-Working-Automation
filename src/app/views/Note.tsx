@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useWs } from '../workspace';
 import { Chip, Cite, Modal, Row, StatusChip, useAccess, type Tone } from '../ui';
 import { maskNote } from '../../engine/security/access';
+import { type DraftInput, draftAllowed, draftInput, draftNarrative, draftSupport } from '../../engine/ai/tasks';
+import { checkFigures } from '../../engine/ai/text';
+import { AiError } from '../../engine/ai/claude';
+import { aiCall, aiReady, modelName, useAiPrefs } from '../ai/settings';
+import { AiConnectionModal, UsageLine } from '../ai/ui';
 import { makerCheckerConflict } from '../../engine/review/events';
 import { fmtDate, fmtDateTime } from '../../engine/util/dates';
 import type { ContentLabel, NoteItem, NoteSection, NoteTable } from '../../engine/types';
@@ -71,10 +76,47 @@ function TableView({ t }: { t: NoteTable }) {
 
 function EditModal({ s, onClose }: { s: NoteSection; onClose: () => void }) {
   const { record } = useWs();
+  const { idx } = useAccess();
+  const prefs = useAiPrefs();
   const isRec = s.id === 'recommendation';
   const current = s.narrative.filter((i) => i.label !== 'policy-check').map((i) => i.text).join('\n\n');
   const [text, setText] = useState(current);
   const [reason, setReason] = useState(isRec ? 'Analyst recommendation' : '');
+  const [ai, setAi] = useState<{ model: string; input: DraftInput; fallback: boolean; usage: { inputTokens: number; outputTokens: number } } | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [draftErr, setDraftErr] = useState<string | null>(null);
+  const [setup, setSetup] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const eligible = !isRec && draftAllowed(s, idx);
+  const figures = ai ? checkFigures(text, draftSupport(ai.input)) : [];
+  const loose = figures.filter((f) => !f.found).map((f) => f.figure);
+
+  const draft = async () => {
+    if (!aiReady(prefs)) {
+      setSetup(true);
+      return;
+    }
+    const before = text;
+    const input = draftInput(s);
+    setDrafting(true);
+    setDraftErr(null);
+    setText('');
+    const ctl = new AbortController();
+    abort.current = ctl;
+    try {
+      const r = await draftNarrative(input, aiCall(prefs), { signal: ctl.signal, onText: (d) => setText((t) => t + d) });
+      setText(r.text);
+      setAi({ model: r.model, input, fallback: r.fallback, usage: r.usage });
+      if (!reason.trim()) setReason(`Drafted with AI (${modelName(r.model)}) from the section's facts and calculations; figures checked; read by the analyst`);
+    } catch (e) {
+      setText(before);
+      setDraftErr(e instanceof AiError || e instanceof Error ? e.message : String(e));
+    } finally {
+      setDrafting(false);
+      abort.current = null;
+    }
+  };
+
   return (
     <Modal
       title={isRec ? 'Analyst recommendation' : `Edit narrative: ${s.title}`}
@@ -88,9 +130,15 @@ function EditModal({ s, onClose }: { s: NoteSection; onClose: () => void }) {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={text.trim().length < 20 || reason.trim().length < 5 || text.trim() === current.trim()}
+            disabled={drafting || text.trim().length < 20 || reason.trim().length < 5 || text.trim() === current.trim() || (!!ai && loose.length > 0)}
             onClick={async () => {
-              await record('narrative-edited', { target: { kind: 'section', id: s.id }, before: current || null, after: text.trim(), reason: reason.trim() });
+              await record('narrative-edited', {
+                target: { kind: 'section', id: s.id },
+                before: current || null,
+                after: text.trim(),
+                reason: reason.trim(),
+                ...(ai ? { payload: { ai: { model: ai.model, task: 'draft-narrative', figures: figures.length } } } : {}),
+              });
               onClose();
             }}
           >
@@ -105,15 +153,47 @@ function EditModal({ s, onClose }: { s: NoteSection; onClose: () => void }) {
         </p>
       ) : (
         <p className="hint">
-          The saved text replaces the drafted narrative for this section and is labelled as analyst input with your name. Keep figures as they appear in the facts and calculations above; the drafted version stays in the audit trail.
+          The saved text replaces the drafted narrative for this section and carries your name: as analyst input, or as AI-drafted text when it was drafted with AI and passed the figure check. Keep figures as they appear in the facts and calculations above; the earlier version stays in the audit trail.
         </p>
       )}
+      {!isRec &&
+        (eligible ? (
+          <div className="inline ai-draft">
+            <button type="button" className="btn-small" disabled={drafting} onClick={draft}>
+              {drafting ? 'Drafting...' : ai ? 'Draft again with AI' : 'Draft with AI'}
+            </button>
+            {drafting && (
+              <button type="button" className="btn-small" onClick={() => abort.current?.abort()}>
+                Stop
+              </button>
+            )}
+            <span className="muted small">A language model writes the narrative from this section's facts and calculations only; every figure in the draft is checked against them.</span>
+          </div>
+        ) : (
+          <p className="muted small">AI drafting is off for this section: it uses the bank's internal data or is the analyst's own judgement, which is never sent to a language model.</p>
+        ))}
+      {draftErr && <p className="error small">{draftErr}</p>}
       <Row label={isRec ? 'Recommendation' : 'Narrative'}>
-        <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea rows={12} value={text} readOnly={drafting} onChange={(e) => setText(e.target.value)} />
       </Row>
+      {ai && !drafting && (
+        <>
+          {loose.length ? (
+            <div className="box box-warn small">
+              Figures not found in this section's facts or calculations: <strong>{loose.join(', ')}</strong>. Correct or remove them before saving.
+            </div>
+          ) : (
+            <div className="box box-ok small">
+              {figures.length ? `All ${figures.length} figures in the text match this section's facts and calculations.` : 'The text contains no figures.'} The check covers figures, not meaning: read the draft before saving.
+            </div>
+          )}
+          <UsageLine model={ai.model} fallback={ai.fallback} usage={ai.usage} />
+        </>
+      )}
       <Row label="Reason for the change" hint="Recorded in the audit trail.">
         <input value={reason} onChange={(e) => setReason(e.target.value)} />
       </Row>
+      {setup && <AiConnectionModal onClose={() => setSetup(false)} />}
     </Modal>
   );
 }

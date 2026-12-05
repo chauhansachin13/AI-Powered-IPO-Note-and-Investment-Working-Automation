@@ -8,6 +8,7 @@ import path from 'node:path';
 import { useNodePlatform, terminateOcr, REPO_ROOT } from '../src/cli/nodePlatform';
 import { buildCaseData } from '../src/cli/buildCase';
 import { readManifest } from '../src/cli/loadCase';
+import { buildPagesFile } from '../src/engine/ai/corpus';
 
 const manifestFile = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'data/cases/tonbo.case.json';
 const copyOnly = process.argv.includes('--copy-only');
@@ -38,10 +39,14 @@ if (copyOnly) {
     fs.copyFileSync(f.abs, path.join(docsDir, name));
     files[f.docId] = `/cases/${slug}/docs/${name}`;
   }
-  const data = { ...built.data, files };
+  // text of the public pages, loaded by the web app only when the language model is used
+  const pages = buildPagesFile(built.data.docs, built.parsed);
+  fs.writeFileSync(path.join(outDir, 'pages.json'), JSON.stringify(pages));
+  const data = { ...built.data, files, pagesUrl: `/cases/${slug}/pages.json` };
   fs.writeFileSync(path.join(outDir, 'case.json'), JSON.stringify(data));
   const index = { cases: [{ id: data.caseId, slug, title: data.title, url: `/cases/${slug}/case.json`, reference: true }] };
   fs.writeFileSync(path.join(REPO_ROOT, 'public', 'cases', 'index.json'), JSON.stringify(index, null, 2));
   console.log(`wrote public/cases/${slug}/case.json (${(fs.statSync(path.join(outDir, 'case.json')).size / 1e6).toFixed(2)} MB), ${built.files.length} files`);
+  console.log(`wrote public/cases/${slug}/pages.json (${(fs.statSync(path.join(outDir, 'pages.json')).size / 1e6).toFixed(2)} MB), ${Object.values(pages.docs).reduce((n, p) => n + p.length, 0)} public pages`);
   await terminateOcr();
 }

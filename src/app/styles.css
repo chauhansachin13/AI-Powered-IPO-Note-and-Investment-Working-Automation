@@ -515,6 +515,10 @@ input.narrow {
   border-left-color: #c58a00;
   background: var(--warn-bg);
 }
+.box-ok {
+  border-left-color: var(--ok);
+  background: var(--ok-bg);
+}
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -1149,4 +1153,139 @@ table.sheet th {
     border: 0;
     padding: 0;
   }
+}
+
+/* ---------- language model features ---------- */
+
+.ai-status {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin: 0 0 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.check-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 2px 0 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.check-row input {
+  width: auto;
+  margin-top: 2px;
+}
+.ok-text {
+  color: var(--ok);
+}
+.quotes {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.quotes li {
+  margin-bottom: 6px;
+}
+.quotes li:target .excerpt {
+  border-left-color: var(--accent);
+}
+.quote-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.quotes .excerpt {
+  margin: 3px 0 0;
+}
+.checks {
+  list-style: none;
+  margin: 6px 0 8px;
+  padding: 0;
+}
+.checks li {
+  margin-bottom: 3px;
+}
+.ai-find {
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+}
+.ai-find .box {
+  background: var(--panel);
+}
+.ai-find .box-ok {
+  background: var(--ok-bg);
+}
+.ai-find .box-warn {
+  background: var(--warn-bg);
+}
+.ai-draft {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.ask-form textarea {
+  resize: vertical;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-bottom: 14px;
+}
+.btn-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+.btn-link:hover {
+  text-decoration: underline;
+}
+.ask-item {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.ask-q {
+  margin-bottom: 6px;
+}
+.ask-a {
+  line-height: 1.55;
+  margin-bottom: 4px;
+}
+.pre-wrap {
+  white-space: pre-wrap;
+}
+.ref {
+  font-size: 11px;
+  vertical-align: super;
+  color: var(--accent);
+  text-decoration: none;
+  margin-left: 1px;
+}
+.ref:hover {
+  text-decoration: underline;
+}
+.page-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
 }

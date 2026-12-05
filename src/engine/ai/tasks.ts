@@ -1,0 +1,472 @@
+// The three things the language model does in VeriIPO, each followed by deterministic checks:
+//   askDocuments    answers a question from the public pages, citing passages; every quote must be
+//                   on its page and every figure in the answer must appear in a quote
+//   findFieldValue  looks for a value the extractors did not find; the value must sit in a quote
+//                   that is on its page, and it is only ever proposed: a person records it
+//   draftNarrative  writes a section's narrative from the section's facts; every figure in the
+//                   draft must be one of those facts
+// Nothing here changes the case. Results go to a person, who decides what to keep.
+
+import type { Citation, Confidentiality, FieldRecord, FieldValue, NoteSection, SourceDocument, Unit } from '../types';
+import { FIELD_MAP } from '../catalog/fields';
+import { type AccessIndex, maxLevel } from '../security/access';
+import { DOC_TYPE_LABELS } from '../catalog/sources';
+import { periodFromKey } from '../catalog/periods';
+import { MONTH_NAMES } from '../util/dates';
+import { type CorpusPage, spanBox } from './corpus';
+import { PageIndex } from './search';
+import type { AiCall, AiCitation, AiContent, AiReply } from './claude';
+import { type FigureCheck, type Span, canonicalFigure, checkFigures, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate, supportedFigures } from './text';
+
+// ---------------------------------------------------------------------------------------------
+// Pages and citations
+// ---------------------------------------------------------------------------------------------
+
+export interface PageHit {
+  docId: string;
+  page: number;
+  score: number;
+}
+
+/** Terms the documents use for the same thing: the prospectus and advertisements say "price band", the exchange notice "price range". */
+const SAME_AS: [RegExp, string][] = [
+  [/\bprice band\b/i, 'price range'],
+  [/\bprice range\b/i, 'price band'],
+  [/\blot size\b/i, 'bid lot'],
+  [/\bbid lot\b/i, 'lot size'],
+  [/\bgmp\b/i, 'grey market premium'],
+  [/\bgrey market premium\b/i, 'gmp'],
+];
+
+/** The query with the other usual names of what it mentions. */
+export function expandQuery(q: string): string {
+  const extra = SAME_AS.filter(([re]) => re.test(q)).map(([, w]) => w);
+  return extra.length ? `${q} ${extra.join(' ')}` : q;
+}
+
+/** The searchable public pages of a case with their BM25 index. Build once per case. */
+export class CaseCorpus {
+  readonly index: PageIndex;
+  private keys: Map<string, string>;
+  constructor(
+    readonly pages: CorpusPage[],
+    readonly docs: SourceDocument[],
+  ) {
+    this.index = new PageIndex(pages.map((p) => p.text));
+    this.keys = new Map(docs.map((d, i) => [d.docId, `S${i + 1}`]));
+  }
+  key(docId: string): string {
+    return this.keys.get(docId) ?? docId;
+  }
+  doc(docId: string): SourceDocument | undefined {
+    return this.docs.find((d) => d.docId === docId);
+  }
+  /** Top pages for a query; `first` pages are placed ahead of the search results. */
+  search(query: string, k: number, first: CorpusPage[] = []): { pages: CorpusPage[]; hits: PageHit[] } {
+    const pages: CorpusPage[] = [];
+    const hits: PageHit[] = [];
+    const add = (p: CorpusPage, score: number) => {
+      if (pages.length >= k || pages.includes(p)) return;
+      pages.push(p);
+      hits.push({ docId: p.docId, page: p.page, score: Math.round(score * 100) / 100 });
+    };
+    for (const p of first) add(p, Infinity);
+    const scored = this.index.search(expandQuery(query), k * 4);
+    const top = scored[0]?.score ?? 0;
+    const scoreOf = new Map(scored.map((h) => [this.pages[h.i], h.score]));
+    // The prospectus has hundreds of pages and would otherwise take every place, so up to three places
+    // go to other kinds of document that match nearly as well (exchange notice, advertisement, anchor
+    // filing): they often state what the prospectus leaves as [●]. A short one (three pages or fewer)
+    // comes whole, since BM25 cannot tell which of its pages holds the answer.
+    const main = k - Math.min(3, Math.max(0, k - pages.length - 2));
+    for (const h of scored) {
+      if (pages.length >= main) break;
+      add(this.pages[h.i], h.score);
+    }
+    const kinds = new Set(pages.map((p) => this.doc(p.docId)?.docType));
+    for (const h of scored) {
+      const p = this.pages[h.i];
+      const kind = this.doc(p.docId)?.docType;
+      if (pages.length >= k || kinds.has(kind) || h.score < top * 0.3) continue;
+      kinds.add(kind);
+      add(p, h.score);
+      const all = this.pages.filter((x) => x.docId === p.docId);
+      if (all.length <= 3) for (const x of all) add(x, scoreOf.get(x) ?? 0);
+    }
+    for (const h of scored) add(this.pages[h.i], h.score);
+    return { pages, hits };
+  }
+  page(docId: string, page: number): CorpusPage | undefined {
+    return this.pages.find((p) => p.docId === docId && p.page === page);
+  }
+  /** The documents the model reads: one plain-text document per page, with citations on. */
+  documents(pages: CorpusPage[]): AiContent[] {
+    return pages.map((p) => {
+      const d = this.doc(p.docId);
+      const title = `${this.key(p.docId)} ${(d?.title ?? p.docId).slice(0, 80)}, page ${p.page}`;
+      const context = d ? `${DOC_TYPE_LABELS[d.docType]}, version ${d.versionLabel}${d.versionDate ? ` dated ${d.versionDate}` : ''}; rank ${d.hierarchyRank} in the source hierarchy (1 is the most authoritative)` : undefined;
+      return { type: 'document', source: { type: 'text', media_type: 'text/plain', data: p.text }, title, ...(context ? { context } : {}), citations: { enabled: true } };
+    });
+  }
+}
+
+export interface CheckedCitation {
+  /** number shown next to the statement, from 1 */
+  n: number;
+  docId: string;
+  page: number;
+  quote: string;
+  /** the quoted passage is on the cited page */
+  found: boolean;
+  span: Span | null;
+  bbox: [number, number, number, number] | null;
+}
+
+class CitationChecker {
+  readonly sources: CheckedCitation[] = [];
+  private byKey = new Map<string, number>();
+  constructor(private pages: CorpusPage[]) {}
+  check(c: AiCitation): CheckedCitation {
+    const k = `${c.documentIndex}:${c.start}:${c.end}:${c.citedText.length}`;
+    const known = this.byKey.get(k);
+    if (known !== undefined) return this.sources[known - 1];
+    const page = this.pages[c.documentIndex];
+    const span = page ? findSpan(page.text, c.citedText, { start: c.start, end: c.end }) : null;
+    const out: CheckedCitation = { n: this.sources.length + 1, docId: page?.docId ?? '', page: page?.page ?? 0, quote: c.citedText, found: !!span, span, bbox: page && span ? spanBox(page, span) : null };
+    this.sources.push(out);
+    this.byKey.set(k, out.n);
+    return out;
+  }
+}
+
+interface ReplyMeta {
+  at: string;
+  model: string;
+  fallback: boolean;
+  usage: AiReply['usage'];
+  pages: PageHit[];
+}
+
+const meta = (reply: AiReply, hits: PageHit[]): ReplyMeta => ({ at: new Date().toISOString(), model: reply.model, fallback: reply.fallback, usage: reply.usage, pages: hits });
+
+const READER =
+  'You help an analyst on the debt capital markets desk of an Indian bank read the public offer documents of an IPO: the red herring prospectus, exchange notices, the anchor allocation filing and newspaper advertisements. The relevant pages are attached as documents; each title names the source key, the document and the page.';
+
+// ---------------------------------------------------------------------------------------------
+// Ask the documents
+// ---------------------------------------------------------------------------------------------
+
+export const ASK_SYSTEM = `${READER}
+
+Answer only from the attached pages and cite the passages that support each statement. Copy every figure exactly as printed, with its unit and period. Do not convert units, round, or calculate new figures: VeriIPO computes ratios separately with fixed formulas. If the pages do not answer the question, say so and say what is missing. Do not give an investment view or a recommendation. Keep the answer short: a few sentences or a short list.`;
+
+export interface AskResult extends ReplyMeta {
+  question: string;
+  blocks: { text: string; refs: number[] }[];
+  sources: CheckedCitation[];
+  figures: FigureCheck[];
+  /** at least one citation, every quote on its page, every figure in a quote */
+  verified: boolean;
+}
+
+export async function askDocuments(corpus: CaseCorpus, question: string, call: AiCall, opts: { onText?: (d: string) => void; signal?: AbortSignal; k?: number } = {}): Promise<AskResult> {
+  const q = question.trim();
+  const { pages, hits } = corpus.search(q, opts.k ?? 10);
+  if (!pages.length) throw new Error('No page of the public documents shares words with the question. Try other words, for example the terms the prospectus uses.');
+  const reply = await call({ system: ASK_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: q }], onText: opts.onText, signal: opts.signal });
+  const checker = new CitationChecker(pages);
+  const blocks = reply.blocks.map((b) => ({ text: b.text, refs: [...new Set(b.citations.map((c) => checker.check(c).n))] }));
+  const sources = checker.sources;
+  const support = [q, ...sources.filter((s) => s.found).map((s) => s.quote), ...pages.map((p) => `${corpus.key(p.docId)} page ${p.page}`)];
+  const figures = checkFigures(reply.text, support);
+  return {
+    ...meta(reply, hits),
+    question: q,
+    blocks,
+    sources,
+    figures,
+    verified: sources.length > 0 && sources.every((s) => s.found) && figures.every((f) => f.found),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Find a value the extractors did not find
+// ---------------------------------------------------------------------------------------------
+
+const UNIT_HINT: Record<Unit, string> = {
+  INR: 'an amount of money (state the scale printed with it, such as ₹ million or ₹ crore)',
+  INR_PER_SHARE: 'rupees per share',
+  SHARES: 'a number of shares',
+  PCT: 'a percentage',
+  TIMES: 'a multiple (times)',
+  DAYS: 'a number of days',
+  COUNT: 'a count',
+  DATE: 'a date',
+  TEXT: 'a short text of one or two sentences that keeps the printed figures',
+  LIST: 'a list',
+  TABLE: 'a table',
+};
+
+/** Fields the finder can propose a value for (lists and tables are entered by hand). */
+export function findable(f: Pick<FieldRecord, 'unit' | 'status'>): boolean {
+  return f.unit !== 'TABLE' && f.unit !== 'LIST' && (f.status === 'missing' || f.status === 'conflict');
+}
+
+export function periodWords(key: string | null | undefined): string {
+  if (!key) return '';
+  const p = periodFromKey(key);
+  if (!p) return key;
+  const [y, m, d] = p.endDate.split('-').map(Number);
+  if (p.kind === 'FY') return `the fiscal year ended March 31, ${y} (Fiscal ${y}, FY${String(y).slice(2)})`;
+  return `the ${p.months} months ended ${MONTH_NAMES[m - 1]} ${d}, ${y}`;
+}
+
+export const FIND_SYSTEM = `${READER}
+
+You look for one value at a time and answer in a fixed three-line form. Never calculate a value from other figures, and never take a figure for another period, entity or class of shares: if the pages do not state the value asked for, the answer is NOT FOUND.`;
+
+export function findPrompt(f: Pick<FieldRecord, 'label' | 'period' | 'unit' | 'fieldKey'>): string {
+  const def = FIELD_MAP[f.fieldKey];
+  return [
+    `Find this value in the attached pages: ${f.label}${f.period ? `, for ${periodWords(f.period)}` : ''}.`,
+    def?.description ? `What it means: ${def.description}` : null,
+    `Expected kind of value: ${UNIT_HINT[f.unit]}.`,
+    '',
+    'Answer with exactly these three lines:',
+    'value: the value exactly as printed, or NOT FOUND',
+    'unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
+    'where: the source key and page, and in a few words what the figure refers to',
+    '',
+    'Cite the passage that states the value on the value line. After "value:" write only the value, with no explanation.',
+  ]
+    .filter((x) => x !== null)
+    .join('\n');
+}
+
+interface AnswerLine {
+  name: string;
+  value: string;
+  citations: AiCitation[];
+}
+
+/** Split a cited reply into "name: value" lines; each line keeps the citations of the text in it. */
+export function answerLines(reply: Pick<AiReply, 'blocks'>): AnswerLine[] {
+  const lines: { text: string; citations: AiCitation[] }[] = [{ text: '', citations: [] }];
+  for (const b of reply.blocks) {
+    const parts = b.text.split('\n');
+    parts.forEach((part, i) => {
+      if (i > 0) lines.push({ text: '', citations: [] });
+      const cur = lines[lines.length - 1];
+      cur.text += part;
+      if (part.trim() || parts.length === 1) for (const c of b.citations) if (!cur.citations.includes(c)) cur.citations.push(c);
+    });
+  }
+  const out: AnswerLine[] = [];
+  for (const l of lines) {
+    const i = l.text.indexOf(':');
+    if (i < 0) continue;
+    const name = l.text.slice(0, i).replace(/[*_`#>-]/g, '').trim().toLowerCase();
+    const value = l.text.slice(i + 1).replace(/^[\s*_`]+|[\s*_`]+$/g, '').trim();
+    if (name) out.push({ name, value, citations: l.citations });
+  }
+  return out;
+}
+
+const NOT_FOUND = /^(not\s*found|not\s*stated|not\s*available|n\/?a|none)\b/i;
+
+/** The first figure of an answer as a number; brackets or a minus sign make it negative. */
+function numberIn(text: string): { n: number; raw: string } | null {
+  const f = figuresIn(text)[0];
+  if (!f) return null;
+  const at = text.indexOf(f.raw);
+  const negative = /[-−(]\s*[₹$]?\s*$/.test(text.slice(Math.max(0, at - 4), at)) || /^\(.*\)$/.test(text.trim());
+  const n = Number(f.canon);
+  return Number.isFinite(n) ? { n: negative ? -n : n, raw: f.raw } : null;
+}
+
+export interface FindCheck {
+  ok: boolean;
+  text: string;
+}
+
+export interface FindResult extends ReplyMeta {
+  fieldId: string;
+  /** the three answer lines as written */
+  answer: { value: string | null; unit: string | null; where: string | null };
+  found: boolean;
+  /** the value in the field's unit (money in rupees), ready for a person to record */
+  value: FieldValue;
+  /** the figure as printed and the scale used (money only) */
+  printed: string | null;
+  scale: number | null;
+  sources: CheckedCitation[];
+  checks: FindCheck[];
+  /** found, cited, every quote on its page, value in a quote, scale stated on the page */
+  verified: boolean;
+}
+
+const SCALE_WORD: Record<number, RegExp> = { 1e7: /crore/i, 1e6: /million/i, 1e5: /lakh|lac/i, 1e9: /billion/i };
+const SCALE_NAME: Record<number, string> = { 1e7: '₹ crore', 1e6: '₹ million', 1e5: '₹ lakh', 1e9: '₹ billion', 1: '₹' };
+
+export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, siblings: FieldRecord[], call: AiCall, opts: { signal?: AbortSignal; k?: number } = {}): Promise<FindResult> {
+  const def = FIELD_MAP[f.fieldKey];
+  // Pages where the same field was read for another period come first: the value for this period is often on the same page.
+  const known: CorpusPage[] = [];
+  for (const s of siblings)
+    for (const c of s.candidates) {
+      const p = c.citation.page ? corpus.page(c.citation.docId, c.citation.page) : undefined;
+      if (p && !known.includes(p) && known.length < 2) known.push(p);
+    }
+  const query = [f.label, def?.description ?? '', periodWords(f.period)].join(' ');
+  const { pages, hits } = corpus.search(query, opts.k ?? 6, known);
+  if (!pages.length) throw new Error('No public page matches this field. Enter the value by hand with its source.');
+  const reply = await call({ system: FIND_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: findPrompt(f) }], signal: opts.signal });
+  const lines = answerLines(reply);
+  const line = (n: string) => lines.find((l) => l.name === n || l.name.startsWith(n));
+  const vLine = line('value');
+  const answer = { value: vLine?.value ?? null, unit: line('unit')?.value ?? null, where: line('where')?.value ?? null };
+  const base = { ...meta(reply, hits), fieldId: f.id, answer };
+  if (!vLine || !vLine.value || NOT_FOUND.test(vLine.value)) return { ...base, found: false, value: null, printed: null, scale: null, sources: [], checks: [], verified: false };
+
+  const checker = new CitationChecker(pages);
+  const sources = vLine.citations.map((c) => checker.check(c));
+  const quotes = sources.filter((s) => s.found).map((s) => s.quote);
+  const checks: FindCheck[] = [];
+  checks.push(sources.length ? { ok: true, text: `The value line cites ${sources.length === 1 ? 'a passage' : `${sources.length} passages`}` } : { ok: false, text: 'The value line cites no passage, so the value cannot be traced to a page' });
+  for (const s of sources) checks.push({ ok: s.found, text: s.found ? `Quoted passage found on ${corpus.key(s.docId)} page ${s.page}` : `Quoted passage not found on ${corpus.key(s.docId)} page ${s.page}` });
+
+  let value: FieldValue = null;
+  let printed: string | null = null;
+  let scale: number | null = null;
+  const v = vLine.value;
+  if (f.unit === 'DATE') {
+    const iso = parseDate(v);
+    printed = v;
+    if (!iso) checks.push({ ok: false, text: `"${v}" is not a date VeriIPO can read` });
+    else {
+      value = iso;
+      checks.push(quotes.some((q) => quoteHasDate(q, iso)) ? { ok: true, text: `The date ${v} is in the quoted passage` } : { ok: false, text: `The date ${v} is not in the quoted passage` });
+    }
+  } else if (f.unit === 'TEXT') {
+    value = v;
+    printed = v;
+    const figs = checkFigures(v, quotes);
+    const missing = figs.filter((x) => !x.found).map((x) => x.figure);
+    checks.push(missing.length ? { ok: false, text: `Figures not in the quoted passages: ${missing.join(', ')}` } : { ok: true, text: figs.length ? `All ${figs.length} figures in the text are in the quoted passages` : 'The text contains no figures to check' });
+  } else {
+    const num = numberIn(v);
+    if (!num) checks.push({ ok: false, text: `"${v}" contains no figure` });
+    else {
+      printed = num.raw;
+      const inQuote = quotes.some((q) => supportedFigures(q).has(canonicalFigure(num.raw)));
+      checks.push(inQuote ? { ok: true, text: `The figure ${num.raw} is in the quoted passage` } : { ok: false, text: `The figure ${num.raw} is not in the quoted passage` });
+      if (f.unit === 'INR') {
+        scale = moneyScale(answer.unit) ?? moneyScale(v) ?? 1;
+        const word = SCALE_WORD[scale];
+        const onPage = !word || sources.some((s) => s.found && word.test(corpus.page(s.docId, s.page)?.text ?? ''));
+        checks.push(onPage ? { ok: true, text: `Scale: ${SCALE_NAME[scale] ?? scale}${word ? ', stated on the page' : ''}` } : { ok: false, text: `The answer gives the scale as ${SCALE_NAME[scale] ?? scale}, but the page does not mention it` });
+        value = Math.round(num.n * scale * 100) / 100;
+      } else if (f.unit === 'SHARES' || f.unit === 'COUNT') value = Math.round(num.n);
+      else value = num.n;
+    }
+  }
+  const verified = sources.length > 0 && checks.every((c) => c.ok) && value !== null;
+  return { ...base, found: true, value, printed, scale, sources, checks, verified };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Draft a section's narrative from its facts
+// ---------------------------------------------------------------------------------------------
+
+/** Sections whose narrative is never drafted by a model: the analyst's own view and the bank's internal checks. */
+export const NO_AI_DRAFT = new Set(['recommendation', 'policy', 'exceptions', 'sources', 'summary']);
+
+/** Highest confidentiality of anything a note section shows: its facts, calculations, narrative and table rows. */
+export function sectionLevel(s: NoteSection, idx: AccessIndex): Confidentiality {
+  const level = (it: { refs?: string[]; citations?: Citation[]; label?: string }) => maxLevel(idx.refs(it.refs ?? [], it.citations ?? []), it.label === 'policy-check' ? 'CONFIDENTIAL' : 'PUBLIC');
+  let lvl: Confidentiality = 'PUBLIC';
+  for (const it of [...s.verifiedFacts, ...s.calculatedFacts, ...s.narrative]) lvl = maxLevel(lvl, level(it));
+  for (const t of s.tables) for (const r of t.rows) lvl = maxLevel(lvl, level(r));
+  return lvl;
+}
+
+/** A model may draft a section's narrative only when everything the section shows is public. */
+export function draftAllowed(s: NoteSection, idx: AccessIndex): boolean {
+  return !NO_AI_DRAFT.has(s.id) && sectionLevel(s, idx) === 'PUBLIC';
+}
+
+/** Narrative a person wrote or saved (as opposed to the template draft): never sent to a model. */
+const personal = (i: { label: string; status?: string }) => i.label === 'analyst-input' || /^(edited by|written by|drafted with)/.test(i.status ?? '');
+
+export interface DraftInput {
+  title: string;
+  facts: string[];
+  calculations: string[];
+  tables: string[];
+  missing: string[];
+  /** the template draft, when no person has replaced it */
+  current: string;
+}
+
+export function draftInput(s: NoteSection): DraftInput {
+  const line = (it: { text: string; parts?: { name: string; value: string; formula?: string } }) => (it.parts ? `${it.parts.name}: ${it.parts.value}${it.parts.formula ? ` (${it.parts.formula})` : ''}` : it.text);
+  const narrative = s.narrative.filter((i) => i.label !== 'policy-check');
+  return {
+    title: s.title,
+    facts: s.verifiedFacts.map(line),
+    calculations: s.calculatedFacts.filter((i) => i.label !== 'policy-check').map(line),
+    tables: s.tables.map((t) => [`${t.title}: ${t.columns.join(' | ')}`, ...t.rows.slice(0, 20).map((r) => r.cells.join(' | '))].join('\n')),
+    missing: s.missing,
+    current: narrative.some(personal) ? '' : narrative.map((i) => i.text).join('\n\n'),
+  };
+}
+
+/** Everything a drafted figure may come from. */
+export function draftSupport(input: DraftInput): string[] {
+  return [input.title, ...input.facts, ...input.calculations, ...input.tables, ...input.missing, input.current];
+}
+
+export const DRAFT_SYSTEM = `You draft one section of an Investment Committee note for an analyst on the debt capital markets desk of an Indian bank. You are given the section's verified facts and the system's calculations.
+
+Write the narrative for the section as one to three short paragraphs of plain prose for a committee reader. Use only the facts and calculations given. Copy each figure exactly as written there, with its unit and period, and do not calculate, convert or round anything. If a figure that matters is listed as missing, say that it is not available. Do not say or suggest whether the bank should invest. No headings, bullet points or markdown.`;
+
+export function draftPrompt(input: DraftInput): string {
+  const list = (title: string, xs: string[]) => (xs.length ? `${title}:\n${xs.map((x) => `- ${x}`).join('\n')}` : null);
+  return [
+    `Section: ${input.title}`,
+    list('Verified facts', input.facts),
+    list('System calculations', input.calculations),
+    input.tables.length ? `Tables:\n${input.tables.join('\n\n')}` : null,
+    list('Missing or open items', input.missing),
+    input.current ? `The current template draft, for reference:\n${input.current}` : null,
+    'Write the narrative for this section.',
+  ]
+    .filter((x) => x !== null)
+    .join('\n\n');
+}
+
+export interface DraftResult extends Omit<ReplyMeta, 'pages'> {
+  text: string;
+  figures: FigureCheck[];
+  /** every figure in the draft is one of the section's facts or calculations */
+  verified: boolean;
+}
+
+export async function draftNarrative(input: DraftInput, call: AiCall, opts: { onText?: (d: string) => void; signal?: AbortSignal } = {}): Promise<DraftResult> {
+  const reply = await call({ system: DRAFT_SYSTEM, content: [{ type: 'text', text: draftPrompt(input) }], onText: opts.onText, signal: opts.signal });
+  const text = reply.text
+    .replace(/^#+\s.*$/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const figures = checkFigures(text, draftSupport(input));
+  return {
+    at: new Date().toISOString(),
+    model: reply.model,
+    fallback: reply.fallback,
+    usage: reply.usage,
+    text,
+    figures,
+    verified: text.length > 0 && figures.every((f) => f.found),
+  };
+}

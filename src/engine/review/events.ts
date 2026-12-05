@@ -34,7 +34,8 @@ export interface CaseState {
   removedDocIds: string[];
   accepted: Record<string, { by: string; at: string; rationale: string; eventId: string }>;
   sections: Record<string, { status: 'approved' | 'returned'; by: string; at: string; note?: string | null; version: number }>;
-  narrative: Record<string, { text: string; by: string; at: string; eventId: string }>;
+  /** saved narrative per section; `ai` names the model when the text started as an AI draft */
+  narrative: Record<string, { text: string; by: string; at: string; eventId: string; ai?: string | null }>;
   comments: { id: string; target: string | null; text: string; by: string; at: string }[];
   ruleNotes: Record<string, string>;
   note: { status: 'draft' | 'submitted' | 'approved' | 'returned'; by?: string; at?: string; comment?: string | null; version?: number };
@@ -131,7 +132,7 @@ function apply(s: CaseState, e: ReviewEvent): void {
       s.sections[tid] = { status: 'returned', by, at: e.at, note: e.reason, version: e.version };
       break;
     case 'narrative-edited':
-      s.narrative[tid] = { text: String(e.after ?? ''), by, at: e.at, eventId: e.id };
+      s.narrative[tid] = { text: String(e.after ?? ''), by, at: e.at, eventId: e.id, ai: (e.payload?.ai as { model?: string } | undefined)?.model ?? null };
       break;
     case 'comment-added':
       s.comments.push({ id: e.id, target: tid || null, text: e.reason ?? '', by, at: e.at });
