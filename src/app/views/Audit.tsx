@@ -4,6 +4,7 @@ import { Chip, Empty, Modal, useAccess } from '../ui';
 import { verifyStoredChain, type StoredChainCheck } from '../../engine/output/audit';
 import { fmtDateTime } from '../../engine/util/dates';
 import { ROLE_LABELS, maskEvent } from '../../engine/security/access';
+import { describeParameters } from '../../engine/params';
 import type { ReviewEvent } from '../../engine/types';
 import { ExportPanel } from './Overview';
 
@@ -35,6 +36,9 @@ function short(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v.length > 90 ? `${v.slice(0, 90)}...` : v;
   if (typeof v === 'number') return String(v);
+  // a parameter change stores the parameters it touched; show them by name, not as stored
+  const params = describeParameters(v);
+  if (params) return params;
   const s = JSON.stringify(v);
   return s.length > 90 ? `${s.slice(0, 90)}...` : s;
 }

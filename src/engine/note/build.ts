@@ -100,6 +100,9 @@ export function buildNote(input: NoteInput): IcNote {
   const okNum = (id: string): number | null => (fields[id] && OK.has(fields[id].status) && typeof fields[id].value === 'number' ? (fields[id].value as number) : null);
   const mval = (id: string) => (metrics[id] && metrics[id].status === 'ok' ? metrics[id].value : null);
   const allP = [...periods.annual, ...periods.stub];
+  // What a row of a period table stands on: the fields or calculations it shows, for the periods
+  // that have one. A section showing the row depends on them (stale approvals, maker-checker).
+  const periodRefs = (kind: 'f' | 'm', key: string): string[] => allP.map((p) => `${key}@${p}`).filter((id) => (kind === 'f' ? fields[id] : metrics[id])).map((id) => (kind === 'f' ? id : `metric:${id}`));
 
   const tables: Record<string, () => NoteTable | null> = {
     'policy-summary': () => ({
@@ -112,13 +115,13 @@ export function buildNote(input: NoteInput): IcNote {
       const t = f('issue.sellingShareholders');
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
-      return { title: 'Selling shareholders', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, Number.isInteger(x) ? 0 : 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+      return { title: 'Selling shareholders', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, Number.isInteger(x) ? 0 : 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
     },
     'fresh-issue-use': () => {
       const t = f('objects.freshIssueUse');
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
-      return { title: 'Use of fresh issue proceeds', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel })) };
+      return { title: 'Use of fresh issue proceeds', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id] })) };
     },
     'financial-summary': () => {
       const row = (label: string, kind: 'f' | 'm', key: string, unit: 'INR' | 'PCT' | 'INR_PER_SHARE'): NoteTable['rows'][number] => ({
@@ -127,6 +130,7 @@ export function buildNote(input: NoteInput): IcNote {
           return v === null ? 'n/a' : unit === 'INR' ? fmtIndian(v / 1e7, 2) : unit === 'PCT' ? fmtIndian(v, 2) : fmtIndian(v, 2);
         })],
         label: kind === 'f' ? 'extracted-fact' : 'system-calculation',
+        refs: periodRefs(kind, key),
         citations: kind === 'f' ? allP.flatMap((p) => (f(`${key}@${p}`)?.primary ? [f(`${key}@${p}`)!.primary!.citation] : [])).slice(0, 1) : [],
       });
       return {
@@ -144,7 +148,7 @@ export function buildNote(input: NoteInput): IcNote {
           row('Return on equity (%)', 'm', 'roe', 'PCT'),
           row('Return on capital employed (%)', 'm', 'roce', 'PCT'),
         ],
-        note: 'Three-month figures are not annualised. Calculated rows use the issuer definitions from the RHP.',
+        note: 'Part-year figures are not annualised. Calculated rows use the issuer definitions from the RHP.',
       };
     },
     'balance-summary': () => {
@@ -154,6 +158,7 @@ export function buildNote(input: NoteInput): IcNote {
           return v === null ? 'n/a' : unit === 'INR' ? fmtIndian(v / 1e7, 2) : unit === 'X' ? fmtIndian(v, 2) : fmtIndian(v, 0);
         })],
         label: kind === 'f' ? 'extracted-fact' : 'system-calculation',
+        refs: periodRefs(kind, key),
       });
       return {
         title: 'Balance sheet and cash flow (₹ crore unless stated)',
@@ -183,6 +188,7 @@ export function buildNote(input: NoteInput): IcNote {
           return {
             cells: [m.label, m.period ? periodLabel(m.period) : '-', fmt(m.value!), fmt(m.reported!.value), fmt(m.reported!.difference), def ? 'Definition differs' : m.reported!.withinTolerance ? 'Within rounding' : 'Differs'],
             label: 'system-calculation' as ContentLabel,
+            refs: [`metric:${m.id}`],
             citations: [m.reported!.citation],
             emphasis: !def && !m.reported!.withinTolerance,
           };
@@ -194,7 +200,7 @@ export function buildNote(input: NoteInput): IcNote {
       const t = f('val.peers');
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
-      return { title: 'Listed peers (basis for offer price)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+      return { title: 'Listed peers (basis for offer price)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
     },
     'anchor-top': () => {
       const t = f('anchor.allocations');
@@ -213,6 +219,7 @@ export function buildNote(input: NoteInput): IcNote {
         rows: rows.map((r) => ({
           cells: [String(r[iName] ?? ''), iCat >= 0 ? String(r[iCat] ?? '') : '', fmtIndian(Number(r[iSh]), 0), iPct >= 0 ? fmtIndian(Number(r[iPct]), 2) : '', iAmt >= 0 ? fmtIndian(Number(r[iAmt]) / 1e7, 2) : ''],
           label: 'extracted-fact' as ContentLabel,
+          refs: [t.id],
           citations: t.primary ? [t.primary.citation] : [],
         })),
       };
@@ -221,7 +228,7 @@ export function buildNote(input: NoteInput): IcNote {
       const t = f('risk.topRisks');
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
-      return { title: 'Risk factors (first ten, as listed in the RHP)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, citations: t.primary ? [t.primary.citation] : [] })) };
+      return { title: 'Risk factors (first ten, as listed in the RHP)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
     },
     'policy-checks': () => ({
       title: 'Policy checks',
@@ -394,9 +401,12 @@ export function buildNote(input: NoteInput): IcNote {
     status: state.note,
     sections,
     disclaimer: [
-      'Draft prepared by a decision-support tool for review by the DCM desk. It does not make or execute any investment decision.',
+      state.note.status === 'approved'
+        ? 'Prepared with a decision-support tool, reviewed section by section by the DCM desk and signed off by the approver named above. The tool does not make or execute any investment decision.'
+        : 'Draft prepared by a decision-support tool for review by the DCM desk. It does not make or execute any investment decision.',
       'Every extracted figure cites its source document and page; calculations show their formula; drafted narrative must be reviewed before use.',
-      'Internal policy and exposure inputs in this reference case are synthetic samples, not actual bank data.',
+      // said only where it is true: a case built from the bank's own policy and exposure files carries no such line
+      ...(docs.some((d) => /synthetic/i.test(`${d.fileName} ${d.title}`)) ? ['The Investment Policy and exposure inputs in this case are synthetic samples, not actual bank data.'] : []),
     ],
     legend: LEGEND,
   };

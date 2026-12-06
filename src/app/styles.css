@@ -1036,6 +1036,14 @@ table.sheet th {
   margin: 8px 0;
   border: 1px solid var(--line-2);
 }
+/* a wide fact table scrolls inside the note instead of widening the page (phones) */
+.facts-scroll {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.facts-scroll .facts {
+  margin: 0;
+}
 .note-table {
   margin: 10px 0;
 }

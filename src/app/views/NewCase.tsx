@@ -9,7 +9,7 @@ import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } fr
 import { registerDocument } from '../../engine/ingest/registry';
 import { parseDocument, dateFromFileName } from '../../engine/ingest/parse';
 import { extractDocument } from '../../engine/extract';
-import { DEFAULT_PARAMS } from '../../engine/params';
+import { DEFAULT_PARAMS, checkParameters } from '../../engine/params';
 import { saveCase, saveFile, savePages } from '../store';
 import { PAGES_FORMAT, type PagesFile, aiReadable, compactPages } from '../../engine/ai/corpus';
 import { ensurePlatform } from '../platform';
@@ -33,7 +33,15 @@ interface Item {
 }
 
 const TYPES = Object.keys(DOC_TYPE_LABELS) as DocType[];
+const READABLE = /\.(pdf|json|xlsx)$/i;
 let n = 0;
+
+/** A case that was built while some files could not be read: it opens only when the analyst says so. */
+interface Pending {
+  read: number;
+  failed: string[];
+  open: () => Promise<void>;
+}
 
 function makeItem(name: string, bytes: Uint8Array): Item {
   const docType = detectDocType(name);
@@ -60,15 +68,25 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
+  const [notAdded, setNotAdded] = useState<string[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
   const allowed = can(user.role, 'document-ingested');
+  const problems = checkParameters({ appraisalDate: date, amountCrore: amount });
 
   const upd = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const addFiles = async (files: FileList | null) => {
     if (!files) return;
     const add: Item[] = [];
-    for (const f of Array.from(files)) add.push(makeItem(f.name, new Uint8Array(await f.arrayBuffer())));
+    const no: string[] = [];
+    for (const f of Array.from(files)) {
+      if (!READABLE.test(f.name)) no.push(`${f.name}: only PDF, JSON and XLSX files can be read`);
+      else if (f.size === 0) no.push(`${f.name}: the file is empty`);
+      else add.push(makeItem(f.name, new Uint8Array(await f.arrayBuffer())));
+    }
     setItems((xs) => [...xs, ...add]);
+    setNotAdded(no);
+    setPending(null);
   };
 
   const loadSample = async () => {
@@ -87,6 +105,8 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         add.push({ ...it, docType: d.docType, confidentiality: d.confidentiality, title: d.title, versionLabel: d.versionLabel, versionDate: d.versionDate ?? '', owner: d.sourceOwner });
       }
       setItems(add);
+      setNotAdded([]);
+      setPending(null);
       if (!title) setTitle(`${ref.title} (re-ingested in the browser)`);
       setDate(ref.baseParams.appraisalDate);
     } catch (e) {
@@ -99,8 +119,11 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const run = async () => {
     setBusy(true);
     setErr(null);
+    setPending(null);
     ensurePlatform();
     try {
+      const failed: string[] = [];
+      const toStore: [string, Uint8Array][] = [];
       const caseId = `local-${Date.now().toString(36)}`;
       const createdAt = new Date().toISOString();
       const docs: SourceDocument[] = [];
@@ -152,22 +175,30 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             const recs = compactPages(parsed);
             if (recs.length) pages.docs[doc.docId] = recs;
           }
-          await saveFile(caseId, doc.docId, it.bytes);
+          toStore.push([doc.docId, it.bytes]);
           ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, values: ctx.out.length } });
           const n = doc.pageCount || 1;
           const unit = doc.mediaType === 'application/pdf' ? 'page' : doc.mediaType.includes('sheet') ? 'sheet' : 'file';
           upd(it.key, { state: `done: ${ctx.out.length} ${ctx.out.length === 1 ? 'value' : 'values'} from ${n} ${unit}${n === 1 || unit === 'file' ? '' : 's'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR` : ''}` });
         } catch (e) {
+          failed.push(it.name);
           upd(it.key, { state: 'failed', error: String((e as Error).message ?? e) });
         }
       }
-      if (!docs.length) throw new Error('No document could be read.');
+      if (!docs.length) throw new Error('None of the files could be read. The reason is shown against each file.');
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
       const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, baseParams: params, events: await sealEvents([], events), pageText };
-      await savePages(caseId, pages);
-      await saveCase(data);
-      onCreated(caseId);
+      const open = async () => {
+        for (const [docId, bytes] of toStore) await saveFile(caseId, docId, bytes);
+        await savePages(caseId, pages);
+        await saveCase(data);
+        onCreated(caseId);
+      };
+      // A file that could not be read is never dropped silently: the analyst sees which ones and
+      // decides whether a case without them is worth opening.
+      if (failed.length) setPending({ read: docs.length, failed, open });
+      else await open();
     } catch (e) {
       setErr(String((e as Error).message ?? e));
     } finally {
@@ -284,7 +315,15 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                       {it.error && <div className="error small">{it.error}</div>}
                     </td>
                     <td>
-                      <button type="button" className="btn-small" disabled={busy} onClick={() => setItems((xs) => xs.filter((x) => x.key !== it.key))}>
+                      <button
+                        type="button"
+                        className="btn-small"
+                        disabled={busy}
+                        onClick={() => {
+                          setItems((xs) => xs.filter((x) => x.key !== it.key));
+                          if (it.state !== 'failed') setPending(null);
+                        }}
+                      >
                         Remove
                       </button>
                     </td>
@@ -294,8 +333,33 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             </table>
           </div>
         )}
+        {notAdded.length > 0 && (
+          <div className="banner banner-warn" role="alert">
+            Not added:
+            <ul>
+              {notAdded.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {problems.map((x) => (
+          <p key={x} className="error small">
+            {x}
+          </p>
+        ))}
+        {pending && (
+          <div className="banner banner-warn" role="alert">
+            <p>
+              {pending.read} of {pending.read + pending.failed.length} files were read. Not read: {pending.failed.join(', ')}. The reason is shown against each file. You can replace them and ingest again, or open the case without them.
+            </p>
+            <button type="button" className="btn" disabled={busy} onClick={() => pending.open().catch((e) => setErr(String((e as Error).message ?? e)))}>
+              Open the case without {pending.failed.length === 1 ? 'this file' : `these ${pending.failed.length} files`}
+            </button>
+          </div>
+        )}
         <div className="actions-row">
-          <button type="button" className="btn btn-primary" disabled={busy || !items.length || !date} onClick={run}>
+          <button type="button" className="btn btn-primary" disabled={busy || !items.length || problems.length > 0} onClick={run}>
             {busy ? 'Ingesting...' : `Ingest ${items.length} file${items.length === 1 ? '' : 's'} and build the case`}
           </button>
           {busy && <span className="muted small">Large offer documents take a minute or two; scanned pages are read by OCR in the browser.</span>}

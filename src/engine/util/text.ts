@@ -115,3 +115,25 @@ export function uniq<T>(xs: T[]): T[] {
 export function slug(s: string): string {
   return norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
+
+/**
+ * Join fragments as sentences: each ends with exactly one full stop (or the ? or ! it already
+ * has), with a space between them. Empty fragments are dropped.
+ */
+export function sentences(parts: (string | null | undefined)[]): string {
+  return parts
+    .map((p) => (p ?? '').trim())
+    .filter((p) => p.length > 0)
+    .map((p) => (/[!?]$/.test(p) ? p : `${p.replace(/[.;,:\s]+$/, '')}.`))
+    .join(' ');
+}
+
+/** "1 value", "3 values". */
+/** A phrase as it reads inside a sentence: a leading capital is lowered unless it starts an acronym ("OCR"). */
+export function lcFirst(t: string): string {
+  return /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

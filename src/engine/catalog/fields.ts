@@ -3,6 +3,7 @@
 // "non-critical" fields are reported as gaps; "optional" fields are informational.
 
 import type { Board, FieldDef, FieldGroup, Mandatory, Unit } from '../types';
+import { periodName } from './periods';
 
 const BOTH: Board[] = ['MAINBOARD', 'SME'];
 
@@ -256,6 +257,13 @@ export function fieldId(key: string, period?: string | null): string {
 export function splitFieldId(id: string): { key: string; period: string | null } {
   const i = id.indexOf('@');
   return i < 0 ? { key: id, period: null } : { key: id.slice(0, i), period: id.slice(i + 1) };
+}
+
+/** The name of a field from its id, with its period in words; the id itself when the catalogue has no such field. */
+export function fieldLabel(id: string): string {
+  const { key, period } = splitFieldId(id);
+  const def = FIELD_MAP[key];
+  return def ? `${def.label}${period ? ` (${periodName(period)})` : ''}` : id;
 }
 
 export const GROUP_LABELS: Record<FieldGroup, string> = {

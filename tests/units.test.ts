@@ -1,6 +1,7 @@
 // Unit tests for the pieces the rest of the engine relies on: number parsing for Indian offer
 // documents, formatting, rating order, OCR date repair, precision-aware agreement, the review
-// event log (replay, maker-checker, approvals going out of date) and the audit hash chain.
+// event log (replay, maker-checker, approvals going out of date), the audit hash chain, the
+// checks on typed parameters and uploaded snapshot files, and the wording helpers.
 
 import { describe, expect, it } from 'vitest';
 import { agreesAtPrecision, fmtCrore, fmtIndian, fmtPct, parseNumber, round } from '../src/engine/util/numbers';
@@ -8,10 +9,14 @@ import { checkWeekdayDate } from '../src/engine/util/dates';
 import { fmtValue } from '../src/engine/resolve/reconcile';
 import { ratingRank } from '../src/engine/policy/engine';
 import { DEMO_USERS, can, makeEvent, makerCheckerConflict, replay } from '../src/engine/review/events';
-import { DEFAULT_PARAMS } from '../src/engine/params';
+import { DEFAULT_PARAMS, checkParameters, describeParameters, formatParam } from '../src/engine/params';
+import { periodName } from '../src/engine/catalog/periods';
+import { plural, sentences } from '../src/engine/util/text';
+import { computeMetrics } from '../src/engine/calc/metrics';
+import { parseDocument } from '../src/engine/ingest/parse';
 import { canonicalJson, hashChain, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import { canSee, maxLevel } from '../src/engine/security/access';
-import type { ReviewEvent } from '../src/engine/types';
+import type { ReviewEvent, SourceDocument } from '../src/engine/types';
 
 const [analyst, reviewer, approver, auditor, viewer] = DEMO_USERS;
 
@@ -224,6 +229,105 @@ describe('audit hash chain', () => {
     const { seal: _drop, ...bare } = sealed[4];
     const v = await verifyStoredChain([...sealed.slice(0, 4), bare]);
     expect(v).toEqual({ ok: false, brokenAt: bare.seq, unsealed: [bare.seq] });
+  });
+});
+
+describe('case parameters as typed', () => {
+  const ok = { appraisalDate: '2026-10-14', amountCrore: '20' };
+
+  it('accepts a real date with an amount above zero, or no amount yet', () => {
+    expect(checkParameters(ok)).toEqual([]);
+    expect(checkParameters({ ...ok, amountCrore: '' })).toEqual([]);
+    expect(checkParameters({ ...ok, bidPrice: '', acquisitionPrice: '' })).toEqual([]);
+  });
+
+  it('refuses a blank or impossible date and amounts that are not above zero', () => {
+    expect(checkParameters({ ...ok, appraisalDate: '' })).toHaveLength(1);
+    expect(checkParameters({ ...ok, appraisalDate: '2026-02-30' })).toHaveLength(1);
+    expect(checkParameters({ ...ok, appraisalDate: '1999-12-31' })).toHaveLength(1);
+    expect(checkParameters({ ...ok, amountCrore: '-5' })[0]).toMatch(/more than zero/);
+    expect(checkParameters({ ...ok, amountCrore: '0' })).toHaveLength(1);
+    expect(checkParameters({ ...ok, amountCrore: 'abc' })).toHaveLength(1);
+    expect(checkParameters({ ...ok, acquisitionPrice: '-1' })).toHaveLength(1);
+    expect(checkParameters({ appraisalDate: '', amountCrore: '-5', bidPrice: '0', acquisitionPrice: '0' })).toHaveLength(4);
+  });
+
+  it('keeps a bid price inside the price band when the band is known', () => {
+    const band = { low: 666, high: 700 };
+    expect(checkParameters({ ...ok, bidPrice: '680' }, band)).toEqual([]);
+    expect(checkParameters({ ...ok, bidPrice: '700' }, band)).toEqual([]);
+    expect(checkParameters({ ...ok, bidPrice: '701' }, band)[0]).toMatch(/within the price band/);
+    expect(checkParameters({ ...ok, bidPrice: '650' }, band)).toHaveLength(1);
+    // band not read from the sources: only the sign can be checked
+    expect(checkParameters({ ...ok, bidPrice: '650' }, { low: null, high: null })).toEqual([]);
+    expect(checkParameters({ ...ok, bidPrice: '0' })).toHaveLength(1);
+  });
+
+  it('names a parameter change in words for the audit trail', () => {
+    expect(describeParameters({ proposedAmountInr: 150000000 })).toBe('Proposed investment ₹15.00 cr');
+    expect(describeParameters({ appraisalDate: '2026-12-04', acquisitionPrice: 700 })).toBe('Appraisal date 4 Dec 2026; Acquisition price ₹700.00');
+    expect(formatParam('bidPrice', null)).toBe('cap of the price band');
+    expect(formatParam('board', 'SME')).toBe('SME');
+    // anything that is not a set of parameters is left to the caller
+    expect(describeParameters({ somethingElse: 1 })).toBeNull();
+    expect(describeParameters('text')).toBeNull();
+    expect(describeParameters(null)).toBeNull();
+  });
+});
+
+describe('wording', () => {
+  it('joins fragments as sentences with one full stop each', () => {
+    expect(sentences(['a limit is set..', 'Confirm or correct'])).toBe('a limit is set. Confirm or correct.');
+    expect(sentences(['Is it final?', '', null, 'Yes'])).toBe('Is it final? Yes.');
+    expect(sentences(['one; '])).toBe('one.');
+  });
+
+  it('counts with the right plural', () => {
+    expect(plural(1, 'value')).toBe('1 value');
+    expect(plural(26, 'value')).toBe('26 values');
+  });
+
+  it('spells a part-year period out and leaves a financial year as it is', () => {
+    expect(periodName('FY2026')).toBe('FY2026');
+    expect(periodName('3M2026-06')).toBe('3 months to Jun 2026');
+    expect(periodName('4M2026-07')).toBe('4 months to Jul 2026');
+    expect(periodName(null)).toBe('');
+  });
+
+  it('describes a part-year calculation by its own length and names missing inputs', () => {
+    // a four-month period with no figures at all: every message has to be built without a field record
+    const m = computeMetrics({}, { annual: ['FY2025', 'FY2026'], stub: ['4M2026-07'], latestAnnual: 'FY2026' }, DEFAULT_PARAMS).metrics;
+    const ebitda = m['ebitda@4M2026-07'];
+    expect(ebitda.status).toBe('missing-input');
+    expect(ebitda.messages[0]).toBe('4-month figure, not annualised');
+    expect(ebitda.messages.join(' ')).toContain('Profit before exceptional items and tax (4 months to Jul 2026)');
+    expect(ebitda.messages.join(' ')).not.toMatch(/fin\.|@/);
+    const growth = m['revenueGrowth@4M2026-07'];
+    expect(growth.status).toBe('non-comparable-period');
+    expect(growth.messages.join(' ')).toMatch(/4 months to Jul 2025.*4-month period/);
+  });
+});
+
+describe('public-data snapshot files', () => {
+  const doc = (): SourceDocument => ({
+    docId: 'd1', fileName: 'x.json', docType: 'PUBLIC_SNAPSHOT', title: 'x', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+    mediaType: 'application/json', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: 0, ocrPages: [], hierarchyRank: 5,
+  });
+  const bytes = (v: unknown) => new TextEncoder().encode(typeof v === 'string' ? v : JSON.stringify(v));
+
+  it('reads a complete snapshot and takes its times from the file', async () => {
+    const d = doc();
+    await parseDocument(d, bytes({ kind: 'public-snapshot', retrievedAt: '2026-10-14T09:00:00+05:30', dataAsOf: '2026-10-14T08:00:00+05:30', fields: [] }));
+    expect(d.retrievedAt).toBe('2026-10-14T09:00:00+05:30');
+    expect(d.dataAsOf).toBe('2026-10-14T08:00:00+05:30');
+  });
+
+  it('refuses a file that is not JSON, is not a snapshot, or lacks its retrieval time or values', async () => {
+    await expect(parseDocument(doc(), bytes('{not json'))).rejects.toThrow(/not valid JSON/);
+    await expect(parseDocument(doc(), bytes({ name: 'package', version: '1.0.0' }))).rejects.toThrow(/Not a public-data snapshot/);
+    await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', fields: [] }))).rejects.toThrow(/retrieval time/);
+    await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', retrievedAt: 'yesterday', fields: [] }))).rejects.toThrow(/retrieval time/);
+    await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', retrievedAt: '2026-10-14T09:00:00+05:30' }))).rejects.toThrow(/no values/);
   });
 });
 

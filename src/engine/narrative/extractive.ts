@@ -8,6 +8,7 @@ import type { CasePeriods } from '../resolve/reconcile';
 import { formatValue } from '../util/format';
 import { fmtDate } from '../util/dates';
 import { periodLabel } from '../catalog/periods';
+import { lcFirst } from '../util/text';
 
 export interface NarrativeContext {
   fields: Record<string, FieldRecord>;
@@ -63,7 +64,6 @@ class Draft {
 }
 
 /** lower-case the first letter unless the word is an acronym (IPO, NSE) */
-const lcFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 /** first words of a quoted heading, cut at a clause boundary */
 function opening(t: string, words = 10): string {
   const clean = t.replace(/\s+/g, ' ').trim();

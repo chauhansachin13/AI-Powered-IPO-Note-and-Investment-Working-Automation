@@ -427,8 +427,8 @@ function applyStaleness(fields: Record<string, FieldRecord>, docMap: Map<string,
       const isFinal = finalDate ? toTime(asOf) >= Date.parse(`${finalDate}T17:00:00+05:30`) : false;
       if (isFinal) info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'fresh', message: `Final figure (captured ${fmtDateTime(asOf)}, after bidding closed on ${fmtDate(finalDate)})` };
       else if (age > (def.freshnessHours ?? 24))
-        info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'stale', message: `Data as of ${fmtDateTime(asOf)} is ${Math.round(age)} hours old at the reference time (limit ${def.freshnessHours ?? 24} hours)` };
-      else info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'fresh', message: `Data as of ${fmtDateTime(asOf)} (${Math.round(age)} hours before the reference time)` };
+        info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'stale', message: `Data as of ${fmtDateTime(asOf)} is ${age < 72 ? `${Math.round(age)} hours` : `${Math.round(age / 24)} days`} old at the appraisal reference time (limit ${def.freshnessHours ?? 24} hours)` };
+      else info = { dataAsOf: asOf, retrievedAt: doc?.retrievedAt ?? null, ageHours: age, status: 'fresh', message: `Data as of ${fmtDateTime(asOf)} (${Math.round(age)} hours before the appraisal reference time)` };
     }
     rec.stale = info;
   }

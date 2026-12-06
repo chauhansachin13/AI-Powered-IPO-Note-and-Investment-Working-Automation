@@ -336,7 +336,7 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
       }
     });
   });
-  fin.getRow(5 + finRows.length + 1).getCell(1).value = 'Three-month figures are not annualised. n/a: not disclosed in the source or not computable (see Calculations).';
+  fin.getRow(5 + finRows.length + 1).getCell(1).value = 'Part-year figures are not annualised. n/a: not disclosed in the source or not computable (see Calculations).';
   fin.getRow(5 + finRows.length + 1).getCell(1).font = { italic: true, color: { argb: C.muted } };
   fin.columns = [{ width: 42 }, ...periods.map(() => ({ width: 14 }))];
 
@@ -384,11 +384,17 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
         row.getCell(6).numFmt = NUMFMT[unit]!;
         row.getCell(8).numFmt = NUMFMT[unit]!;
       }
-      const engineSaysOk = rec.status === 'pass' || rec.status === 'conditional';
-      row.getCell(9).value = { formula: `IF(H${row.number}${L.op}F${row.number},"within","breach")`, result: engineSaysOk || (rec.status === 'manual-review' && (rec.finding ?? '').includes('a pass')) ? 'within' : 'breach' };
+      // the stored results are worked out from the same two numbers the formulas read, so a reader
+      // that does not recalculate (a viewer, a script) shows what Excel shows after it does
+      const limit = result.fields[L.param]?.value as number;
+      const actual = m.value as number;
+      const within = L.op === '>=' ? actual >= limit : L.op === '<' ? actual < limit : actual <= limit;
+      const retest = within ? 'within' : 'breach';
+      const agrees = (within && (rec.status === 'pass' || rec.status === 'conditional')) || (!within && rec.status === 'fail') || rec.status === 'manual-review';
+      row.getCell(9).value = { formula: `IF(H${row.number}${L.op}F${row.number},"within","breach")`, result: retest };
       row.getCell(11).value = {
         formula: `IF(OR(AND(I${row.number}="within",OR(J${row.number}="pass",J${row.number}="conditional")),AND(I${row.number}="breach",J${row.number}="fail"),J${row.number}="manual-review"),"yes","CHECK")`,
-        result: 'yes',
+        result: agrees ? 'yes' : 'CHECK',
       };
     }
     row.getCell(10).value = rec.status;

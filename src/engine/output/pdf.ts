@@ -92,7 +92,7 @@ export function noteDocDefinition(doc: NoteDoc): any {
   return {
     pageSize: 'A4',
     pageMargins: [50, 52, 50, 46],
-    info: { title: doc.title, creator: 'VeriIPO', subject: 'Draft Investment Committee note' },
+    info: { title: doc.title, creator: 'VeriIPO', subject: doc.subject },
     defaultStyle: { font: 'Roboto', fontSize: BASE, color: '#1A1A1A', lineHeight: 1.1 },
     header: () => ({ columns: [{ text: doc.headerText }, { text: doc.classification, alignment: 'right', bold: true }], margin: [50, 24, 50, 0], fontSize: 7.2, color: hex(TONE_COLOR.muted) }),
     footer: (current: number, count: number) => ({ columns: [{ text: doc.footerText }, { text: `Page ${current} of ${count}`, alignment: 'right' }], margin: [50, 14, 50, 0], fontSize: 7.2, color: hex(TONE_COLOR.muted) }),

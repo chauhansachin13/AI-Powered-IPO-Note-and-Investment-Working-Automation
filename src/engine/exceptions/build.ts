@@ -10,6 +10,10 @@ import { fmtValue } from '../resolve/reconcile';
 import type { CaseState } from '../review/events';
 import { canAccept } from '../review/events';
 import { FIELD_MAP } from '../catalog/fields';
+import { periodName } from '../catalog/periods';
+import { METHOD_WORDS, SET_ASIDE_WORDS } from '../catalog/words';
+import { fmtDate, fmtDateTime } from '../util/dates';
+import { lcFirst, plural, sentences } from '../util/text';
 
 /** Metric that can stand in for a field the sources do not state. */
 /** fields that the system can compute when no source states them: field key -> metric id */
@@ -46,6 +50,14 @@ function cites(f: FieldRecord, n = 4): Citation[] {
   return f.candidates.slice(0, n).map((c) => c.citation);
 }
 
+const CALC_STATUS_WORDS: Record<string, string> = {
+  'missing-input': 'An input is missing',
+  'input-unresolved': 'An input is still in conflict',
+  'div-by-zero': 'The base of the ratio is zero',
+  'negative-denominator': 'The base of the ratio is negative, so the result would not mean anything',
+  'non-comparable-period': 'The periods are not comparable',
+};
+
 export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
   const { resolved, metrics, policy, state, docs } = input;
   const fields = resolved.fields;
@@ -68,7 +80,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
 
   for (const f of Object.values(fields)) {
     const def = FIELD_MAP[f.fieldKey];
-    const label = `${f.label}${f.period ? ` (${f.period})` : ''}`;
+    const label = `${f.label}${f.period ? ` (${periodName(f.period)})` : ''}`;
     const ov = f.override;
     const resolution = ov ? { by: ov.by, at: ov.at, rationale: ov.reason, selectedValue: f.value, source: ov.source ?? null, eventId: ov.eventId } : null;
     // conflicts
@@ -78,7 +90,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'conflict',
         severity: sevForField(f, 'conflict'),
         title: `Sources disagree: ${label}`,
-        detail: `${f.conflict.values.map((v) => `${fmtValue(v.value, f.unit)} (${v.sources.join(', ')})`).join(' vs ')}. ${f.conflict.explanation ?? ''}`,
+        detail: sentences([f.conflict.values.map((v) => `${fmtValue(v.value, f.unit)} (${v.sources.join(', ')})`).join(' vs '), f.conflict.explanation]),
         fieldId: f.id,
         citations: cites(f, 6),
         status: ov ? 'resolved' : 'open',
@@ -100,7 +112,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         title: `${def.mandatory === 'critical' ? 'Critical' : 'Non-critical'} field missing: ${label}`,
         detail: computed
           ? `Not stated in any ingested source. A system calculation is available: ${fbm!.label} = ${fmtValue(fbm!.value, fbm!.unit)} (${fbm!.formula}). Not filled in automatically.`
-          : `Not found in any ingested source${f.setAside?.length ? `; ${f.setAside.length} reading(s) set aside (${[...new Set(f.setAside.map((s) => s.reason))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
+          : `Not found in any ingested source${f.setAside?.length ? `; ${plural(f.setAside.length, 'reading')} set aside (${[...new Set(f.setAside.map((s) => lcFirst(SET_ASIDE_WORDS[s.reason])))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
         fieldId: f.id,
         citations: [],
         status: f.status === 'analyst-input' ? 'resolved' : 'open',
@@ -115,7 +127,13 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'low-confidence',
         severity: sevForField(f, 'low'),
         title: `Low-confidence value: ${label}`,
-        detail: `${fmtValue(f.value, f.unit)} read with confidence ${f.primary?.confidence.toFixed(2) ?? 'n/a'} (${f.primary?.method ?? 'n/a'}) from ${f.primary?.citation.fileName ?? 'n/a'}${f.primary?.notes?.length ? `. ${f.primary.notes.join('. ')}` : ''}. Confirm or correct.`,
+        detail: sentences([
+          f.primary
+            ? `${fmtValue(f.value, f.unit)} read with confidence ${f.primary.confidence.toFixed(2)} (${METHOD_WORDS[f.primary.method] ?? f.primary.method}) from ${f.primary.citation.fileName}`
+            : `${fmtValue(f.value, f.unit)} has no reading behind it`,
+          ...(f.primary?.notes ?? []),
+          'Confirm or correct',
+        ]),
         fieldId: f.id,
         citations: cites(f),
         status: ov ? 'resolved' : 'open',
@@ -124,11 +142,11 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
     }
     // stale market data
     if (f.stale?.status === 'stale' && f.status !== 'not-applicable') {
-      push({ id: `stale:${f.id}`, type: 'stale-market-data', severity: 'medium', title: `Stale market data: ${label}`, detail: f.stale.message, fieldId: f.id, citations: cites(f, 2) });
+      push({ id: `stale:${f.id}`, type: 'stale-market-data', severity: 'medium', title: `Stale market data: ${label}`, detail: sentences([f.stale.message]), fieldId: f.id, citations: cites(f, 2) });
     }
     // validation failures recorded on the field
     if (f.validation.status === 'fail') {
-      push({ id: `validation:${f.id}`, type: 'validation-failure', severity: f.mandatory === 'critical' ? 'high' : 'medium', title: `Value fails a cross-check: ${label}`, detail: f.validation.messages.join('; '), fieldId: f.id, citations: cites(f, 2) });
+      push({ id: `validation:${f.id}`, type: 'validation-failure', severity: f.mandatory === 'critical' ? 'high' : 'medium', title: `Value fails a cross-check: ${label}`, detail: sentences(f.validation.messages), fieldId: f.id, citations: cites(f, 2) });
     }
   }
 
@@ -147,7 +165,12 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'post-dated-data',
         severity: 'low',
         title: `Data after the appraisal date set aside: ${d.title}`,
-        detail: `${use.setAside['post-dated']} value(s) from this source are dated ${d.dataAsOf ?? d.versionDate ?? 'later'}, after the appraisal reference time ${resolved.referenceTime}, and are not used: ${fs.slice(0, 12).map((f) => f.id).join(', ')}${fs.length > 12 ? ', ...' : ''}.`,
+        detail: (() => {
+          const n = use.setAside['post-dated'];
+          const when = d.dataAsOf ? (/T/.test(d.dataAsOf) ? fmtDateTime(d.dataAsOf) : fmtDate(d.dataAsOf)) : d.versionDate ? fmtDate(d.versionDate) : 'later';
+          const names = fs.slice(0, 8).map((f) => `${f.label}${f.period ? ` (${periodName(f.period)})` : ''}`);
+          return `${plural(n, 'value')} from this source ${n === 1 ? 'is' : 'are'} dated ${when}, after the appraisal reference time (${fmtDateTime(resolved.referenceTime)}), and ${n === 1 ? 'is' : 'are'} not used: ${names.join(', ')}${fs.length > names.length ? ` and ${fs.length - names.length} more` : ''}.`;
+        })(),
         citations: [],
       });
     }
@@ -157,7 +180,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'source-not-approved',
         severity: 'medium',
         title: `Snapshot not approved: ${d.title}`,
-        detail: `${use.setAside['not-approved']} value(s) are held until a reviewer approves this snapshot (retrieved ${d.retrievedAt ?? 'n/a'}).`,
+        detail: `${plural(use.setAside['not-approved'], 'value')} ${use.setAside['not-approved'] === 1 ? 'is' : 'are'} held until a reviewer approves this snapshot (retrieved ${d.retrievedAt ? fmtDateTime(d.retrievedAt) : 'at a time that was not recorded'}).`,
         citations: [],
       });
     }
@@ -168,9 +191,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'ocr-set-aside',
         severity: 'low',
         title: `OCR readings set aside: ${d.title}`,
-        detail: fs
-          .map((f) => f.setAside!.filter((s) => s.reason === 'ocr-outlier').map((s) => `${f.label}: ${s.detail}`).join('; '))
-          .join(' | '),
+        detail: sentences(fs.flatMap((f) => f.setAside!.filter((s) => s.reason === 'ocr-outlier').map((s) => `${f.label}: ${s.detail}`))),
         citations: fs.flatMap((f) => f.candidates.filter((c) => c.citation.docId === d.docId).map((c) => c.citation)).slice(0, 4),
       });
     }
@@ -183,7 +204,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       type: 'validation-failure',
       severity: 'high',
       title: `Cross-check failed: ${c.label}`,
-      detail: c.detail,
+      detail: sentences([c.detail]),
       fieldId: c.fieldIds[0],
       citations: c.fieldIds.flatMap((id) => (fields[id]?.primary ? [fields[id].primary!.citation] : [])),
     });
@@ -197,8 +218,8 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
           id: `recalc:${m.id}`,
           type: 'validation-failure',
           severity: 'medium',
-          title: `Reported figure differs from recalculation: ${m.label}${m.period ? ` (${m.period})` : ''}`,
-          detail: `Computed ${fmtValue(m.value, m.unit)} vs reported ${fmtValue(m.reported.value, m.unit)} (${m.reported.citation.fileName} p.${m.reported.citation.page ?? '-'}). ${m.messages.join(' ')}`,
+          title: `Reported figure differs from recalculation: ${m.label}${m.period ? ` (${periodName(m.period)})` : ''}`,
+          detail: sentences([`Computed ${fmtValue(m.value, m.unit)} vs reported ${fmtValue(m.reported.value, m.unit)} (${m.reported.citation.fileName}${m.reported.citation.page ? ` p.${m.reported.citation.page}` : ''})`, ...m.messages]),
           metricId: m.id,
           citations: [m.reported.citation],
         });
@@ -210,8 +231,9 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       id: `calc:${m.id}`,
       type: 'unsupported-calculation',
       severity: usedByPolicy ? 'high' : m.status === 'input-unresolved' ? 'medium' : 'low',
-      title: `Calculation not supported: ${m.label}${m.period ? ` (${m.period})` : ''}`,
-      detail: `${m.status.replace(/-/g, ' ')}: ${m.messages.join('; ')}`,
+      title: `Calculation not supported: ${m.label}${m.period ? ` (${periodName(m.period)})` : ''}`,
+      // the messages say what is missing or why the result would mean nothing; the status alone is the fallback
+      detail: sentences(m.messages.length ? m.messages : [CALC_STATUS_WORDS[m.status] ?? m.status.replace(/-/g, ' ')]),
       metricId: m.id,
       citations: m.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 3),
     });
@@ -225,7 +247,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'policy-breach',
         severity: r.mandatory ? 'critical' : 'high',
         title: `Policy breach: ${r.rule} (${r.clause})`,
-        detail: `${r.threshold}. Actual: ${r.actual}. ${r.reasons.join(' ')}`,
+        detail: sentences([r.threshold, `Actual: ${r.actual}`, ...r.reasons]),
         ruleId: r.ruleId,
         citations: r.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 4),
       });
@@ -235,13 +257,13 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         type: 'policy-uncertain',
         severity: r.mandatory ? 'high' : 'medium',
         title: `Policy check needs manual review: ${r.rule} (${r.clause})`,
-        detail: r.reasons.join(' '),
+        detail: sentences(r.reasons),
         ruleId: r.ruleId,
         citations: r.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 4),
       });
   }
   for (const b of policy.summary.blockReasons.filter((x) => /policy|version|effective/i.test(x) && !/manual review/i.test(x)))
-    push({ id: `policy-doc:${b.slice(0, 40)}`, type: 'policy-uncertain', severity: 'critical', title: 'Investment Policy not confirmed', detail: b, citations: [] });
+    push({ id: `policy-doc:${b.slice(0, 40)}`, type: 'policy-uncertain', severity: 'critical', title: 'Investment Policy not confirmed', detail: sentences([b]), citations: [] });
 
   const order: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
   return out.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || order[a.severity] - order[b.severity] || a.id.localeCompare(b.id));

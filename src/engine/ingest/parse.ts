@@ -36,7 +36,18 @@ export function dateFromFileName(fileName: string): string | null {
 export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts: ParseOptions = {}): Promise<ParsedDocument> {
   const mt = doc.mediaType;
   if (mt === 'application/json') {
-    const json = JSON.parse(new TextDecoder().decode(bytes));
+    let json: any;
+    try {
+      json = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new Error('The file is not valid JSON.');
+    }
+    if (doc.docType === 'PUBLIC_SNAPSHOT') {
+      // A snapshot without its retrieval time or its values cannot be judged for freshness or used.
+      if (!json || json.kind !== 'public-snapshot') throw new Error('Not a public-data snapshot: the JSON needs "kind": "public-snapshot", the retrieval time, the date the data refers to and the values read from the site.');
+      if (typeof json.retrievedAt !== 'string' || Number.isNaN(Date.parse(json.retrievedAt))) throw new Error('The snapshot has no retrieval time (retrievedAt), so its freshness cannot be judged.');
+      if (!Array.isArray(json.fields)) throw new Error('The snapshot has no values (fields).');
+    }
     if (json && json.kind === 'public-snapshot') {
       const snap = json as Snapshot;
       doc.retrievedAt = snap.retrievedAt ?? doc.retrievedAt ?? null;

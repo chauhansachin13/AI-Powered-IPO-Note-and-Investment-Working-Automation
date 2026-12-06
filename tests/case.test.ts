@@ -18,6 +18,7 @@ import { buildCaseData, type BuiltCase } from '../src/cli/buildCase';
 import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline';
 import { DEMO_USERS, makeEvent, makerCheckerConflict } from '../src/engine/review/events';
 import { generateOutputs, type OutputFile } from '../src/engine/output';
+import { buildNoteDoc } from '../src/engine/output/noteModel';
 import { AccessIndex, maskEvent, maskNote } from '../src/engine/security/access';
 import { eventsCsv, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import type { Candidate, ReviewEvent } from '../src/engine/types';
@@ -329,6 +330,28 @@ describe('review workflow', () => {
     expect(makerCheckerConflict(ev, analyst.id, pol0.fieldRefs ?? [])).toContain('issuer.group');
   });
 
+  it('counts what a table row stands on: the KPI and financial tables follow the figures behind them', () => {
+    // the KPI section shows only a table of recalculations; it still depends on the figures they use
+    const kpis0 = pre.note.sections.find((s) => s.id === 'kpis')!;
+    expect(kpis0.fieldRefs).toEqual(expect.arrayContaining(['fin.revenue@FY2026', 'fin.pat@FY2026', 'fin.totalIncome@FY2026']));
+    expect(pre.note.sections.find((s) => s.id === 'financials')!.fieldRefs).toEqual(expect.arrayContaining(['fin.revenue@FY2024', 'fin.pat@FY2025', 'fin.epsDiluted@FY2026']));
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'section-approved', reviewer, { target: { kind: 'section', id: 'kpis' } }));
+    ev.push(makeEvent(ev, 'section-approved', reviewer, { target: { kind: 'section', id: 'issuer' } }));
+    expect(runCase(data, ev).note.sections.find((s) => s.id === 'kpis')!.review?.stale).toBeNull();
+    // the reviewer corrects revenue: the approved KPI section is out of date, and it is no longer theirs to approve
+    const revenue = pre.fields['fin.revenue@FY2026'];
+    ev.push(makeEvent(ev, 'field-corrected', reviewer, { target: { kind: 'field', id: revenue.id }, before: revenue.value, after: (revenue.value as number) + 1e7, reason: 'Test change', source: 'Test', payload: { unit: revenue.unit } }));
+    const after = runCase(data, ev);
+    const kpis = after.note.sections.find((s) => s.id === 'kpis')!;
+    expect(kpis.review?.stale).toMatch(/values changed \(Revenue from operations.*Needs approval again/);
+    expect(kpis.reviewerStatus).toBe('draft');
+    expect(makerCheckerConflict(ev, reviewer.id, kpis.fieldRefs ?? [])).toContain(revenue.id);
+    expect(makerCheckerConflict(ev, analyst.id, kpis.fieldRefs ?? [])).toEqual([]);
+    // a section that does not use revenue keeps its approval
+    expect(after.note.sections.find((s) => s.id === 'issuer')!.review?.stale).toBeNull();
+  });
+
   it('holds the industry and group limit at conditional while the business group mapping is low confidence', () => {
     // ₹18 cr is the largest amount within the industry limit; the group limit was set aside on a
     // business group read with low confidence
@@ -405,6 +428,33 @@ describe('review workflow', () => {
   });
 });
 
+describe('wording of what a reviewer reads', () => {
+  it('writes exception details as plain sentences: no internal ids, raw timestamps or period codes', () => {
+    for (const r of [pre, post]) {
+      expect(r.exceptions.length).toBeGreaterThan(10);
+      for (const e of r.exceptions) {
+        const text = `${e.title} ${e.detail}`;
+        expect(text, e.id).not.toMatch(/\.\.|\(s\)|\dM\d{4}-\d{2}|\d{4}-\d{2}-\d{2}T|\b[a-z]+\.[a-zA-Z]+@|undefined|NaN/);
+        expect(e.detail.trim(), e.id).toMatch(/[.?!]$/);
+      }
+    }
+    // a date and a time the reader can use, and names instead of field ids
+    const late = pre.exceptions.find((e) => e.type === 'post-dated-data')!;
+    expect(late.detail).toMatch(/values from this source are dated \d{1,2} [A-Z][a-z]{2} 2026/);
+    expect(late.detail).toMatch(/after the appraisal reference time \(14 Oct 2026, 23:59 IST\)/);
+    // market data past three days is counted in days
+    const stale = post.exceptions.find((e) => e.type === 'stale-market-data')!;
+    expect(stale.detail).toMatch(/is \d+ days old at the appraisal reference time \(limit 24 hours\)\.$/);
+  });
+
+  it('says the policy and exposure inputs are synthetic only in a case that has synthetic files', () => {
+    expect(pre.note.disclaimer.join(' ')).toMatch(/synthetic samples, not actual bank data/);
+    const own = runCase({ ...data, docs: data.docs.map((d) => ({ ...d, fileName: d.fileName.replace(/_?SYNTHETIC/gi, ''), title: d.title.replace(/\s*\(synthetic sample\)/gi, '') })) });
+    expect(own.note.disclaimer.join(' ')).not.toMatch(/synthetic/i);
+    expect(own.note.disclaimer.length).toBe(pre.note.disclaimer.length - 1);
+  });
+});
+
 describe('outputs', () => {
   let files: OutputFile[];
   let viewerFiles: OutputFile[];
@@ -448,6 +498,45 @@ describe('outputs', () => {
     }
   });
 
+  it('IPO Working: every stored formula result is what the formula gives, so a viewer that does not recalculate shows the same', async () => {
+    // Three states: before bidding, after listing (exposure data too old, checks held at manual
+    // review), and after listing with an amount inside the industry limit (a check that would be
+    // conditional, held at manual review, whose numbers are within the limit).
+    const within = scenarioEvents('post-listing');
+    within.push(makeEvent(within, 'parameter-changed', analyst, { at: '2026-12-04T12:00:00+05:30', after: { proposedAmountInr: 180000000 }, reason: 'Within the industry limit' }));
+    for (const [name, r] of [['pre-bid', pre], ['post-listing', post], ['post-listing, 18 crore', runCase(data, within)]] as const) {
+      const [f] = await generateOutputs(r, analyst, '2026-12-04T18:00:00+05:30', ['ipo-working']);
+      // every formula cell carries a stored result in the file itself
+      const zip = await JSZip.loadAsync(f.bytes);
+      for (const path of Object.keys(zip.files).filter((x) => /^xl\/worksheets\/sheet\d+\.xml$/.test(x))) {
+        const xml = await zip.file(path)!.async('string');
+        const bare = (xml.match(/<c [^>]*>(?:(?!<\/c>).)*<\/c>/g) ?? []).filter((c) => c.includes('<f') && !c.includes('<v>'));
+        expect(bare, `${name} ${path}`).toEqual([]);
+      }
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(f.bytes as unknown as ArrayBuffer);
+      const ev = new Evaluator(wb);
+      const wrong: string[] = [];
+      let formulas = 0;
+      wb.eachSheet((ws) =>
+        ws.eachRow((row) =>
+          row.eachCell((c) => {
+            const v: any = c.value;
+            if (!v || typeof v !== 'object' || !('formula' in v)) return;
+            formulas++;
+            const got = ev.cell(ws.name, c.address);
+            // the library reads a stored 0 back as no result; the check above shows the file has one
+            const stored = v.result ?? 0;
+            const same = typeof got === 'number' && typeof stored === 'number' ? close(got, stored) : got === stored;
+            if (!same) wrong.push(`${name} ${ws.name}!${c.address}: stored ${JSON.stringify(stored)}, formula gives ${JSON.stringify(got)}`);
+          }),
+        ),
+      );
+      expect(formulas, name).toBeGreaterThan(300);
+      expect(wrong, name).toEqual([]);
+    }
+  });
+
   it('IPO Working: changing a parameter recalculates the linked formulas', async () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(get(files, 'ipo-working').bytes as unknown as ArrayBuffer);
@@ -472,6 +561,40 @@ describe('outputs', () => {
     for (const s of pre.note.sections.filter((x) => x.applicable)) expect(text, s.title).toContain(s.title.replace(/&/g, '&amp;'));
     expect(text).toMatch(/S1/); // source keys
     expect(norm(text)).toMatch(/decision support|not an investment decision|indicative/);
+    // the title and every section title use Word's own styles, so the file has an outline
+    expect(xml).toContain('<w:pStyle w:val="Title"/>');
+    expect((xml.match(/<w:pStyle w:val="Heading1"\/>/g) ?? []).length).toBe(pre.note.sections.length);
+    const core = await zip.file('docProps/core.xml')!.async('string');
+    expect(core).toContain('<cp:lastModifiedBy>VeriIPO</cp:lastModifiedBy>');
+  });
+
+  it('IC note: a draft until the approver signs it off, and a draft again when the case changes', () => {
+    const at = '2026-10-14T18:00:00+05:30';
+    const draft = buildNoteDoc(pre, analyst, at);
+    expect(draft.title).toMatch(/\(draft\)$/);
+    expect(draft.headerText).toContain('(draft)');
+    expect(draft.subject).toBe('Draft Investment Committee note');
+    expect(JSON.stringify(draft.blocks)).toContain('About this draft');
+
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'narrative-edited', analyst, { target: { kind: 'section', id: 'recommendation' }, after: 'Apply for the proposed amount, subject to an IC exception for the industry limit.', reason: 'Recommendation' }));
+    ev.push(makeEvent(ev, 'note-submitted', analyst, { target: { kind: 'note', id: data.caseId } }));
+    ev.push(makeEvent(ev, 'note-approved', approver, { target: { kind: 'note', id: data.caseId } }));
+    const signed = runCase(data, ev);
+    expect(signed.state.note.status).toBe('approved');
+    const doc = buildNoteDoc(signed, analyst, at);
+    expect(`${doc.title} ${doc.headerText} ${doc.subject}`).not.toMatch(/draft/i);
+    const body = JSON.stringify(doc.blocks);
+    expect(body).toContain('About this note');
+    expect(body).not.toContain('About this draft');
+    expect(body).toContain(`Approved by ${approver.name}`);
+    expect(signed.note.disclaimer[0]).toMatch(/signed off by the approver/);
+
+    // a later change to the case returns the note to draft, and the file says so again
+    ev.push(makeEvent(ev, 'parameter-changed', analyst, { after: { proposedAmountInr: 150000000 }, reason: 'Smaller ticket' }));
+    const again = buildNoteDoc(runCase(data, ev), analyst, at);
+    expect(again.title).toMatch(/\(draft\)$/);
+    expect(JSON.stringify(again.blocks)).toContain('About this draft');
   });
 
   it('IC note (PDF): a valid multi-page PDF', () => {

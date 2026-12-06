@@ -9,7 +9,8 @@
 
 import type { CaseParameters, Citation, FieldRecord, MetricInput, MetricRecord, MetricStatus, Unit } from '../types';
 import { fmtValue, type CasePeriods } from '../resolve/reconcile';
-import { periodFromKey } from '../catalog/periods';
+import { periodFromKey, periodName } from '../catalog/periods';
+import { fieldLabel } from '../catalog/fields';
 import { daysBetween } from '../util/dates';
 
 type Category = MetricRecord['category'];
@@ -43,6 +44,16 @@ export interface MetricsOutput {
 
 const OK_FIELD = new Set(['validated', 'single-source', 'low-confidence', 'reviewer-corrected', 'reviewer-resolved', 'analyst-input']);
 
+/** A difference or an allowance, in the unit of the figure it belongs to. */
+function fmtGap(x: number, unit: Unit): string {
+  const n = (v: number) => Number(v.toPrecision(3)).toLocaleString('en-IN', { maximumFractionDigits: 6 });
+  if (unit === 'INR') return `₹${n(x / 1e7)} cr`;
+  if (unit === 'PCT') return `${n(x)} percentage points`;
+  if (unit === 'TIMES') return `${n(x)}x`;
+  if (unit === 'INR_PER_SHARE') return `₹${n(x)}`;
+  return n(x);
+}
+
 export function computeMetrics(fields: Record<string, FieldRecord>, periods: CasePeriods, params: CaseParameters): MetricsOutput {
   const metrics: Record<string, MetricRecord> = {};
   const unc: Record<string, number> = {};
@@ -54,7 +65,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     if (r && ok) prec[`f:${id}`] = r.override ? 0 : r.primary?.precision ?? 0;
     return {
       ref: id,
-      label: label ?? (r ? `${r.label}${r.period ? ` (${r.period})` : ''}` : id),
+      label: label ?? (r ? `${r.label}${r.period ? ` (${periodName(r.period)})` : ''}` : fieldLabel(id)),
       value: ok ? (r.value as number) : null,
       unit: r?.unit ?? 'TEXT',
       period: r?.period ?? null,
@@ -68,7 +79,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     const ok = m && m.status === 'ok' && m.value !== null;
     return {
       ref: `metric:${id}`,
-      label: label ?? (m ? `${m.label}${m.period ? ` (${m.period})` : ''}` : id),
+      label: label ?? (m ? `${m.label}${m.period ? ` (${periodName(m.period)})` : ''}` : id),
       value: ok ? m.value : null,
       unit: m?.unit ?? 'TEXT',
       period: m?.period ?? null,
@@ -111,10 +122,10 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
           const v = s.inputs[d].value as number;
           if (v === 0) {
             status = 'div-by-zero';
-            messages.push(`Denominator ${s.inputs[d].label} is zero`);
+            messages.push(`${s.inputs[d].label} is zero, so the ratio cannot be worked out`);
           } else if (v < 0 && s.negDenMeaningless) {
             status = 'negative-denominator';
-            messages.push(`Denominator ${s.inputs[d].label} is negative (${fmtValue(v, s.inputs[d].unit)}); the ratio is not meaningful`);
+            messages.push(`${s.inputs[d].label} is negative (${fmtValue(v, s.inputs[d].unit)}), so the ratio is not meaningful`);
           }
         }
       }
@@ -153,7 +164,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
         const within = value !== null && !s.reportedDefinitionDiffers && Math.abs(diff) <= tol;
         reported = { value: r.value as number, citation: r.primary.citation, difference: diff, withinTolerance: within };
         if (s.reportedDefinitionDiffers) messages.push(`Reported figure shown for reference: ${s.reportedDefinitionDiffers}`);
-        else if (value !== null && !within) messages.push(`Differs from the reported ${r.label.toLowerCase()} by ${Math.abs(diff).toPrecision(4)} (tolerance ${tol.toPrecision(3)})`);
+        else if (value !== null && !within) messages.push(`Differs from the reported figure by ${fmtGap(Math.abs(diff), s.unit)}; rounding in the inputs explains up to ${fmtGap(tol, s.unit)}`);
       }
     }
     const rec: MetricRecord = { id, key: s.key, label: s.label, category: s.category, period: s.period, value, unit: s.unit, formula: s.formula, xl: s.xl ?? null, inputs: s.inputs, status, messages, reported };
@@ -191,7 +202,8 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
 
   // ------------------------------------------------------------- profitability, per period
   for (const P of allPeriods) {
-    const stubNote = periodFromKey(P)?.kind === 'STUB' ? ['Three-month figure, not annualised'] : [];
+    const stub = periodFromKey(P);
+    const stubNote = stub?.kind === 'STUB' ? [`${stub.months}-month figure, not annualised`] : [];
     run({
       key: 'ebitda', label: 'EBITDA', category: 'profitability', unit: 'INR', period: P,
       formula: 'Profit before exceptional items and tax + Finance costs + Depreciation and amortisation - Other income (issuer definition, RHP KPI notes)',
@@ -315,11 +327,11 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
       ['patGrowth', 'PAT growth', 'fin.pat', null],
     ] as const) {
       const nonComparable = isStub && !priorAvailable
-        ? `The prior-year comparative for ${P} (${prior}) is not disclosed; ${periods.latestAnnual ?? 'the last year'} covers 12 months and is not comparable with a ${periodFromKey(P)?.months}-month period`
+        ? `The same period a year earlier (${periodName(prior)}) is not disclosed, and ${periods.latestAnnual ?? 'the last year'} covers 12 months, so it cannot be compared with a ${periodFromKey(P)?.months}-month period`
         : null;
       run({
         key, label, category: 'growth', unit: 'PCT', period: P,
-        formula: `${label.replace(' growth', '')} (${P}) / ${label.replace(' growth', '')} (${prior}) - 1, x 100`,
+        formula: `${label.replace(' growth', '')} (${periodName(P)}) / ${label.replace(' growth', '')} (${periodName(prior)}) - 1, x 100`,
         inputs: nonComparable ? [] : [fi(F(field, P)), fi(F(field, prior))], den: [1], negDenMeaningless: true,
         fn: ([a, b]) => (a / b - 1) * 100, xl: '({0}/{1}-1)*100', reported: rep ? F(rep, P) : undefined, nonComparable,
       });

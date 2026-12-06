@@ -7,6 +7,7 @@ import { maskText } from '../../engine/security/access';
 import { generateOutputs, type OutputKind } from '../../engine/output';
 import { EXCEPTION_TYPE_LABELS } from '../../engine/exceptions/build';
 import type { CaseParameters } from '../../engine/types';
+import { PARAM_LABELS, checkParameters, formatParam } from '../../engine/params';
 
 export function ParametersModal({ onClose }: { onClose: () => void }) {
   const { result, data, record } = useWs();
@@ -25,6 +26,8 @@ export function ParametersModal({ onClose }: { onClose: () => void }) {
     board,
   };
   const changed = Object.entries(after).filter(([k, v]) => (p as any)[k] !== v && !((p as any)[k] == null && v == null));
+  const stated = (id: string) => (typeof result.fields[id]?.value === 'number' ? (result.fields[id].value as number) : null);
+  const problems = checkParameters({ appraisalDate: date, amountCrore: amount, bidPrice: bid, acquisitionPrice: acq }, { low: stated('issue.priceBandLow'), high: stated('issue.priceBandHigh') });
   const save = async () => {
     const before = Object.fromEntries(changed.map(([k]) => [k, (p as any)[k] ?? null]));
     await record('parameter-changed', { target: { kind: 'parameter', id: changed.map(([k]) => k).join(',') }, before, after: Object.fromEntries(changed), reason });
@@ -39,7 +42,7 @@ export function ParametersModal({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" disabled={!changed.length || reason.trim().length < 5} onClick={save}>
+          <button type="button" className="btn btn-primary" disabled={!changed.length || problems.length > 0 || reason.trim().length < 5} onClick={save}>
             Record change
           </button>
         </>
@@ -85,7 +88,14 @@ export function ParametersModal({ onClose }: { onClose: () => void }) {
       <Row label="Reason for the change" hint="Recorded in the audit trail.">
         <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Appraisal re-run after allotment" />
       </Row>
-      {changed.length > 0 && <p className="hint">Changes: {changed.map(([k]) => k).join(', ')}</p>}
+      {problems.map((x) => (
+        <p key={x} className="error small">
+          {x}
+        </p>
+      ))}
+      {changed.length > 0 && problems.length === 0 && (
+        <p className="hint">Changes: {changed.map(([k, v]) => `${PARAM_LABELS[k] ?? k} from ${formatParam(k, (p as any)[k])} to ${formatParam(k, v)}`).join('; ')}</p>
+      )}
     </Modal>
   );
 }
@@ -100,8 +110,10 @@ const EXPORTS: { kind: OutputKind; label: string; note: string }[] = [
 ];
 
 export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]; title?: string } = {}) {
-  const { result, user, record, can, asOfVersion } = useWs();
+  const { result, user, record, can, asOfVersion, logBroken } = useWs();
   const list = kinds ? EXPORTS.filter((x) => kinds.includes(x.kind)) : EXPORTS;
+  // while the log fails its integrity check, only the files an auditor needs to look into it are produced
+  const held = (kind: OutputKind) => logBroken && kind !== 'audit-json' && kind !== 'audit-events';
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const allowed = user.role !== 'viewer';
@@ -127,7 +139,7 @@ export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]
       <div className="exports">
         {list.map((x) => (
           <div key={x.kind} className="export-row">
-            <button type="button" className="btn" disabled={!allowed || busy !== null} onClick={() => go(x.kind)}>
+            <button type="button" className="btn" disabled={!allowed || busy !== null || held(x.kind)} onClick={() => go(x.kind)}>
               {busy === x.kind ? 'Preparing...' : x.label}
             </button>
             <span className="muted small">{x.note}</span>
@@ -135,6 +147,7 @@ export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]
         ))}
       </div>
       {err && <p className="error">{err}</p>}
+      {logBroken && list.some((x) => held(x.kind)) && <p className="error small">The review log failed its integrity check. Until that is resolved only the audit export and the event log can be produced; the audit export states where the log breaks.</p>}
       <p className="hint">
         Files are generated in your browser from case version {result.version}{asOfVersion !== null ? ' (earlier version)' : ''}. Values above your role's clearance are masked. Each export is recorded in the audit trail with its checksum.
       </p>
@@ -305,9 +318,11 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
             <dt>Engine</dt>
             <dd>{result.engineVersion}</dd>
           </dl>
-          <p className="hint">
-            <Chip tone="info">Synthetic</Chip> The Investment Policy and the exposure summary in this reference case are synthetic samples built for the demonstration. The offer documents and market snapshots are public.
-          </p>
+          {result.docs.some((d) => /synthetic/i.test(`${d.fileName} ${d.title}`)) && (
+            <p className="hint">
+              <Chip tone="info">Synthetic</Chip> The Investment Policy and the exposure summary in this case are synthetic samples built for the demonstration. The offer documents and market snapshots are public.
+            </p>
+          )}
         </section>
       </div>
       {editing && <ParametersModal onClose={() => setEditing(false)} />}

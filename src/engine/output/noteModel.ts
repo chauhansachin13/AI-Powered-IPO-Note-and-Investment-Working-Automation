@@ -68,6 +68,8 @@ export type Block =
 export interface NoteDoc {
   fileStem: string;
   title: string;
+  /** what the file is, for the file's own properties: a draft until the note is approved */
+  subject: string;
   headerText: string;
   footerText: string;
   classification: Confidentiality;
@@ -197,7 +199,11 @@ export function buildNoteDoc(result: CaseResult, user: ExportUser, generatedAt: 
   const statusText =
     st.status === 'draft' ? 'Draft, not yet submitted for review' : `${st.status[0].toUpperCase()}${st.status.slice(1)} by ${st.by ?? ''}${st.at ? ` on ${fmtDateTime(st.at)}` : ''}${st.comment ? `: ${st.comment}` : ''}`;
 
-  blocks.push({ kind: 'title', text: 'Investment Committee note (draft)', sub: `${issuer}: initial public offer`, line: note.subtitle });
+  // The note is a draft until the approver signs it off at this case version; a later change to
+  // the case returns it to draft, so "approved" here always means approved as it stands.
+  const approved = st.status === 'approved';
+  const heading = approved ? 'Investment Committee note' : 'Investment Committee note (draft)';
+  blocks.push({ kind: 'title', text: heading, sub: `${issuer}: initial public offer`, line: note.subtitle });
   blocks.push({
     kind: 'kv',
     rows: [
@@ -209,7 +215,7 @@ export function buildNoteDoc(result: CaseResult, user: ExportUser, generatedAt: 
       ['Classification', classification],
     ],
   });
-  blocks.push({ kind: 'box', tone: 'warn', title: 'About this draft', lines: note.disclaimer });
+  blocks.push({ kind: 'box', tone: 'warn', title: approved ? 'About this note' : 'About this draft', lines: note.disclaimer });
   blocks.push({
     kind: 'table',
     caption: 'How to read this note',
@@ -266,8 +272,9 @@ export function buildNoteDoc(result: CaseResult, user: ExportUser, generatedAt: 
   const stem = `IC_Note_${issuer.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}_${note.appraisalDate}_v${note.caseVersion}`;
   return {
     fileStem: stem,
-    title: `${note.title} (draft)`,
-    headerText: `Investment Committee note (draft) | ${issuer} IPO`,
+    title: approved ? note.title : `${note.title} (draft)`,
+    subject: approved ? 'Investment Committee note' : 'Draft Investment Committee note',
+    headerText: `${heading} | ${issuer} IPO`,
     footerText: `${result.data.caseId} | case version ${note.caseVersion} | ${classification}`,
     classification,
     blocks,

@@ -9,23 +9,10 @@ import { citeLabel, sourceKeys } from '../../engine/output/noteModel';
 import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../../engine/types';
 import { findable } from '../../engine/ai/tasks';
 import { type EditorInit, FindWithAi } from '../ai/FindValue';
+import { METHOD_WORDS, SET_ASIDE_WORDS } from '../../engine/catalog/words';
 
-const METHOD: Record<string, string> = {
-  table: 'table',
-  pattern: 'text pattern',
-  snapshot: 'snapshot',
-  ocr: 'OCR',
-  spreadsheet: 'spreadsheet cell',
-  'derived-in-source': 'lookup in source',
-  manual: 'manual',
-};
-
-const SET_ASIDE: Record<string, string> = {
-  'post-dated': 'Published after the appraisal date',
-  'not-approved': 'Snapshot not approved',
-  excluded: 'Document excluded',
-  'ocr-outlier': 'OCR reading outvoted by better sources',
-};
+const METHOD: Record<string, string> = METHOD_WORDS;
+const SET_ASIDE: Record<string, string> = SET_ASIDE_WORDS;
 
 function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefined {
   const t = raw.trim();
@@ -202,7 +189,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
         )}
         {f.conflict && f.status === 'conflict' && (
           <div className="box box-bad">
-            <strong>Sources disagree.</strong> {f.conflict.explanation ?? ''} The source hierarchy would propose one value, but it is not applied until a reviewer selects it.
+            <strong>Sources disagree.</strong> {f.conflict.explanation ?? 'The source hierarchy would propose one value, but it is not applied until a reviewer selects it.'}
           </div>
         )}
         {(f.notes?.length ?? 0) > 0 && (
@@ -353,6 +340,17 @@ const FILTERS: [string, string][] = [
   ['not-applicable', 'Not applicable'],
 ];
 
+/** Whether a field belongs under a status filter; the list and the counts in the menu both use it. */
+function inFilter(f: FieldRecord, k: string): boolean {
+  if (k === 'all') return true;
+  // a field the template marks optional needs nobody's attention when no source states it
+  const missing = f.status === 'missing' && f.mandatory !== 'optional';
+  if (k === 'attention') return f.status === 'conflict' || f.status === 'low-confidence' || missing;
+  if (k === 'reviewed') return ['reviewer-corrected', 'reviewer-resolved', 'analyst-input'].includes(f.status);
+  if (k === 'missing') return missing;
+  return f.status === k;
+}
+
 export function Fields({ initial }: { initial?: string }) {
   const { result } = useWs();
   const [q, setQ] = useState('');
@@ -363,16 +361,13 @@ export function Fields({ initial }: { initial?: string }) {
     const ql = q.trim().toLowerCase();
     return Object.values(result.fields).filter((f) => {
       if (group !== 'all' && f.group !== group) return false;
-      if (status === 'attention' && !['conflict', 'missing', 'low-confidence'].includes(f.status)) return false;
-      if (status === 'reviewed' && !['reviewer-corrected', 'reviewer-resolved', 'analyst-input'].includes(f.status)) return false;
-      if (!['all', 'attention', 'reviewed'].includes(status) && f.status !== status) return false;
-      if (status === 'missing' && f.mandatory === 'optional') return false;
+      if (!inFilter(f, status)) return false;
       if (ql && !`${f.label} ${f.id}`.toLowerCase().includes(ql)) return false;
       return true;
     });
   }, [result, q, status, group]);
   const groups = Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[];
-  const count = (k: string) => Object.values(result.fields).filter((f) => (k === 'attention' ? ['conflict', 'missing', 'low-confidence'].includes(f.status) && !(f.status === 'missing' && f.mandatory === 'optional') : f.status === k)).length;
+  const count = (k: string) => Object.values(result.fields).filter((f) => inFilter(f, k)).length;
 
   return (
     <div className={`page ${sel ? 'with-drawer' : ''}`}>
@@ -389,8 +384,7 @@ export function Fields({ initial }: { initial?: string }) {
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           {FILTERS.map(([k, l]) => (
             <option key={k} value={k}>
-              {l}
-              {['attention', 'conflict', 'low-confidence'].includes(k) ? ` (${count(k)})` : ''}
+              {l} ({count(k)})
             </option>
           ))}
         </select>

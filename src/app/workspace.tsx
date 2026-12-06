@@ -7,7 +7,7 @@ import type { CaseData, CaseResult } from '../engine/pipeline';
 import { runCase } from '../engine/pipeline';
 import type { ReviewEvent, ReviewEventType, User } from '../engine/types';
 import { DEMO_USERS, can, makeEvent } from '../engine/review/events';
-import { sealEvents } from '../engine/output/audit';
+import { sealEvents, verifyStoredChain, type StoredChainCheck } from '../engine/output/audit';
 import { clearEvents, getCase, getFile, loadEvents, saveEvents } from './store';
 import { ensurePlatform } from './platform';
 
@@ -37,6 +37,10 @@ export interface Workspace {
   asOfVersion: number | null;
   setAsOfVersion: (v: number | null) => void;
   readOnly: boolean;
+  /** the stored hash chain of the event log, checked whenever the log changes (null while it is being checked) */
+  chain: StoredChainCheck | null;
+  /** an event no longer matches the hash stored when it was recorded: nothing more is recorded on the case */
+  logBroken: boolean;
   can: (t: ReviewEventType) => boolean;
   record: (type: ReviewEventType, fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>>) => Promise<ReviewEvent | null>;
   reset: () => Promise<void>;
@@ -103,6 +107,26 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const events = useMemo(() => (data ? [...data.events, ...localEvents] : []), [data, localEvents]);
+
+  // The log is checked against its stored hashes every time it changes, not only on the audit
+  // screen: a case whose log was edited in storage must not be reviewed or approved as if it were sound.
+  const [chain, setChain] = useState<StoredChainCheck | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!data) {
+      setChain(null);
+      return;
+    }
+    (async () => {
+      const v = await verifyStoredChain(events);
+      if (alive) setChain(v);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [data, events]);
+  // events recorded before hashes were stored have none to compare; that is reported on the audit screen, not treated as an edit
+  const logBroken = chain !== null && !chain.ok && !(chain.brokenAt !== null && chain.unsealed.includes(chain.brokenAt));
   const latest = useMemo(() => (data ? runCase(data, events) : null), [data, events]);
   const result = useMemo(() => {
     if (!data || !latest) return null;
@@ -113,14 +137,14 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
   const record = useCallback<Workspace['record']>(
     async (type, fields) => {
       if (!data) return null;
-      if (!can(user.role, type)) return null;
+      if (!can(user.role, type) || logBroken) return null;
       const [e] = await sealEvents(events, [makeEvent(events, type, user, { at: new Date().toISOString(), ...fields })]);
       const next = [...localEvents, e];
       setLocalEvents(next);
       await saveEvents(data.caseId, next);
       return e;
     },
-    [data, events, localEvents, user],
+    [data, events, localEvents, user, logBroken],
   );
 
   const reset = useCallback(async () => {
@@ -155,7 +179,9 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     asOfVersion,
     setAsOfVersion,
     readOnly: asOfVersion !== null,
-    can: (t) => asOfVersion === null && can(user.role, t),
+    chain,
+    logBroken,
+    can: (t) => asOfVersion === null && !logBroken && can(user.role, t),
     record,
     reset,
     fileUrl,

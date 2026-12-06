@@ -164,7 +164,8 @@ export function download(bytes: Uint8Array, name: string, mime: string) {
 }
 
 export function ReadOnlyNote({ action }: { action: string }) {
-  const { user, readOnly } = useWs();
+  const { user, readOnly, logBroken } = useWs();
+  if (logBroken) return <p className="hint">The review log of this case failed its integrity check, so nothing more can be recorded on it.</p>;
   if (readOnly) return <p className="hint">You are viewing an earlier version; return to the latest version to {action}.</p>;
   return <p className="hint">Your role ({user.role}) cannot {action}. Switch user at the top right.</p>;
 }

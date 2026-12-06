@@ -11,6 +11,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { PDFDocument } from 'pdf-lib';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -318,7 +319,13 @@ async function makeExposureXlsx(file: string) {
     row.getCell(2).numFmt = '#,##0';
     row.getCell(3).numFmt = '#,##0.00';
   }
-  await wb.xlsx.writeFile(file);
+  // The zip container stamps every entry with the time it was written, which would give the file
+  // a new checksum (and so a new document id) on every run. Fixed entry times make the same input
+  // always produce the same bytes.
+  const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+  const stamp = new Date(Date.UTC(2026, 11, 4, 18, 30, 16));
+  for (const entry of Object.values(zip.files)) entry.date = stamp;
+  fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 }
 
 async function main() {

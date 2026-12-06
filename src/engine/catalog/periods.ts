@@ -47,6 +47,18 @@ export function periodLabel(key: string | null | undefined): string {
   return periodFromKey(key)?.label ?? key;
 }
 
+/**
+ * A period in running text: "FY2026" stays as it is, a part-year period is spelled out
+ * ("3 months to Jun 2026"). Table headings use the shorter periodLabel.
+ */
+export function periodName(key: string | null | undefined): string {
+  if (!key) return '';
+  const p = periodFromKey(key);
+  if (!p) return key;
+  if (p.kind === 'FY') return p.key;
+  return `${p.months} months to ${MONTH_NAMES[+p.endDate.slice(5, 7) - 1].slice(0, 3)} ${p.endDate.slice(0, 4)}`;
+}
+
 /** Previous comparable period (FY2026 -> FY2025). Stub periods have no comparable here. */
 export function previousPeriod(key: string): string | null {
   const p = periodFromKey(key);

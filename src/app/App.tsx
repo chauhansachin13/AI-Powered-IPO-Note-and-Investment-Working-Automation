@@ -5,7 +5,7 @@
 //   #/case/<slug>/<tab>[/<q>]  reference case
 //   #/local/<id>/<tab>[/<q>]   case created in this browser
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEMO_USERS } from '../engine/review/events';
 import { ROLE_LABELS, canSee } from '../engine/security/access';
 import { fmtDate } from '../engine/util/dates';
@@ -85,6 +85,13 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [route.tab]);
+  // The page viewer belongs to the screen it was opened from: moving to another screen (a link,
+  // the browser's Back button) closes it instead of leaving it over the new screen.
+  const closeViewer = useRef<(() => void) | null>(null);
+  closeViewer.current = ws?.closeViewer ?? null;
+  useEffect(() => {
+    closeViewer.current?.();
+  }, [route.tab, route.q]);
 
   if (error)
     return (
@@ -138,6 +145,12 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
           </a>
         </nav>
         <main className="main">
+          {ws.logBroken && (
+            <div className="banner banner-bad">
+              <strong>The review log of this case does not match its stored hashes.</strong> Event {ws.chain?.brokenAt} was changed, or an event before it was removed, after it was recorded. Nothing more can be recorded on this case, and only the audit files can be exported, until Internal Audit has checked the log.{' '}
+              <a href={`${base}/audit`}>Audit trail</a>
+            </div>
+          )}
           {ws.asOfVersion !== null && (
             <div className="banner banner-info history">
               Viewing case version {ws.asOfVersion} of {ws.latest.version} (read only). Values, checks and the note are recomputed from the events up to that version.{' '}

@@ -278,46 +278,50 @@ function Section({ s, onEdit, onSign }: { s: NoteSection; onEdit: () => void; on
         </p>
       ))}
       {facts.length > 0 && (
-        <table className="grid small facts">
-          <thead>
-            <tr>
-              <th>Extracted fact</th>
-              <th>Value</th>
-              <th>Source</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {facts.map((it, i) => (
-              <tr key={i}>
-                <td>{it.parts?.name ?? it.text.split(': ')[0]}</td>
-                <td>{it.parts?.value ?? it.text.split(': ').slice(1).join(': ')}</td>
-                <td>{it.label === 'analyst-input' ? <span className="muted">reviewer value</span> : <Cites it={it} />}</td>
-                <td className="small">{it.status ? <StatusChip status={it.status} /> : null}</td>
+        <div className="facts-scroll">
+          <table className="grid small facts">
+            <thead>
+              <tr>
+                <th>Extracted fact</th>
+                <th>Value</th>
+                <th>Source</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {facts.map((it, i) => (
+                <tr key={i}>
+                  <td>{it.parts?.name ?? it.text.split(': ')[0]}</td>
+                  <td>{it.parts?.value ?? it.text.split(': ').slice(1).join(': ')}</td>
+                  <td>{it.label === 'analyst-input' ? <span className="muted">reviewer value</span> : <Cites it={it} />}</td>
+                  <td className="small">{it.status ? <StatusChip status={it.status} /> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {calcs.length > 0 && (
-        <table className="grid small facts">
-          <thead>
-            <tr>
-              <th>System calculation</th>
-              <th>Value</th>
-              <th>Formula</th>
-            </tr>
-          </thead>
-          <tbody>
-            {calcs.map((it, i) => (
-              <tr key={i}>
-                <td>{it.parts?.name ?? it.text.split(': ')[0]}</td>
-                <td>{it.parts?.value ?? it.text.split(': ').slice(1).join(': ')}</td>
-                <td className="small muted">{it.parts?.formula ?? ''}</td>
+        <div className="facts-scroll">
+          <table className="grid small facts">
+            <thead>
+              <tr>
+                <th>System calculation</th>
+                <th>Value</th>
+                <th>Formula</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {calcs.map((it, i) => (
+                <tr key={i}>
+                  <td>{it.parts?.name ?? it.text.split(': ')[0]}</td>
+                  <td>{it.parts?.value ?? it.text.split(': ').slice(1).join(': ')}</td>
+                  <td className="small muted">{it.parts?.formula ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {checks.map((it, i) => (
         <p key={i} className="narr">
@@ -347,7 +351,13 @@ function Section({ s, onEdit, onSign }: { s: NoteSection; onEdit: () => void; on
           )}
           {can('section-approved') && s.applicable && (
             <>
-              <button type="button" className="btn-small" disabled={own.length > 0 || s.reviewerStatus === 'approved'} onClick={() => onSign('section-approved')} title={own.length ? 'Maker-checker' : undefined}>
+              <button
+                type="button"
+                className="btn-small"
+                disabled={own.length > 0 || s.reviewerStatus === 'approved'}
+                onClick={() => onSign('section-approved')}
+                title={own.length ? 'You changed a value this section uses, so another reviewer must approve it' : s.reviewerStatus === 'approved' ? 'Already approved at this version' : undefined}
+              >
                 Approve section
               </button>
               <button type="button" className="btn-small" onClick={() => onSign('section-returned')}>
@@ -381,7 +391,7 @@ export function Note() {
     [recWritten, 'Analyst recommendation written'],
     [st.status === 'submitted' || st.status === 'approved', 'Note submitted for review'],
     [approved.length === applicable.length, `Applicable sections approved by a reviewer (${approved.length} of ${applicable.length})`],
-    [openCritical.length === 0, openCritical.length === 0 ? 'No open critical exceptions' : `No open critical exceptions (${openCritical.length} open; resolve, or a reviewer accepts with rationale)`],
+    [openCritical.length === 0, openCritical.length === 0 ? 'No critical exceptions open' : `Critical exceptions settled (${openCritical.length} still open: resolve ${openCritical.length === 1 ? 'it' : 'them'}, or a reviewer accepts ${openCritical.length === 1 ? 'it' : 'them'} with a rationale)`],
   ];
   const canApprove = checklist.every(([ok]) => ok) && st.status === 'submitted' && st.by !== user.name;
 
@@ -389,7 +399,7 @@ export function Note() {
     <div className="page note-page">
       <div className="page-head">
         <div>
-          <h2>Draft IC note</h2>
+          <h2>{st.status === 'approved' ? 'IC note' : 'Draft IC note'}</h2>
           <p className="muted">
             {note.title} · {note.template.name} v{note.template.version} · appraisal as of {fmtDate(note.appraisalDate)} · case version {note.caseVersion}
           </p>
@@ -410,7 +420,7 @@ export function Note() {
           <ul className="checklist">
             {checklist.map(([ok, t]) => (
               <li key={t} className={ok ? 'ok' : 'todo'}>
-                {ok ? 'Done' : 'Open'}: {t}
+                {ok ? 'Done' : 'To do'}: {t}
               </li>
             ))}
           </ul>

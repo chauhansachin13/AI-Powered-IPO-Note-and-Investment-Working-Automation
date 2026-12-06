@@ -8,6 +8,7 @@ import type { CaseParameters, ComplianceRecord, ComplianceStatus, ComplianceSumm
 import type { CasePeriods } from '../resolve/reconcile';
 import { fmtCrore, fmtIndian, fmtPct, fmtRupees } from '../util/numbers';
 import { fmtDate, toTime } from '../util/dates';
+import { periodName } from '../catalog/periods';
 
 export interface RuleConfig {
   id: string;
@@ -84,7 +85,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
     const r = fields[id];
     return {
       ref: id,
-      label: r ? `${r.label}${r.period ? ` (${r.period})` : ''}` : id,
+      label: r ? `${r.label}${r.period ? ` (${periodName(r.period)})` : ''}` : id,
       value: r && OK_FIELD.has(r.status) && typeof r.value === 'number' ? r.value : null,
       unit: r?.unit ?? 'TEXT',
       period: r?.period ?? null,
@@ -101,6 +102,17 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
     const r = fields[id];
     return r && OK_FIELD.has(r.status) && typeof r.value === 'string' ? r.value : null;
   };
+  /**
+   * "Free float not computed (missing input: ...)": why a calculation a check needs has no value.
+   * Anything else the calculation says about itself follows as its own sentence.
+   */
+  const notComputed = (what: string, metricId: string): string => {
+    const messages = metrics[metricId]?.messages ?? [];
+    const gaps = messages.filter((m) => m.startsWith('Missing input: ')).map((m) => m.replace(/^Missing input: /, 'missing input: '));
+    const notes = messages.filter((m) => !m.startsWith('Missing input: ')).map((m) => m.replace(/[.\s]+$/, ''));
+    return [gaps.length ? `${what} not computed (${gaps.join('; ')})` : `${what} not computed`, ...notes].join('. ');
+  };
+  const statusWords = (r: FieldRecord | undefined) => (r?.status ?? 'missing').replace(/-/g, ' ');
 
   const exposureAge = metrics['exposureAgeDays'];
   const maxAge = fields['pol.exposureMaxAgeDays'];
@@ -187,7 +199,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         rec.actual = rv ? `${rv}${ov ? ` / ${ov}` : ''}${txt('rating.agency') ? ` (${txt('rating.agency')})` : ''}` : 'Not available';
         rec.actualValue = rv;
         if (!rv || !ov) {
-          reasons.push(`Rating or outlook not resolved (${r?.status ?? 'missing'} / ${o?.status ?? 'missing'})`);
+          reasons.push(`Rating or outlook not resolved (rating: ${rv ? 'read' : statusWords(r)}; outlook: ${ov ? 'read' : statusWords(o)})`);
           break;
         }
         const have = ratingRank(rv);
@@ -214,7 +226,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         rec.actualValue = m.value;
         rec.actual = m.value === null ? 'Not computed' : fmtCrore(m.value);
         if (m.value === null) {
-          reasons.push(`Market capitalisation at cap not computed (${metrics['mcapAtCap']?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed('Market capitalisation at cap', 'mcapAtCap'));
           break;
         }
         const rep = metrics['mcapAtCap'].reported;
@@ -228,7 +240,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         rec.thresholdValue = n;
         const years = periods.annual.slice(-n);
         if (years.length < n) {
-          reasons.push(`Only ${years.length} financial year(s) of restated results available; ${n} required`);
+          reasons.push(`Only ${years.length} financial ${years.length === 1 ? 'year' : 'years'} of restated results available; ${n} required`);
           break;
         }
         const ins = years.map((y) => fin(`fin.pat@${y}`));
@@ -243,7 +255,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         decide(losses.length === 0, lowConf(ins), `Loss or nil profit in ${losses.map((i) => i.period).join(', ')}`, `Profitable in ${years.join(', ')}`);
         for (const s of periods.stub) {
           const sp = fin(`fin.pat@${s}`);
-          if (sp.value !== null && sp.value < 0) reasons.push(`Observation: loss of ${fmtCrore(sp.value)} in the stub period ${s} (not within the clause, highlighted for the IC)`);
+          if (sp.value !== null && sp.value < 0) reasons.push(`Observation: loss of ${fmtCrore(Math.abs(sp.value))} in the ${periodName(s)} (not within the clause, highlighted for the IC)`);
         }
         break;
       }
@@ -256,7 +268,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         rec.actualValue = m.value;
         rec.actual = m.value === null ? 'Not computed' : fmtPct(m.value);
         if (m.value === null) {
-          reasons.push(`Free float not computed (${metrics['publicFloatPost']?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed('Free float', 'publicFloatPost'));
           break;
         }
         const offer = metrics['offerToPostIssue'];
@@ -277,7 +289,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
           break;
         }
         if (m.value === null) {
-          reasons.push(`Holding not computed (${metrics['bankHoldingPct']?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed('Holding', 'bankHoldingPct'));
           break;
         }
         decide(m.value < max, lowConf([fin('exp.issuerShares')]), `Holding ${fmtPct(m.value, 4)} is not below ${fmtPct(max)}`, `Holding ${fmtPct(m.value, 4)} after allotment`);
@@ -302,7 +314,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         const groupBasis = !groupRec || groupRec.status === 'not-applicable' ? fin('issuer.group') : fin('exp.group');
         inputs.push(groupBasis);
         if (ind.value === null || used.value === null || prop.value === null) {
-          reasons.push(`Industry exposure not computed (${[metrics['industryAfter']?.messages.join('; '), fields['exp.industry']?.status].filter(Boolean).join('; ')})`);
+          reasons.push(notComputed('Industry exposure', 'industryAfter'));
           break;
         }
         rec.actualValue = ind.value;
@@ -333,7 +345,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         const cmp = fin('mkt.cmp');
         inputs.push(acq, trig, cmp);
         if (trig.value === null) {
-          reasons.push(`Trigger price not computed (${metrics['stopLossPrice']?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed('Trigger price', 'stopLossPrice'));
           break;
         }
         const cmpRec = fields['mkt.cmp'];
@@ -375,7 +387,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         const tot = met(cfg.m);
         inputs.push(used, prop, tot);
         if (tot.value === null || used.value === null || prop.value === null) {
-          reasons.push(`${cfg.what} not computed (${metrics[cfg.m]?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed(cfg.what, cfg.m));
           break;
         }
         rec.actualValue = tot.value;
@@ -400,7 +412,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
         const after = met(cfg.m);
         inputs.push(nw, used, prop, after);
         if (after.value === null || nw.value === null || used.value === null || prop.value === null) {
-          reasons.push(`${cfg.what} not computed (${metrics[cfg.m]?.messages.join('; ') ?? 'missing'})`);
+          reasons.push(notComputed(cfg.what, cfg.m));
           break;
         }
         const limitInr = (nw.value * pct) / 100;
