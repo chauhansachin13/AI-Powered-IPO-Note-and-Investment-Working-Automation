@@ -1,0 +1,28 @@
+{
+  "caseId": "watrana-rentals-sme-ipo-2026",
+  "title": "Watrana Rentals Limited - SME IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-08T03:00:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-11-18",
+    "proposedAmountInr": 20000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "SME"
+  },
+  "scenarios": [
+    { "id": "pre-bid", "label": "Pre-bid appraisal (18 Nov 2026, after anchor allocation)", "appraisalDate": "2026-11-18" }
+  ],
+  "documents": [
+    { "path": "data/sources/watrana/nse_rhp_watrana/RHP_WATRANA/RHP.pdf", "docType": "RHP", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_WATRANA.zip" },
+    { "path": "data/sources/watrana/nse_forms_watrana/FORMS_WATRANA/Abridged_Prospectus_Watrana.pdf", "docType": "ABRIDGED_PROSPECTUS", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_WATRANA.zip" },
+    { "path": "data/sources/watrana/nse_anchor_watrana/ANCHOR_WATRANA/Company Letter - Watrana.pdf", "docType": "ANCHOR_ALLOCATION", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_WATRANA.zip" },
+    { "path": "data/sources/watrana/nse_preanchor_parameters_watrana/PREANCHOR_PARAMETERS_WATRANA/PREANCHOR_PARAMETERS_WATRANA.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-13", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_WATRANA.zip", "notes": ["Circular date not printed; set at ingestion to the date the price band advertisement was published (13 Nov 2026)"] },
+    { "path": "data/sources/watrana/nse_postanchor_parameters_watrana/POSTANCHOR_PARAMETERS_WATRANA/POSTANCHOR_PARAMETERS_WATRANA.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-18", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_WATRANA.zip", "notes": ["Circular date not printed; set at ingestion to the anchor allocation date (18 Nov 2026), the earliest date it can carry"] },
+    { "path": "data/sources/watrana/nse_ratios_watrana/RATIOS_WATRANA/FE-13112026-Delhi.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Financial Express Delhi (English), 13 Nov 2026", "versionDate": "2026-11-13", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_WATRANA.zip" },
+    { "path": "data/sources/watrana/nse_ratios_watrana/RATIOS_WATRANA/FE-13112026-Mumbai.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Financial Express Mumbai (English), 13 Nov 2026", "versionDate": "2026-11-13", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_WATRANA.zip" },
+    { "path": "data/sources/watrana/nse_ratios_watrana/RATIOS_WATRANA/131126_JS_DELHI.pdf.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Jansatta Delhi (Hindi), 13 Nov 2026", "versionDate": "2026-11-13", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_WATRANA.zip" },
+    { "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf", "docType": "INVESTMENT_POLICY", "title": "Investment Policy v4.2 - redacted extract (synthetic sample)", "sourceOwner": "Bank - Treasury (synthetic sample)" },
+    { "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx", "docType": "EXPOSURE_SUMMARY", "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)", "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)" }
+  ]
+}

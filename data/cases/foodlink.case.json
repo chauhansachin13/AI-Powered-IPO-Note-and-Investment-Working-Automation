@@ -1,0 +1,26 @@
+{
+  "caseId": "foodlink-fb-holdings-ipo-2026",
+  "title": "Foodlink F&B Holdings (India) Limited - IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-08T02:00:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-11-25",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    { "id": "pre-bid", "label": "Pre-bid appraisal (25 Nov 2026, after anchor allocation)", "appraisalDate": "2026-11-25" }
+  ],
+  "documents": [
+    { "path": "data/sources/foodlink/nse_rhp_foodlink/RHP_FOODLINK/Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf", "docType": "RHP", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_FOODLINK.zip" },
+    { "path": "data/sources/foodlink/nse_forms_foodlink/FORMS_FOODLINK/Foodlink F&B Holdings (India) Limited - Abridged Prospectus.pdf", "docType": "ABRIDGED_PROSPECTUS", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_FOODLINK.zip" },
+    { "path": "data/sources/foodlink/nse_anchor_foodlink/ANCHOR_FOODLINK/Anchor Intimation Letter.pdf", "docType": "ANCHOR_ALLOCATION", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_FOODLINK.zip" },
+    { "path": "data/sources/foodlink/nse_preanchor_parameters_foodlink/PREANCHOR_PARAMETERS_FOODLINK/PREANCHOR_PARAMETERS_FOODLINK.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-23", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_FOODLINK.zip", "notes": ["Circular date not printed; set at ingestion to the date the price band advertisement was published (23 Nov 2026)"] },
+    { "path": "data/sources/foodlink/nse_postanchor_parameters_foodlink/POSTANCHOR_PARAMETERS_FOODLINK/POSTANCHOR_PARAMETERS_FOODLINK.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-25", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_FOODLINK.zip", "notes": ["Circular date not printed; set at ingestion to the anchor allocation date (25 Nov 2026), the earliest date it can carry"] },
+    { "path": "data/sources/foodlink/nse_ratios_foodlink/RATIOS_FOODLINK/FOODLINK Price Band ad.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement, published 23 Nov 2026", "versionDate": "2026-11-23", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_FOODLINK.zip" },
+    { "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf", "docType": "INVESTMENT_POLICY", "title": "Investment Policy v4.2 - redacted extract (synthetic sample)", "sourceOwner": "Bank - Treasury (synthetic sample)" },
+    { "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx", "docType": "EXPOSURE_SUMMARY", "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)", "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)" }
+  ]
+}

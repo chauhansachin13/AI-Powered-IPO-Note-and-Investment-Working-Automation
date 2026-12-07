@@ -1,0 +1,581 @@
+{
+ "caseId": "mahanadi-coalfields-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-18",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round D, written before the engine was run on it). Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan ('image': true). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct (profit and equity attributable to owners; cash including other bank balances). The offer is an offer for sale only, so the offer and post-offer share counts do not depend on the price. The offer size is the advertisement's figure, net of the employee discount, as the field is defined. The corrigendum of 19 Nov 2026 only replaces the footnote on employee bids, so no value here changes. The issuer has no credit rating and reports no gross margin, ROE (it reports return on net worth) or working capital days, so those fields are not in this set.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Mahanadi Coalfields Limited",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 1,
+   "evidence": "MAHANADI COALFIELDS LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U10102OR1992GOI003038",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 1,
+   "evidence": "CORPORATE IDENTITY NUMBER: U10102OR1992GOI003038"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-13",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 1,
+   "evidence": "Dated November 13, 2026"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 661836300,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 1,
+   "evidence": "Coal India Limited Promoter Selling Shareholder Up to 661,836,300 Equity Shares"
+  },
+  {
+   "id": "issue.totalOfferShares",
+   "value": 661836300,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "INITIAL PUBLIC OFFERING OF UP TO 661,836,300 EQUITY SHARES (offer for sale only, no fresh issue)"
+  },
+  {
+   "id": "issue.employeeReservationShares",
+   "value": 33091815,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "RESERVATION OF UP TO 33,091,815 EQUITY SHARES ... (EMPLOYEE RESERVATION PORTION)"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 2,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 1,
+   "evidence": "Equity Shares of face value of ₹ 2 each"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 129,
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "Rs. 129 to Rs. 136 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 136,
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "Rs. 129 to Rs. 136 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 110,
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "110 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.employeeDiscount",
+   "value": 6,
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "Discount Rs. 6/- per equity share is being offered to Eligible Employees"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-18",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "ANCHOR INVESTOR BIDDING DATE WEDNESDAY, NOVEMBER 18, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-11-19",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "BID/OFFER OPENS ON THURSDAY, NOVEMBER 19, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-11-23",
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "BID/OFFER CLOSES ON MONDAY, NOVEMBER 23, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 581,
+   "evidence": "not more than 50% of the Net Offer shall be available for allocation on a proportionate basis to QIBs"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "not less than 15% of the Net Offer shall be available for allocation to NIBs"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Net Offer shall be available for allocation to RIBs"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 89811190000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "Offer For Sale at Cap Price of ₹136: 661,836,300 shares, 89,811.19* (₹ in Million); *offer size calculated considering the employee discount of ₹6 per Equity Share",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 85178330000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "Offer For Sale at Floor Price of ₹129: 661,836,300 shares, 85,178.33* (₹ in Million)",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "KFin Technologies Limited",
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue KFin Technologies Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "SBI Capital Markets Limited",
+    "Axis Capital Limited",
+    "BOB Capital Markets Limited",
+    "IDBI Capital Markets & Securities Limited",
+    "IIFL Capital Services Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "SBI Capital Markets Limited, Axis Capital Limited, BOB Capital Markets Limited, IDBI Capital Markets & Securities Limited and IIFL Capital Services Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 6618363000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 108,
+   "evidence": "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL BEFORE THE OFFER 6,618,363,000 Equity Shares"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 6618363000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "Post Offer Market Capitalisation of the Company: 6,618,363,000 shares at both prices (offer for sale only)",
+   "image": true
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 6618363000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 114,
+   "evidence": "Coal India Limited 6,618,363,000* 100.00 (includes 500 shares held by nominees jointly with Coal India Limited)"
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 100,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 114,
+   "evidence": "Total 6,618,363,000 100.00"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 316343500000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Revenue From Operations 3,16,343.50"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 313530200000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Revenue From Operations 3,13,530.20"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 305495900000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Revenue From Operations 3,05,495.90"
+  },
+  {
+   "id": "fin.revenue@6M2026-09",
+   "value": 160930400000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Revenue From Operations 1,60,930.40"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 338992800000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Total income (I+II) 3,38,992.80"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 912500000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Finance Costs 912.50"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 16322700000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Depreciation/Amortization/Impairment 16,322.70"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 141615600000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit before Tax 1,41,615.60"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 143614100000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit before Tax 1,43,614.10"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 118415500000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit for the period/ Year 1,18,415.50 (owners of the Company 1,18,413.70)",
+   "accept": [
+    118413700000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 108251200000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit for the period/ Year 1,08,251.20 (owners of the Company 1,08,235.80)",
+   "accept": [
+    108235800000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 106981200000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit for the period/ Year 1,06,981.20 (owners of the Company 1,06,777.40)",
+   "accept": [
+    106777400000
+   ]
+  },
+  {
+   "id": "fin.pat@6M2026-09",
+   "value": 48806600000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 325,
+   "evidence": "Profit for the period/ Year 48,806.60 (owners of the Company 48,785.70)",
+   "accept": [
+    48785700000
+   ]
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 16.13,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 125,
+   "evidence": "March 31, 2026 16.13 16.13 3"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 16.13,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 125,
+   "evidence": "March 31, 2026 16.13 16.13 3"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 553582700000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 322,
+   "evidence": "TOTAL ASSETS 5,53,582.70"
+  },
+  {
+   "id": "fin.totalAssets@6M2026-09",
+   "value": 577116800000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 322,
+   "evidence": "TOTAL ASSETS 5,77,116.80"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 214312030000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 323,
+   "evidence": "TOTAL EQUITY 2,14,312.03 (attributable to equity holders 2,12,559.83)",
+   "accept": [
+    212559830000
+   ]
+  },
+  {
+   "id": "fin.totalEquity@FY2024",
+   "value": 161778830000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 323,
+   "evidence": "TOTAL EQUITY 1,61,778.83 (attributable to equity holders 1,60,245.83)",
+   "accept": [
+    160245830000
+   ]
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 23500000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 323,
+   "evidence": "Non-Current Financial Liabilities Borrowings 23.50"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 8100000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 323,
+   "evidence": "Current Financial Liabilities Borrowings 8.10"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 22390200000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 322,
+   "evidence": "Inventories 22,390.20"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 37436800000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 322,
+   "evidence": "Trade Receivables 37,436.80"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 18468200000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 322,
+   "evidence": "Cash and Cash equivalents 18,468.20 (Other Bank Balances 1,32,813.90)",
+   "accept": [
+    151282100000
+   ]
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 63255800000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 332,
+   "evidence": "Net Cash Flow generated from Operating Activities ( A ) 63,255.80"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 77049600000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 332,
+   "evidence": "Net Cash Flow generated from Operating Activities ( A ) 77,049.60"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 124775300000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 332,
+   "evidence": "Net Cash Flow generated from Operating Activities ( A ) 1,24,775.30"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -50679900000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 333,
+   "evidence": "Net Cash Flow generated/ (used) in Investing Activities ( B ) (50,679.90)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 160849300000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 128,
+   "evidence": "EBITDA 160,849.30"
+  },
+  {
+   "id": "kpi.ebitda@6M2026-09",
+   "value": 74639800000,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 128,
+   "evidence": "EBITDA 74,639.80"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 47.45,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 128,
+   "evidence": "EBITDA Margin as a percentage of Total Income 47.45"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 31.56,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 128,
+   "evidence": "PAT Margin (% of Total Income) 31.56"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 73.26,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 128,
+   "evidence": "Return on average capital employed (RoACE) 73.26"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 8.43,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "AT THE UPPER END OF THE PRICE BAND (I.E. CAP PRICE) IS 8.43 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 8.0,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "AT THE LOWER END OF THE PRICE BAND (I.E. FLOOR PRICE) IS 8.00 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 18.34,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 126,
+   "evidence": "Highest 18.34"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 8.05,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 126,
+   "evidence": "Lowest 8.05"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 11.57,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 126,
+   "evidence": "Average 11.57"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 61.25,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 126,
+   "evidence": "Weighted Average 61.25"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 16.5,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 125,
+   "evidence": "Weighted Average 16.50 16.50"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 16.5,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 125,
+   "evidence": "Weighted Average 16.50 16.50"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 32.29,
+   "file": "Mahanadi Coalfields Ltd - (RHP).pdf",
+   "page": 126,
+   "evidence": "As of March 31, 2026 32.29"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 900097370000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "Post Offer Market Capitalisation at Cap Price of ₹136: 900,097.37 (₹ in Million)",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 853768830000,
+   "file": "FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf",
+   "page": 1,
+   "evidence": "Post Offer Market Capitalisation at Floor Price of ₹129: 853,768.83 (₹ in Million)",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-18",
+   "file": "Company Anchor.pdf",
+   "page": 1,
+   "evidence": "Date: November 18, 2026; Board meeting held on November 18, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 136,
+   "file": "Company Anchor.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor Allocation Price of ₹136/- per Equity Share",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 168768255,
+   "file": "POSTANCHOR_PARAMETERS_MAHACOAL.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 16,87,68,255 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 22952482680,
+   "file": "Company Anchor.pdf",
+   "page": 3,
+   "evidence": "Total 16,87,68,255 100% 22,95,24,82,680",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 53,
+   "file": "Company Anchor.pdf",
+   "page": 3,
+   "evidence": "fifty-three anchor investors listed (Sr. No. 1 to 53)",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 89522070,
+   "file": "Company Anchor.pdf",
+   "page": 4,
+   "evidence": "8,95,22,070 (i.e. 53.04% of the total allocation to Anchor Investors) are allocated to 11 domestic mutual funds",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 53.04,
+   "file": "Company Anchor.pdf",
+   "page": 4,
+   "evidence": "8,95,22,070 (i.e. 53.04% of the total allocation to Anchor Investors)",
+   "image": true
+  }
+ ],
+ "priceDependent": []
+}

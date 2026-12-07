@@ -1,0 +1,29 @@
+{
+  "caseId": "mahanadi-coalfields-ipo-2026",
+  "title": "Mahanadi Coalfields Limited - IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-08T02:30:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-11-18",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    { "id": "pre-bid", "label": "Pre-bid appraisal (18 Nov 2026, after anchor allocation)", "appraisalDate": "2026-11-18" }
+  ],
+  "documents": [
+    { "path": "data/sources/mahacoal/nse_rhp_mahacoal/RHP_MAHACOAL/Mahanadi Coalfields Ltd - (RHP).pdf", "docType": "RHP", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_MAHACOAL.zip" },
+    { "path": "data/sources/mahacoal/nse_rhp_mahacoal/RHP_MAHACOAL/Annexure A.pdf", "docType": "OTHER", "title": "Corrigendum to the RHP dated 19 Nov 2026 (Financial Express, Jansatta and Sakala, 20 Nov 2026)", "versionDate": "2026-11-20", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_MAHACOAL.zip", "notes": ["Replaces the footnote on bids by eligible employees (offer structure, RHP page 574); no figure changes"] },
+    { "path": "data/sources/mahacoal/nse_forms_mahacoal/FORMS_MAHACOAL/Mahanadi Coalfields Limited - Abridged Propsectus.pdf", "docType": "ABRIDGED_PROSPECTUS", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_MAHACOAL.zip" },
+    { "path": "data/sources/mahacoal/nse_anchor_mahacoal/ANCHOR_MAHACOAL/Company Anchor.pdf", "docType": "ANCHOR_ALLOCATION", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_MAHACOAL.zip" },
+    { "path": "data/sources/mahacoal/nse_preanchor_parameters_mahacoal/PREANCHOR_PARAMETERS_MAHACOAL/PREANCHOR_PARAMETERS_MAHACOAL.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-16", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_MAHACOAL.zip", "notes": ["Circular date not printed; set at ingestion to the date the price band advertisement was published (16 Nov 2026)"] },
+    { "path": "data/sources/mahacoal/nse_postanchor_parameters_mahacoal/POSTANCHOR_PARAMETERS_MAHACOAL/POSTANCHOR_PARAMETERS_MAHACOAL.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-18", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_MAHACOAL.zip", "notes": ["Circular date not printed; set at ingestion to the anchor allocation date (18 Nov 2026), the earliest date it can carry"] },
+    { "path": "data/sources/mahacoal/nse_ratios_mahacoal/RATIOS_MAHACOAL/FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Financial Express (Mumbai), 16 Nov 2026", "versionDate": "2026-11-16", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_MAHACOAL.zip" },
+    { "path": "data/sources/mahacoal/nse_ratios_mahacoal/RATIOS_MAHACOAL/JANSATTA-DELHI-HINDI-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Jansatta (Delhi), 16 Nov 2026", "versionDate": "2026-11-16", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_MAHACOAL.zip" },
+    { "path": "data/sources/mahacoal/nse_ratios_mahacoal/RATIOS_MAHACOAL/THE SAKALA-SAMBALPUR-ORIA-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - The Sakala (Sambalpur, Odia), 16 Nov 2026", "versionDate": "2026-11-16", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_MAHACOAL.zip" },
+    { "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf", "docType": "INVESTMENT_POLICY", "title": "Investment Policy v4.2 - redacted extract (synthetic sample)", "sourceOwner": "Bank - Treasury (synthetic sample)" },
+    { "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx", "docType": "EXPOSURE_SUMMARY", "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)", "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)" }
+  ]
+}

@@ -1,0 +1,581 @@
+{
+ "caseId": "foodlink-fb-holdings-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-25",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round D, written before the engine was run on it). Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan or the text layer puts columns out of order ('image': true). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number. The issuer reports no gross margin, ROE, ROCE or working capital days and names no listed peers, so those fields are not in this set.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Foodlink F&B Holdings (India) Limited",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "FOODLINK F&B HOLDINGS (INDIA) LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U74120MH2015PLC269627",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "Corporate Identity Number: U74120MH2015PLC269627"
+  },
+  {
+   "id": "rating.longTerm",
+   "value": "BBB+",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 35,
+   "evidence": "IND BBB+/Stable/IND A2+ (August 7, 2026)"
+  },
+  {
+   "id": "rating.outlook",
+   "value": "Stable",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 35,
+   "evidence": "IND BBB+/Stable/IND A2+"
+  },
+  {
+   "id": "rating.agency",
+   "value": "India Ratings and Research",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 35,
+   "evidence": "credit ratings assigned by India Ratings and Research",
+   "accept": [
+    "India Ratings",
+    "India Ratings and Research Private Limited",
+    "India Ratings & Research",
+    "India Ratings & Research Private Limited"
+   ]
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-19",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "Dated November 19, 2026"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 8835382,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "Up to 8,835,382 Equity Shares"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 2,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "face value ₹ 2 each"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 181,
+   "file": "POSTANCHOR_PARAMETERS_FOODLINK.pdf",
+   "page": 1,
+   "evidence": "Rs. 181 to Rs. 191 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 191,
+   "file": "POSTANCHOR_PARAMETERS_FOODLINK.pdf",
+   "page": 1,
+   "evidence": "Rs. 181 to Rs. 191 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 78,
+   "file": "POSTANCHOR_PARAMETERS_FOODLINK.pdf",
+   "page": 1,
+   "evidence": "78 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-25",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "ANCHOR INVESTOR BID/ OFFER PERIOD Wednesday, November 25, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-11-26",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER OPENS ON Thursday, November 26, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-11-30",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER CLOSES ON Monday, November 30, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 75,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not less than 75% of the Offer shall be available for allocation ... to QIBs"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not more than 15% of the Offer shall be available for allocation ... Non-Institutional"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 10,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not more than 10% of the Offer shall be available for allocation to Retail Individual Investors"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 3607560000,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Total Offer size at Cap Price of ₹ 191: 3,607.56 (₹ in million)",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 3519200000,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Total Offer size at Floor Price of ₹ 181: 3,519.20 (₹ in million)",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 2,
+   "evidence": "MUFG Intime India Private Limited (Formerly Link Intime India Private Limited)"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "Equirus Capital Limited",
+    "JM Financial Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_FOODLINK.pdf",
+   "page": 1,
+   "evidence": "Equirus Capital Limited (formerly known as Equirus Capital Private Limited) and JM Financial Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 52298600,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 113,
+   "evidence": "52,298,600 Equity Shares of face value of ₹ 2 each"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 33155985,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 141,
+   "evidence": "Total 33,155,985 63.40 (Promoter and Promoter Group)"
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 63.4,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 141,
+   "evidence": "Total 33,155,985 63.40 (Promoter and Promoter Group)"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 3771930000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "3,771.93",
+   "image": true
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 4508610000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "4,508.61",
+   "image": true
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 5674990000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "5,674.99",
+   "image": true
+  },
+  {
+   "id": "fin.revenue@6M2026-09",
+   "value": 2198250000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "2,198.25",
+   "image": true
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 5722560000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Total income (I) 5,722.56",
+   "image": true
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 131790000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Finance costs 131.79",
+   "image": true
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 410150000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Depreciation and amortisation expenses 410.15",
+   "image": true
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 120310000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Profit / (Loss) before tax 120.31",
+   "image": true
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 289960000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Profit / (Loss) before tax 289.96",
+   "image": true
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": -153520000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "(153.52)",
+   "image": true
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 142610000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "142.61",
+   "image": true
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 291070000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "291.07",
+   "image": true
+  },
+  {
+   "id": "fin.pat@6M2026-09",
+   "value": -161500000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "(161.50)",
+   "image": true
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 5.58,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Basic 5.58"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 5.48,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 314,
+   "evidence": "Diluted 5.48"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 4543160000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "TOTAL ASSETS 4,543.16",
+   "image": true
+  },
+  {
+   "id": "fin.totalAssets@6M2026-09",
+   "value": 4439940000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "TOTAL ASSETS 4,439.94",
+   "image": true
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 2293540000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Total equity 2,293.54",
+   "image": true
+  },
+  {
+   "id": "fin.totalEquity@FY2024",
+   "value": 795900000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Total equity 795.90",
+   "image": true
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 83750000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Non-current borrowings 83.75",
+   "image": true
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 159130000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Current borrowings 159.13",
+   "image": true
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 177380000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Inventories 177.38",
+   "image": true
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 600470000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Trade receivables 600.47",
+   "image": true
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 231270000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 313,
+   "evidence": "Cash and cash equivalents 231.27 (other bank balances 53.05)",
+   "image": true,
+   "accept": [
+    284320000
+   ]
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 233520000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 315,
+   "evidence": "Net cash generated from operating activities 233.52",
+   "image": true
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 439930000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 315,
+   "evidence": "Net cash generated from operating activities 439.93",
+   "image": true
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 299070000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 315,
+   "evidence": "Net cash generated from operating activities 299.07",
+   "image": true
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -594250000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 315,
+   "evidence": "Net cash used in investing activities (594.25)",
+   "image": true
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 784330000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 182,
+   "evidence": "EBITDA 784.33"
+  },
+  {
+   "id": "kpi.ebitda@6M2026-09",
+   "value": 161540000,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 182,
+   "evidence": "EBITDA 161.54"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 13.82,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 182,
+   "evidence": "EBITDA Margin 13.82%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 5.09,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 182,
+   "evidence": "Profit/ (Loss) After Tax Margin 5.09%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 34.85,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "AT THE UPPER END OF THE PRICE BAND IS AS HIGH AS 34.85 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 33.03,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "AT THE LOWER END OF THE PRICE BAND IS 33.03 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 10.81,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 181,
+   "evidence": "Weighted Average 10.81%"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 3.23,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 180,
+   "evidence": "Weighted Average 3.23 3.17"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 3.17,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 180,
+   "evidence": "Weighted Average 3.23 3.17"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 44.0,
+   "file": "Foodlink F&B Holdings (India) Limited - Red Herring Prospectus.pdf",
+   "page": 181,
+   "evidence": "As at March 31, 2026 44.00"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 11909030000,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalisation at Cap Price 11,909.03 (₹ in million)",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 11386050000,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalisation at Floor Price 11,386.05 (₹ in million)",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-25",
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "Date: November 25 2026; IPO committee meeting held on November 25, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 191,
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor Allocation Price of ₹ 191/- per Equity Share",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 8499483,
+   "file": "POSTANCHOR_PARAMETERS_FOODLINK.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 84,99,483 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 1623401253,
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "Total 84,99,483 100.00% 1,62,34,01,253",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 12,
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "twelve anchor investors listed (Sr. No. 1 to 12)",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 1439802,
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "14,39,802 Equity Shares (i.e., 16.94% of the total allocation to Anchor Investors) were allocated to 1 domestic mutual fund",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 16.94,
+   "file": "Anchor Intimation Letter.pdf",
+   "page": 1,
+   "evidence": "14,39,802 Equity Shares (i.e., 16.94% of the total allocation to Anchor Investors)",
+   "image": true
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 18887738,
+   "atFloor": 19443116,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Total Offer size 1,88,87,738 (cap) / 1,94,43,116 (floor)"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "atCap": 10052356,
+   "atFloor": 10607734,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue 1,00,52,356 (cap) / 1,06,07,734 (floor)"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "atCap": 62350956,
+   "atFloor": 62906334,
+   "file": "FOODLINK Price Band ad.pdf",
+   "page": 1,
+   "evidence": "6,23,50,956 (cap) / 6,29,06,334 (floor)"
+  }
+ ]
+}

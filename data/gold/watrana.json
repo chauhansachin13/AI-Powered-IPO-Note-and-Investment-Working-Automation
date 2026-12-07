@@ -1,0 +1,534 @@
+{
+ "caseId": "watrana-rentals-sme-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-18",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round D, written before the engine was run on it). Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan or the text layer cannot be read ('image': true). Money is in rupees (the issuer reports in lakhs), percentages are percent numbers. 'accept' lists other readings that are also correct; 'derived' marks a value an analyst adds up from printed lines. The issue is a fresh issue of a fixed number of shares, so share counts do not depend on the price. The offer size and market capitalisation at the cap and floor are not printed in any of the documents, so they are not in this set. The corrigendum in the advertisement only corrects an auditor's UDIN and the wording of the QIB portion (50% of the net issue), so no value here changes. The issuer reports no gross margin or working capital days.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Watrana Rentals Limited",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "WATRANA RENTALS LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U74999DL2019PLC357671",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Corporate Identification Number: U74999DL2019PLC357671"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-11",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Dated: November 11, 2026"
+  },
+  {
+   "id": "issue.totalOfferShares",
+   "value": 4902000,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue of up to 49,02,000 Equity Shares of face value of ₹ 10 each (no offer for sale)"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "value": 4902000,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue of up to 49,02,000 Equity Shares of face value of ₹ 10 each"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Equity Shares of face value of ₹ 10 each"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 232,
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "Rs. 232 to Rs. 245 per equity share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 245,
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "Rs. 232 to Rs. 245 per equity share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 600,
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "600 Equity Shares and in multiples thereof"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-18",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "ANCHOR INVESTOR BID/ISSUE OPENS/CLOSES ON: WEDNESDAY, NOVEMBER 18, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-11-19",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "BID/ISSUE OPENS ON: THURSDAY, NOVEMBER 19, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-11-23",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "BID/ISSUE CLOSES ON: MONDAY, NOVEMBER 23, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not more than 50% of the Net Issue shall be available for allocation on a proportionate basis to QIBs"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 15% of the Net Issue shall be available for allocation ... to Non-Institutional Investors"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 35% of the Net Issue shall be available for allocation to Individual Investors"
+  },
+  {
+   "id": "issue.marketMaker",
+   "value": "Basan Equity Broking Limited",
+   "file": "RHP.pdf",
+   "page": 74,
+   "evidence": "Market Making Agreement dated October 30, 2026, with the following Market Maker: Basan Equity Broking Limited"
+  },
+  {
+   "id": "issue.marketMakerShares",
+   "value": 252000,
+   "file": "RHP.pdf",
+   "page": 57,
+   "evidence": "Market Maker Reservation Portion Up to 2,52,000 Equity Shares"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "Oneview Corporate Advisors Private Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Managers Oneview Corporate Advisors Private Limited"
+  },
+  {
+   "id": "issue.registrar",
+   "value": "Maashitla Securities Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue Maashitla Securities Private Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 11438500,
+   "file": "RHP.pdf",
+   "page": 78,
+   "evidence": "Issued, subscribed and paid-up equity share capital before the Issue 1,14,38,500 Equity Shares of Rs. 10/- each"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 16340500,
+   "file": "RHP.pdf",
+   "page": 78,
+   "evidence": "1,14,38,500 before the Issue plus the fresh issue of up to 49,02,000 Equity Shares (the RHP leaves the post-issue line blank)",
+   "derived": "1,14,38,500 + 49,02,000"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 11438500,
+   "file": "RHP.pdf",
+   "page": 83,
+   "evidence": "Total (A) + (B) 1,14,38,500 100% (promoters alone 1,14,38,460, 99.99%)",
+   "accept": [
+    11438460
+   ]
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 100,
+   "file": "RHP.pdf",
+   "page": 83,
+   "evidence": "Total (A) + (B) 1,14,38,500 100% (promoters alone 99.99%)",
+   "accept": [
+    99.99
+   ]
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 1301162000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Revenue from Operations 13,011.62 (₹ In Lakhs)"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 1794780000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Revenue from Operations 17,947.80"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 2113583000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Revenue from Operations 21,135.83"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 534691000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Revenue from Operations 5,346.91 (period ended June 30, 2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 2116941000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Total Income (A) 21,169.41"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 99114000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Finance costs 991.14"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 160001000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Depreciation and Amortization Expense 1,600.01"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 328468000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit before tax (C-D) 3,284.68"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 391795000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit before tax (C-D) 3,917.95"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 180503000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit after tax for the period/year (E-F) 1,805.03"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 244320000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit after tax for the period/year (E-F) 2,443.20"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 291592000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit after tax for the period/year (E-F) 2,915.92"
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 76819000,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "Profit after tax for the period/year (E-F) 768.19"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 29.13,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "i. Basic 29.13"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 29.13,
+   "file": "RHP.pdf",
+   "page": 226,
+   "evidence": "ii. Diluted 29.13"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 2870667000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "T O T A L 28,706.67"
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 3017140000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "T O T A L 30,171.40"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 855537000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Share Capital 1,001.00 plus Reserves & Surplus 7,554.37",
+   "derived": "1,001.00 + 7,554.37"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 631771000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Long-term Borrowings 6,317.71"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 1009059000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Short Term Borrowings 10,090.59"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 26232000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Inventories 262.32"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 380188000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Trade Receivables 3,801.88"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 23182000,
+   "file": "RHP.pdf",
+   "page": 225,
+   "evidence": "Cash and Bank Balances 231.82 (cash and cash equivalents 152.19)",
+   "accept": [
+    15219000
+   ]
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 322494000,
+   "file": "RHP.pdf",
+   "page": 227,
+   "evidence": "Net Cash Flow from/(used in) Operating Activities: (A) 3,224.94"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 341705000,
+   "file": "RHP.pdf",
+   "page": 227,
+   "evidence": "Net Cash Flow from/(used in) Operating Activities: (A) 3,417.05"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 486788000,
+   "file": "RHP.pdf",
+   "page": 227,
+   "evidence": "Net Cash Flow from/(used in) Operating Activities: (A) 4,867.88"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -913879000,
+   "file": "RHP.pdf",
+   "page": 227,
+   "evidence": "Net Cash Flow from/(used in) Investing Activities: (B) (9,138.79)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 650072000,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "EBITDA 6,500.72"
+  },
+  {
+   "id": "kpi.ebitda@3M2026-06",
+   "value": 181321000,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "EBITDA 1,813.21"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 30.76,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "EBITDA Margin 30.76%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 13.8,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "PAT Margin 13.80%"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 41.08,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "RoE(%) 41.08%"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 19.06,
+   "file": "RHP.pdf",
+   "page": 110,
+   "evidence": "RoCE (%) 19.06%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 8.41,
+   "file": "FE-13112026-Delhi.pdf",
+   "page": 1,
+   "evidence": "AT THE UPPER END OF THE PRICE BAND (i.e. CAP PRICE) IS 8.41 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 7.96,
+   "file": "FE-13112026-Delhi.pdf",
+   "page": 1,
+   "evidence": "AT THE LOWER END OF THE PRICE BAND (i.e. FLOOR PRICE) IS 7.96 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 76.81,
+   "file": "RHP.pdf",
+   "page": 108,
+   "evidence": "Highest 76.81"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 16.07,
+   "file": "RHP.pdf",
+   "page": 108,
+   "evidence": "Lowest 16.07"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 46.44,
+   "file": "RHP.pdf",
+   "page": 108,
+   "evidence": "Average 46.44"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 40.89,
+   "file": "RHP.pdf",
+   "page": 108,
+   "evidence": "Weighted Average 40.89"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 25.71,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "Basic and Diluted (₹) Weighted Average 25.71"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 25.71,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "Basic and Diluted (₹) Weighted Average 25.71"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 85.47,
+   "file": "RHP.pdf",
+   "page": 108,
+   "evidence": "Financial Year ended March 31, 2026 85.47"
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-18",
+   "file": "Company Letter - Watrana.pdf",
+   "page": 1,
+   "evidence": "Date: November 18, 2026; Board meeting held on November 18, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 245,
+   "file": "Company Letter - Watrana.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor allocation price Rs. 245/- per equity share",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 1386000,
+   "file": "POSTANCHOR_PARAMETERS_WATRANA.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 13,86,000 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 339570000,
+   "file": "Company Letter - Watrana.pdf",
+   "page": 2,
+   "evidence": "Total 13,86,000 100.00 33,95,70,000",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 8,
+   "file": "Company Letter - Watrana.pdf",
+   "page": 2,
+   "evidence": "eight anchor investors listed (SR NO. 1 to 8)",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 408600,
+   "file": "Company Letter - Watrana.pdf",
+   "page": 2,
+   "evidence": "4,08,600 equity shares (i.e. 29.48% of the total allocation to anchor investors) were allocated to one (1) domestic mutual fund",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 29.48,
+   "file": "Company Letter - Watrana.pdf",
+   "page": 2,
+   "evidence": "4,08,600 equity shares (i.e. 29.48% of the total allocation to anchor investors)",
+   "image": true
+  }
+ ],
+ "priceDependent": []
+}

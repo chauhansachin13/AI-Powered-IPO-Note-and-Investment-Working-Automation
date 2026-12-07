@@ -24,6 +24,10 @@ public/tesseract/
 data/sources/**/*Form.pdf
 data/sources/**/*_GID.pdf
 data/sources/**/GID_*.pdf
+data/sources/**/*-GID.pdf
+data/sources/**/*_GID_*.pdf
+data/sources/**/*FORM.pdf
+data/sources/**/*form.pdf
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Bengaluru*
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chandigarh*
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chennai*
