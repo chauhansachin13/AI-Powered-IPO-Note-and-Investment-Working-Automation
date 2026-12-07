@@ -296,7 +296,7 @@ interface NameRun {
 }
 
 /** a line that begins with one of these carries on a name begun above it */
-const NAME_ENDING = /^(?:Limited|Ltd\.?|LLP|LLC|PLC|Inc\.?|L\.P\.|Pvt\.?|Scheme)\b/i;
+const NAME_ENDING = /^(?:Private\s+Limited|Limited|Ltd\.?|LLP|LLC|PLC|Inc\.?|L\.P\.|Pvt\.?|Scheme)\b/i;
 /** the heading of the name column, or a sentence of the letter, in the name column */
 const NOT_A_NAME = /^(?:Name\b|S\.?\s?No\b|Sr\.?\s?No\b|Sl\.?\s?No\b|Out of the total|All capitali[sz]ed|Set forth)|\bName of\b/i;
 const lineText = (l: VLine) =>
@@ -328,8 +328,15 @@ function nameRuns(region: Region, work: PageWork[]): NameRun[] {
       // a speck the scan read as a word: far smaller than the page's text
       return /[A-Za-z0-9]/.test(x.text) && !(x.k === 0 && x.h < 0.45 * w.H);
     });
-    // the serial numbers stand left of where the names begin
-    const nameLeft = Math.min(Infinity, ...ws.filter((x) => /[A-Za-z]{3}/.test(x.text)).map((x) => x.x0));
+    // on a page with a text layer, a line with words past the name column that carries no figures
+    // of a row is a heading or a sentence running across the columns
+    const figLines = new Set([...figureWords].map((x) => x.line));
+    const acrossLine = (li: number) => !scanned && !figLines.has(li) && w.words.some((x) => x.line === li && (x.x0 + x.x1) / 2 >= nameRight && !figureWords.has(x) && /[A-Za-z]{3}/.test(x.text));
+    // the serial numbers stand left of where the names begin, measured on the table's own lines
+    // (between its first and last row) so that a sentence above it does not move the edge
+    const nameWord = (x: Word) => /[A-Za-z]{3}/.test(x.text) && !acrossLine(x.line);
+    const within = ws.filter((x) => nameWord(x) && w.cy(x) <= rows[0].c + 0.5 * w.H && w.cy(x) >= rows[rows.length - 1].c - 0.5 * w.H);
+    const nameLeft = Math.min(Infinity, ...(within.length ? within : ws.filter(nameWord)).map((x) => x.x0));
     ws = ws.filter((x) => !(x.x1 <= nameLeft - 0.5 && (SERIAL.test(x.text) || (x.text.match(/[A-Za-z0-9]/g) ?? []).length < 2)));
     // printed lines: words whose centres lie within half a text height of each other
     ws.sort((a, b) => w.cy(b) - w.cy(a));
@@ -358,11 +365,7 @@ function nameRuns(region: Region, work: PageWork[]): NameRun[] {
       return solid || sure;
     });
     // headings, and on a page with a text layer words running on past the name column, are not names
-    for (const k of lines) {
-      const ids = new Set(k.words.map((x) => x.line));
-      const across = !scanned && w.words.some((x) => ids.has(x.line) && (x.x0 + x.x1) / 2 >= nameRight && !figureWords.has(x) && /[A-Za-z]{3}/.test(x.text));
-      if (across || NOT_A_NAME.test(lineText(k))) k.stop = true;
-    }
+    for (const k of lines) if (k.words.some((x) => acrossLine(x.line)) || NOT_A_NAME.test(lineText(k))) k.stop = true;
     // each row's figures stand on one of these lines, or on a line of their own
     for (const r of rows) {
       const k = lines.filter((l) => !l.row && !l.stop && Math.abs(l.c - r.c) <= 0.45 * w.H).sort((a, b) => Math.abs(a.c - r.c) - Math.abs(b.c - r.c))[0];
