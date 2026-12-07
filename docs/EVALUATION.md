@@ -21,6 +21,8 @@ A value counts as correct only if it equals the gold value exactly (money in rup
 
 The gold set also records one known OCR misread. The Jansatta (Hindi) advertisement prints an average peer P/E of 81.62, and OCR reads it as 84.62. The page image confirms 81.62. The test expects that reading to be set aside as a misread, because the RHP, read from its text layer, states 81.62. It must not become a conflict, and it must not be used.
 
+The Kannada edition (Vishwavani) is read with Kannada and English OCR; the advertisement in it is printed in English. It prints the same P/E at the cap and floor (78.83 and 74.89, checked on the page image). Its OCR readings of these two figures have a higher confidence than those of the Financial Express edition, so the two values now cite the Vishwavani page, and their gold entries list it as an accepted alternative.
+
 **Result: 102/102 values read correctly, 102/102 citing the expected page.**
 
 Coverage beyond the gold set is reported from the whole field catalogue: 350 fields, 331 applicable, 323 with a value, 212 confirmed by two independent sources. Missing: 1 critical field (post-issue promoter holding, not stated in the documents; a calculation is offered, not filled in) and 1 non-critical field (the outstanding litigation summary). Mandatory coverage is 99.3%.
@@ -58,7 +60,7 @@ The Mainboard template has 16 applicable sections. A section counts as filled wh
 There is no measured baseline from the bank's desk, so the gain is an estimate with stated assumptions. The report prints the assumptions, and they can be changed on the command line.
 
 - **Done by hand:** finding, entering and noting the page of each value (2 minutes × 323); building and checking each calculation (2 minutes × 129); reading a policy clause and recording the check (6 minutes × 13); drafting each note section (15 minutes × 16). About 20 hours.
-- **With VeriIPO:** the measured machine time (8.4 minutes including OCR in the run in the report, made while the laptop was busy with other work; 4 to 5 minutes on an idle laptop), plus people working through each open exception (4 minutes × 16), approving each section (3 minutes × 16) and spot-checking 10% of the values against the page (1 minute × 33). About 2.6 hours.
+- **With VeriIPO:** the measured machine time (6.2 minutes including OCR in the run in the report, with other apps running on the laptop), plus people working through each open exception (4 minutes × 16), approving each section (3 minutes × 16) and spot-checking 10% of the values against the page (1 minute × 33). About 2.5 hours.
 
 Estimated gain: about 87%. If the manual times were half of those assumed, the gain would still be about 75%. Writing the recommendation is the analyst's work in both cases, so it is not counted.
 
@@ -132,6 +134,8 @@ That is 69 values: Tonbo 3, Crystal 8, EAAA 13 and Maxwell 45, each checked by h
 More calculations also brought up 10 differences from figures the issuers report: Crystal's EBITDA and EBITDA margin for FY2025 (₹315.10 crore calculated, ₹315.28 crore reported) and its ROCE in all four periods, and Maxwell's ROCE in all four periods. They are listed as exceptions for a person to check, not adjusted. Issuers define such measures in their own way (Maxwell's RHP, for example, defines capital employed as tangible net worth plus total debt plus deferred tax liability), so for growth, margin, return, leverage, liquidity and efficiency measures the exception now says that the issuer may define the measure differently and gives the formula VeriIPO used. The formula labels no longer say "(issuer definition)": they are VeriIPO's own formulas.
 
 When a reader sees a value but does not use it (a total row it cannot read, an amount where a share count was expected, a table with two candidate rows), the missing-field exception now quotes the reader's note, so the analyst knows where to look. For example, Crystal's anchor allocation exceptions say that the total row on page 2 of the allocation letter could not be read.
+
+Three price band advertisements in regional papers were registered but not read: Tonbo's in Vishwavani (Kannada), EAAA's in Navshakti (Marathi) and Maxwell's in Financial Express Gujarati. No OCR data for these languages was bundled, so their scanned pages were not read at all. The page images show that all three print the advertisement in English under the paper's own masthead (so does Jansatta, the Hindi edition). Kannada OCR data (1.9 MB) is now bundled, and the Kannada edition is read with Kannada and English OCR. A regional edition with no data for its language is now read with English OCR; text in the regional script is still not read. Vishwavani gives 19 readings, Navshakti 15 and Financial Express Gujarati 3 (OCR read its rupee signs as "X", and its P/E sentence uses a wording the reader does not know yet; these values are read from other documents). Every figure and date agrees with the other sources and was checked on its page. No value changed and no exception was added; the values gain one more agreeing source, and the scores did not move.
 
 ## What is not measured here
 

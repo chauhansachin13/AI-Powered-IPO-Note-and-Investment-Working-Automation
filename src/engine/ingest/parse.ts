@@ -15,8 +15,10 @@ export interface ParseOptions {
 
 const LANG_HINTS: [RegExp, string | null, string][] = [
   [/jansatta|hindi|navbharat|dainik|amar\s*ujala|rashtriya\s*sahara/i, 'hin+eng', 'Hindi edition: OCR in Hindi and English'],
-  [/vishwavani|kannada|prajavani|vijay\s*karnataka|udayavani/i, null, 'Kannada edition: Kannada OCR data is not installed, so no values are read from it'],
-  [/marathi|loksatta|sakal|gujarat|sandesh|tamil|telugu|bengali|anandabazar|malayalam/i, null, 'Regional-language edition: OCR language data is not installed, so no values are read from it'],
+  [/vishwavani|kannada|prajavani|vijay\s*karnataka|udayavani/i, 'kan+eng', 'Kannada edition: OCR in Kannada and English'],
+  // Regional editions often print the advertisement itself in English under a regional masthead,
+  // so without data for the language the scanned pages are still read with English OCR.
+  [/marathi|loksatta|sakal|gujarat|sandesh|tamil|telugu|bengali|anandabazar|malayalam/i, 'eng', 'Regional-language edition: no OCR data for its language is bundled, so scanned pages are read with English OCR and text in the regional script is not read'],
 ];
 
 export function ocrLanguageFor(fileName: string): { lang: string | null; note: string | null } {

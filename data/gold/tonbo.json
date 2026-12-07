@@ -74,8 +74,8 @@
     { "id": "kpi.workingCapitalDays@FY2026", "value": 517, "file": "tonbo_rhp.pdf", "page": 149, "evidence": "517" },
     { "id": "kpi.orderBook@FY2026", "value": 2790160000, "file": "tonbo_rhp.pdf", "page": 149, "evidence": "2,790.16" },
 
-    { "id": "val.peAtCap", "value": 78.83, "file": "TIIL_Price Band Ad_FE_12.10.2026.pdf", "page": 1, "evidence": "78.83" },
-    { "id": "val.peAtFloor", "value": 74.89, "file": "TIIL_Price Band Ad_FE_12.10.2026.pdf", "page": 1, "evidence": "74.89" },
+    { "id": "val.peAtCap", "value": 78.83, "file": "TIIL_Price Band Ad_FE_12.10.2026.pdf", "page": 1, "evidence": "78.83", "alsoIn": ["TIIL_Price Band Ad_Vishwavani_12.10.2026_compressed.pdf p.1"] },
+    { "id": "val.peAtFloor", "value": 74.89, "file": "TIIL_Price Band Ad_FE_12.10.2026.pdf", "page": 1, "evidence": "74.89", "alsoIn": ["TIIL_Price Band Ad_Vishwavani_12.10.2026_compressed.pdf p.1"] },
     { "id": "val.peerPeHigh", "value": 117.74, "file": "tonbo_rhp.pdf", "page": 144, "evidence": "the highest P/E ratio" },
     { "id": "val.peerPeLow", "value": 45.7, "file": "tonbo_rhp.pdf", "page": 144, "evidence": "the lowest P/E ratio is 45.70" },
     { "id": "val.peerPeAvg", "value": 81.62, "file": "tonbo_rhp.pdf", "page": 144, "evidence": "average P/E ratio is 81.62", "alsoIn": ["TIIL_Price Band Ad_FE_12.10.2026.pdf p.1"], "ocrMisread": { "file": "TIIL_Price Band Ad_Jansatta_12.10.2026.pdf", "page": 1, "read": 84.62, "printed": 81.62 } },

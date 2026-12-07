@@ -23,7 +23,7 @@ From `npm run eval -- --cold` (full report: [docs/evaluation-results.md](docs/ev
 | IC note sections filled | 90% or more | 93.8% (15 of 16) |
 | Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 87% |
 
-The case has 14 documents and 607 pages; 21 scanned pages are read by OCR. A full run with OCR takes 4 to 5 minutes on an idle laptop (8.4 minutes in the run in the report, made while the laptop was busy with other work). Recomputing the case after a review action takes well under a second.
+The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with OCR took 6.2 minutes in the run in the report, with other apps running on the laptop. Recomputing the case after a review action takes well under a second.
 
 ### On IPOs not used to build it
 
@@ -54,7 +54,7 @@ These come from the idea pitch, and the code keeps them:
 
 | Step | In VeriIPO |
 |---|---|
-| 1. Read every document | Each file is registered with an ID, SHA-256 checksum, version, owner, confidentiality level and hierarchy rank. Text and tables are read page by page; scanned pages (the policy extract, newspaper ads) go through OCR. Hindi pages use Hindi OCR. Market data is taken from snapshots with the time retrieved and the "data as of" time; a snapshot is used only after a reviewer approves it. |
+| 1. Read every document | Each file is registered with an ID, SHA-256 checksum, version, owner, confidentiality level and hierarchy rank. Text and tables are read page by page; scanned pages (the policy extract, newspaper ads) go through OCR. The Hindi and Kannada newspaper editions are read with Hindi or Kannada OCR together with English, and other regional editions with English OCR (the papers in these cases print the advertisement itself in English). Market data is taken from snapshots with the time retrieved and the "data as of" time; a snapshot is used only after a reviewer approves it. |
 | 2. Find facts with proof | 350 fields (issuer, rating, issue, capital, financials for three years and the stub period, KPIs, valuation, anchor book, risks, policy thresholds, exposure). Each value keeps its unit, period, source page, highlighted line and confidence. |
 | 3. Catch conflicts and gaps | Values from different sources are compared at the precision each source prints. Readings published after the appraisal date, or from unapproved snapshots, are set aside, and the reason is kept. Exception types: missing field, conflict, stale or post-dated data, unsupported calculation, low confidence, OCR reading set aside, source not approved, policy breach, policy uncertain. |
 | 4. Calculate and check the policy | 141 calculations (growth, margins, returns, leverage, working capital, valuation against peers, anchor book, the bank's proposed investment and limits). Each one shows its formula, inputs, period and sources. Issuer-reported KPIs are recalculated and compared. 13 policy rules: the 7 from the pitch plus issuer, annual, direct and aggregate capital market exposure (CME), IPO book and data-age limits. Each rule reads its threshold and clause from the ingested policy and gives pass, fail, conditional or manual review. A mandatory check in manual review withholds the overall conclusion. |
@@ -102,7 +102,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 173 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
+npm test             # 175 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell   # score the three other IPOs against their hand-checked values
 npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)
@@ -146,7 +146,7 @@ Changes from the idea pitch:
 
 ## Limits and next steps
 
-- The Kannada advertisement (Vishwavani) is registered but not read: no Kannada OCR model is bundled.
+- OCR data is bundled for English, Hindi and Kannada only. An advertisement printed in another regional script (Marathi, Gujarati, Tamil and so on) would not be read; the regional editions in these cases print it in English, so they are read.
 - The abridged prospectus is registered but gives no values; its figures repeat the RHP.
 - The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.

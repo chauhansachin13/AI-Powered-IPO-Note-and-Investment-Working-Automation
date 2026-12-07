@@ -175,6 +175,17 @@ describe('gold set: extraction accuracy and traceability', () => {
     expect(pre.exceptions.some((e) => e.id === 'recalc:totalDebt@3M2026-06')).toBe(false);
   });
 
+  it('reads the Kannada edition of the price band advertisement with Kannada and English OCR', () => {
+    const ad = data.docs.find((d) => /Vishwavani/.test(d.fileName))!;
+    expect(ad.ocrPages).toHaveLength(6);
+    const read = data.candidates.filter((c) => c.citation.docId === ad.docId);
+    expect(Object.fromEntries(read.map((c) => [c.fieldKey, c.value]))).toMatchObject({
+      'issue.priceBandLow': 665, 'issue.priceBandHigh': 700, 'issue.lotSize': 21, 'val.peAtCap': 78.83, 'val.peAtFloor': 74.89, 'issue.openDate': '2026-10-15',
+    });
+    // the edition adds an agreeing source to each value it prints, never a conflict
+    for (const c of read) expect(pre.fields[c.period ? `${c.fieldKey}@${c.period}` : c.fieldKey]?.status, c.fieldKey).toBe('validated');
+  });
+
   it("quotes the reader's note when a field it saw a reading for is left unfilled", () => {
     const rhp = data.docs.find((d) => d.docType === 'RHP')!;
     expect(pre.exceptions.find((e) => e.id === 'missing:risk.litigation')!.detail).toMatch(/^Not found in any ingested source/);

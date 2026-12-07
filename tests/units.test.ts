@@ -13,7 +13,7 @@ import { DEFAULT_PARAMS, checkParameters, describeParameters, formatParam } from
 import { periodName } from '../src/engine/catalog/periods';
 import { plural, sentences } from '../src/engine/util/text';
 import { computeMetrics } from '../src/engine/calc/metrics';
-import { parseDocument } from '../src/engine/ingest/parse';
+import { ocrLanguageFor, parseDocument } from '../src/engine/ingest/parse';
 import { canonicalJson, hashChain, recordedOnEarlierCopy, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import { canSee, maxLevel } from '../src/engine/security/access';
 import type { ReviewEvent, SourceDocument } from '../src/engine/types';
@@ -369,6 +369,20 @@ describe('public-data snapshot files', () => {
     await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', fields: [] }))).rejects.toThrow(/retrieval time/);
     await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', retrievedAt: 'yesterday', fields: [] }))).rejects.toThrow(/retrieval time/);
     await expect(parseDocument(doc(), bytes({ kind: 'public-snapshot', retrievedAt: '2026-10-14T09:00:00+05:30' }))).rejects.toThrow(/no values/);
+  });
+});
+
+describe('OCR language by newspaper edition', () => {
+  it('reads Hindi and Kannada editions with their own data and English, and other regional editions with English', () => {
+    expect(ocrLanguageFor('TIIL_Price Band Ad_FE_12.10.2026.pdf')).toEqual({ lang: 'eng', note: null });
+    expect(ocrLanguageFor('TIIL_Price Band Ad_Jansatta_12.10.2026.pdf').lang).toBe('hin+eng');
+    expect(ocrLanguageFor('TIIL_Price Band Ad_Vishwavani_12.10.2026_compressed.pdf').lang).toBe('kan+eng');
+    // these papers print the advertisement in English under a Marathi or Gujarati masthead
+    for (const f of ['NAVSHAKTI-MUMBAI-MARATHI-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf', 'FE Gujarati-271026-FEG-AHD.pdf']) {
+      const r = ocrLanguageFor(f);
+      expect(r.lang, f).toBe('eng');
+      expect(r.note, f).toMatch(/English OCR/);
+    }
   });
 });
 
