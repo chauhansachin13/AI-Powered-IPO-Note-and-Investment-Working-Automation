@@ -22,6 +22,7 @@ import {
   searchFlat,
   TextHit,
 } from './common';
+import { BlockPart, PeerTable, readPeerTable } from './peers';
 import { extractKpiTable, extractStatementRows, readStatementTables } from './statements';
 
 const sec = (re: RegExp) => ({ section: re });
@@ -638,8 +639,9 @@ function basisForOfferPrice(ctx: ExtractContext) {
   const H_PEERS = heading('Comparison of accounting ratios', true);
   const H_KPI = heading('Key Performance Indicators', true);
   const peerPe: { key: string; v: number; raw: string; page: ParsedPage; ln: Line }[] = [];
-  const peerRows: { cells: (string | number | null)[]; page: ParsedPage; lines: any[] }[] = [];
-  let currentPeer: { cells: (string | number | null)[]; page: ParsedPage; lines: any[] } | null = null;
+  // the lines under each "Comparison of accounting ratios" heading, page by page (a sentence that
+  // quotes the heading starts a block too; the table is read from the first block that holds one)
+  const peerBlocks: BlockPart[][] = [];
   let epsCombined = false;
   for (const page of pages) {
     for (const ln of page.lines) {
@@ -652,15 +654,18 @@ function basisForOfferPrice(ctx: ExtractContext) {
       else if (H_PEERPE.test(t)) block = 'peerpe';
       else if (H_RONW.test(t)) block = 'ronw';
       else if (H_NAV.test(t)) block = 'nav';
-      else if (H_PEERS.test(t)) block = 'peers';
-      else if (H_KPI.test(t) || /^Source:/i.test(t)) {
-        if (block === 'peers' && currentPeer) {
-          peerRows.push(currentPeer);
-          currentPeer = null;
-        }
-        if (H_KPI.test(t)) block = null;
-      }
+      else if (H_PEERS.test(t)) {
+        block = 'peers';
+        peerBlocks.push([]);
+        continue;
+      } else if (H_KPI.test(t)) block = null;
       if (!block) continue;
+      if (block === 'peers') {
+        const parts = peerBlocks[peerBlocks.length - 1];
+        if (!parts.length || parts[parts.length - 1].page !== page) parts.push({ page, lines: [] });
+        parts[parts.length - 1].lines.push(ln);
+        continue;
+      }
       if (block === 'eps' && /\bBasic\s*(?:\/|&|and)\s*Diluted EPS\b/i.test(t)) epsCombined = true;
       if (block === 'peerpe') {
         // "Highest 31.20", "Lowest (Gaja Alternative Asset Management Limited) 20.24", "Average 39.89"
@@ -713,42 +718,33 @@ function basisForOfferPrice(ctx: ExtractContext) {
           const pk = periodFromRowDate(nm[1].replace(/,(?=\d{4})/, ', '));
           if (pk) add(ctx, 'val.navPerShare', parseNumber(nm[2]).value, { period: pk, raw: nm[2], page, excerpt: `Basis for Offer Price (e) NAV per share — ${t}`, bbox: box, locator: 'Basis for Offer Price: net asset value per share', confidence: confidenceForPage(page, 0.95), method: 'table', precision: 0.01 });
         }
-      } else if (block === 'peers') {
-        const tokens = t.split(/\s+/);
-        const numericIdx = tokens.map((x, i) => (/^\(?-?[\d,]+(\.\d+)?\)?$|^NA$/i.test(x) ? i : -1)).filter((i) => i >= 0);
-        if (numericIdx.length >= 6) {
-          if (currentPeer) peerRows.push(currentPeer);
-          const firstNum = numericIdx[0];
-          const head = tokens.slice(0, firstNum);
-          const basis = head.find((x) => /^(Consolidated|Standalone)$/i.test(x)) ?? null;
-          const name = head.filter((x) => !/^(Consolidated|Standalone)$/i.test(x)).join(' ');
-          const nums = tokens.slice(firstNum).map((x) => (/^NA$/i.test(x) ? null : parseNumber(x).value));
-          currentPeer = { cells: [name, basis, ...nums.slice(0, 8)], page, lines: [ln] };
-        } else if (currentPeer && /^[A-Z(]/.test(t) && t.length < 40 && !/^(Name of|Source|Notes?)\b/i.test(t)) {
-          currentPeer.cells[0] = `${currentPeer.cells[0]} ${t}`.trim();
-          currentPeer.lines.push(ln);
-        }
       }
     }
   }
-  if (currentPeer) peerRows.push(currentPeer);
-  if (peerRows.length >= 2) {
-    const rows = peerRows.map((r) => {
-      const name = String(r.cells[0]).replace(/^Our(?: Company)?$/i, 'Issuer (this company)').replace(/\s+/g, ' ');
-      return [name, ...r.cells.slice(1)];
-    });
-    const peers: TableValue = {
-      columns: ['Company', 'Basis', 'Revenue from operations (₹ mn)', 'Face value (₹)', 'Closing price (₹)', 'P/E (x)', 'EPS basic (₹)', 'EPS diluted (₹)', 'RoNW (%)', 'NAV per share (₹)'],
-      rows,
-    };
+  // listed peers: every figure under the heading the document prints above it
+  const issuer = ctx.out.find((c) => c.fieldKey === 'issuer.name');
+  let peerTable: PeerTable | null = null;
+  for (const parts of peerBlocks) {
+    const read = readPeerTable(parts, issuer && typeof issuer.value === 'string' ? issuer.value : null);
+    if (read && read.rows.length >= 2) {
+      peerTable = read;
+      break;
+    }
+  }
+  if (peerTable) {
+    const { rows } = peerTable;
+    const iPe = peerTable.columns.findIndex((c) => c.kind === 'pe');
+    const peers: TableValue = { columns: peerTable.columns.map((c) => c.label), rows };
     add(ctx, 'val.peers', peers, {
       raw: `${rows.length} rows`,
-      page: peerRows[0].page,
-      excerpt: rows.map((r) => `${r[0]} P/E ${r[5] ?? 'NA'}`).join('; '),
-      bbox: lineBox(peerRows.flatMap((r) => r.lines.filter((l: any) => r.page === peerRows[0].page))),
+      page: peerTable.page,
+      excerpt: rows.map((r) => (iPe >= 0 ? `${r[0]} P/E ${r[iPe] ?? 'NA'}` : String(r[0]))).join('; '),
+      bbox: lineBox(peerTable.lines),
       locator: 'Basis for Offer Price: comparison of accounting ratios with listed industry peers',
-      confidence: 0.88,
+      // a doubt about the layout is the reviewer's to settle before the table is used
+      confidence: peerTable.doubts.length ? 0.7 : confidenceForPage(peerTable.page, 0.88),
       method: 'table',
+      notes: [...peerTable.notes, ...peerTable.doubts],
     });
   }
   // industry P/E sentence

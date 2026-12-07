@@ -1,11 +1,13 @@
 // Anchor allocation filing (intimation letter to the stock exchanges).
-// Investor names wrap above and below the row's figures (cells are vertically centred), so
-// rows are rebuilt from geometry: a row's name lines are symmetric around its value line.
+// An investor's name wraps over several lines while its figures stay on one. Where that line sits
+// (at the top, the middle or the bottom of the name) differs from letter to letter, so rows are
+// rebuilt from geometry: the layout that accounts for every name line of the table is the one used.
 
-import type { Line, ParsedPage, TableValue } from '../types';
+import type { Cell, Line, ParsedPage, TableValue } from '../types';
 import { parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { add, ExtractContext, firstFlat, intOf, lineBox, money } from './common';
+import { decideLayouts, joinWrapped, Run } from './rowLayout';
 
 // "<S. No.> <name> <shares> <% of anchor portion> <price> <amount>"; the serial number may have no
 // dot and the price no decimals ("1 FUND 1,90,188 8.80% 1665 31,66,63,020.00")
@@ -14,6 +16,10 @@ const VALUE_LINE = /^(?:(\d{1,3})\.?\s+)?(.*?)\s*(\d{1,3}(?:,\d{2,3})+|\d{1,3})\
 const TOTAL_LINE = /^TOTAL\s+([\d,]+)(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+([\d,]+(?:\.\d{2})?)$/i;
 /** A line as the TOTAL pattern reads it: without the bars and rules OCR adds at the end of a scanned row. */
 const totalText = (s: string) => s.trim().replace(/[\s|\][_—-]+$/, '');
+/** A serial number in its own cell: "7", "7.", "(7)". */
+const SERIAL = /^\(?\d{1,3}[.)]?$/;
+/** Text in the name column that is a heading or a sentence, not part of a name. */
+const NOT_A_NAME = /^(Out of the total|All capitalized|Set forth|Name of|No\. of)/i;
 
 export interface AnchorRow {
   table: number;
@@ -48,108 +54,251 @@ function totalOf(text: string, table: number, page: ParsedPage, line: Line): Anc
   return { table, shares, pct: m[2] !== undefined ? +m[2] : null, amount, legible, page, line };
 }
 
-function mode(xs: number[]): number | null {
-  const m = new Map<number, number>();
-  for (const x of xs) m.set(Math.round(x), (m.get(Math.round(x)) ?? 0) + 1);
-  let best: number | null = null;
-  let n = 0;
-  for (const [k, v] of m) if (v > n) {
-    best = k;
-    n = v;
-  }
-  return best;
+interface ValueLine {
+  i: number;
+  m: RegExpExecArray;
+  /** the cells in front of the four figures; null when one cell runs the name into the figures */
+  head: Cell[] | null;
 }
 
-export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; totals: AnchorTotal[] } {
+/** The rows of one table on one page: their value lines and the name lines around them. */
+interface Segment {
+  values: ValueLine[];
+  pre: number[];
+  /** between[r]: the name lines after value line r and before value line r + 1 */
+  between: number[][];
+  post: number[];
+  /** name text starts at or right of this x; null when no name text was found */
+  nameLeft: number | null;
+  /** the x all name lines start at when names are set flush left; null when they are centred */
+  flushX: number | null;
+  /** right edge of the serial number column; null when the table has none */
+  serialRight: number | null;
+}
+
+/** The cells in front of a row's four figures (shares, percentage, price, amount): its serial number and name fragment. */
+function headCells(ln: Line): Cell[] | null {
+  let need = 4;
+  let k = ln.cells.length;
+  while (k > 0 && need > 0) {
+    const words = ln.cells[k - 1].text.trim().split(/\s+/).filter(Boolean).length;
+    if (words > need) return null;
+    need -= words;
+    k--;
+  }
+  return need === 0 ? ln.cells.slice(0, k) : null;
+}
+
+/**
+ * Rows of the allocation tables of a letter. The table counter moves on at each TOTAL line
+ * (0 = all anchor investors, 1 = mutual fund schemes, 2 = insurers and pension funds).
+ * `doubts` lists what could not be settled from the layout; the caller lowers its confidence.
+ */
+export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; totals: AnchorTotal[]; doubts: string[] } {
   const rows: AnchorRow[] = [];
   const totals: AnchorTotal[] = [];
+  const doubts: string[] = [];
   let table = 0;
+
+  // ---- pass 1: per page, the tables' value lines and the name lines around them
+  interface PageWork {
+    page: ParsedPage;
+    tIdx: number[];
+    segs: Segment[];
+    nameText: (i: number, seg: Segment) => string;
+    serialOn: (i: number, seg: Segment) => number | null;
+    inTable: (i: number, seg: Segment) => 'name' | 'serial' | 'other';
+  }
+  const work: PageWork[] = [];
   for (const page of pages) {
     const L = page.lines;
-    const vIdx = L.map((l, i) => (VALUE_LINE.test(l.text.trim()) ? i : -1)).filter((i) => i >= 0);
-    const tIdx = L.map((l, i) => (TOTAL_LINE.test(totalText(l.text)) ? i : -1)).filter((i) => i >= 0);
-    if (!vIdx.length) {
-      for (const ti of tIdx) {
-        totals.push(totalOf(L[ti].text, table, page, L[ti]));
-        table++;
-      }
-      continue;
-    }
-    const firstV = vIdx[0];
-    const lastV = vIdx[vIdx.length - 1];
-    // name column: most common left edge of non-value lines inside the table zone
-    // lines directly above or below a value line are name fragments; their left edge is the name column
-    const adjacent = vIdx.flatMap((v) => [v - 1, v + 1]).filter((i) => i >= 0 && i < L.length && !vIdx.includes(i) && !tIdx.includes(i));
-    const nameX = mode(adjacent.map((i) => L[i].x0));
-    const isName = (i: number) =>
-      !vIdx.includes(i) && !tIdx.includes(i) && nameX !== null && Math.abs(L[i].x0 - nameX) <= 4 && !/^(Out of the total|All capitalized|Set forth|Name of|No\. of)/i.test(L[i].text);
-    // lines above the first value row that belong to it: contiguous name lines directly above
-    let above: number[] = [];
-    for (let i = firstV - 1; i >= 0 && isName(i) && L[i].y - L[firstV].y < 50; i--) above.unshift(i);
-    // walk rows, splitting the name lines between consecutive value lines by symmetry
-    const rowLines: number[][] = [];
-    for (let r = 0; r < vIdx.length; r++) {
-      const v = vIdx[r];
-      const next = r + 1 < vIdx.length ? vIdx[r + 1] : null;
-      // stop at a TOTAL line between rows
-      const totalBetween = tIdx.find((t) => t > v && (next === null || t < next));
-      const end = totalBetween ?? next ?? L.length;
-      const between: number[] = [];
-      for (let i = v + 1; i < end; i++) if (isName(i)) between.push(i);
-      const wantBelow = above.length;
-      let below: number[];
-      let nextAbove: number[];
-      if (next === null || totalBetween !== undefined) {
-        below = between.slice(0, wantBelow);
-        nextAbove = [];
-      } else if (between.length >= wantBelow) {
-        below = between.slice(0, wantBelow);
-        nextAbove = between.slice(wantBelow);
-      } else {
-        // inconsistent wrapping: assign by vertical distance
-        below = between.filter((i) => L[v].y - L[i].y < L[i].y - L[next].y);
-        nextAbove = between.filter((i) => !below.includes(i));
-      }
-      rowLines.push([...above, v, ...below]);
-      above = nextAbove;
-      if (totalBetween !== undefined) {
-        // rows after a TOTAL belong to the next table; their above-lines start after the total
-        above = [];
-        if (next !== null) for (let i = next - 1; i > totalBetween && isName(i); i--) above.unshift(i);
-      }
-    }
-    vIdx.forEach((v, r) => {
-      const m = VALUE_LINE.exec(L[v].text.trim())!;
-      const parts = rowLines[r].map((i) => (i === v ? m[2] : L[i].text.trim())).filter(Boolean);
-      // a fragment ending in a word-hyphen ("LONG-") continues the same word on the next line
-      const name = parts
-        .reduce((acc, p) => (acc && /[A-Za-z0-9]-$/.test(acc) ? acc + p : acc ? `${acc} ${p}` : p), '')
-        .replace(/\s+-\s*$/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      // advance the table counter for any TOTAL lines above this row
-      for (const t of tIdx) if (t < v && !totals.some((x) => x.line === L[t])) {
-        totals.push(totalOf(L[t].text, table, page, L[t]));
-        table++;
-      }
-      rows.push({
-        table,
-        sno: m[1] ? +m[1] : null,
-        name,
-        shares: intOf(m[3])!,
-        pct: +m[4],
-        price: parseNumber(m[5]).value!,
-        amount: parseNumber(m[6]).value!,
-        page,
-        lines: rowLines[r].map((i) => L[i]),
-      });
+    const values: ValueLine[] = [];
+    L.forEach((l, i) => {
+      const m = VALUE_LINE.exec(l.text.trim());
+      if (m) values.push({ i, m, head: headCells(l) });
     });
-    for (const t of tIdx) if (t > lastV && !totals.some((x) => x.line === L[t])) {
-      totals.push(totalOf(L[t].text, table, page, L[t]));
-      table++;
+    const tIdx = L.map((l, i) => (TOTAL_LINE.test(totalText(l.text)) ? i : -1)).filter((i) => i >= 0);
+    const isValue = new Set(values.map((v) => v.i));
+    const isTotal = new Set(tIdx);
+    // a TOTAL line ends a table: the value lines on either side of it are separate runs
+    const runs: ValueLine[][] = [];
+    for (const v of values) {
+      const prev = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
+      if (prev && !tIdx.some((t) => t > prev.i && t < v.i)) runs[runs.length - 1].push(v);
+      else runs.push([v]);
     }
+    // the figures start at the shares column; names lie to its left
+    const figX = (seg: Segment) => Math.min(page.width, ...seg.values.map((v) => (v.head ? L[v.i].cells[v.head.length].x0 : Infinity)));
+    const isSerialCell = (c: Cell, seg: Segment) =>
+      SERIAL.test(c.text.trim()) && (seg.serialRight !== null ? c.x1 <= seg.serialRight + 1 : seg.nameLeft === null || c.x1 <= seg.nameLeft + 3);
+    const nameCells = (i: number, seg: Segment) => L[i].cells.filter((c) => c.text.trim() && !isSerialCell(c, seg));
+    const nameText = (i: number, seg: Segment) => nameCells(i, seg).map((c) => c.text.trim()).join(' ');
+    const serialOn = (i: number, seg: Segment) => {
+      const c = L[i].cells.find((x) => isSerialCell(x, seg));
+      return c ? parseInt(c.text.replace(/\D/g, ''), 10) : null;
+    };
+    const inTable = (i: number, seg: Segment): 'name' | 'serial' | 'other' => {
+      if (isValue.has(i) || isTotal.has(i) || seg.nameLeft === null) return 'other';
+      const cells = nameCells(i, seg);
+      if (!cells.length) return L[i].cells.some((c) => isSerialCell(c, seg)) ? 'serial' : 'other';
+      if (NOT_A_NAME.test(nameText(i, seg))) return 'other';
+      const fx = figX(seg);
+      if (cells[0].x0 < seg.nameLeft || !cells.every((c) => c.x1 <= fx + 1)) return 'other';
+      return seg.flushX === null || Math.abs(cells[0].x0 - seg.flushX) <= 4 ? 'name' : 'other';
+    };
+    const segs: Segment[] = [];
+    runs.forEach((run, k) => {
+      const seg: Segment = { values: run, pre: [], between: [], post: [], nameLeft: null, flushX: null, serialRight: null };
+      const fx = figX(seg);
+      const first = run[0].i;
+      const last = run[run.length - 1].i;
+      const text = (i: number) => L[i].cells.filter((c) => c.text.trim());
+      const inside: number[] = [];
+      for (let r = 0; r + 1 < run.length; r++) for (let i = run[r].i + 1; i < run[r + 1].i; i++) inside.push(i);
+      // where name text starts: on the value lines and on the lines between them
+      const starts: number[] = [];
+      for (const v of run) for (const c of v.head ?? []) if (c.text.trim() && !SERIAL.test(c.text.trim())) starts.push(c.x0);
+      for (const i of inside) {
+        const c = text(i).find((x) => !SERIAL.test(x.text.trim()));
+        if (c && text(i).every((x) => x.x1 <= fx + 1)) starts.push(c.x0);
+      }
+      if (!starts.length) {
+        // no name text on or between the value lines: take it from the lines directly around them
+        for (const i of [first - 1, last + 1]) {
+          const c = i >= 0 && i < L.length && !isValue.has(i) && !isTotal.has(i) ? text(i).find((x) => !SERIAL.test(x.text.trim())) : undefined;
+          if (c && text(i).every((x) => x.x1 <= fx + 1)) starts.push(c.x0);
+        }
+      }
+      if (starts.length) {
+        const minStart = Math.min(...starts);
+        // serial numbers stand in their own column left of the names: in front of the figures, on a
+        // line of their own, or beside a line of the name
+        const serialEnds: number[] = [];
+        for (const i of [...run.map((v) => v.i), ...inside]) {
+          const c = text(i)[0];
+          if (c && SERIAL.test(c.text.trim()) && c.x1 < minStart) serialEnds.push(c.x1);
+        }
+        seg.serialRight = serialEnds.length ? Math.max(...serialEnds) : null;
+        // names set flush left all start at one x; names centred in their column start anywhere right of the serial numbers
+        const count = new Map<number, number>();
+        for (const x of starts) count.set(Math.round(x), (count.get(Math.round(x)) ?? 0) + 1);
+        const modeX = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        const flush = starts.filter((x) => Math.abs(x - modeX) <= 1.5).length >= 0.6 * starts.length;
+        seg.flushX = flush ? modeX : null;
+        seg.nameLeft = seg.serialRight !== null ? seg.serialRight + 0.5 : (flush ? modeX : minStart) - 4;
+      }
+      const floor = Math.max(k > 0 ? runs[k - 1][runs[k - 1].length - 1].i : -1, ...tIdx.filter((t) => t < first));
+      const ceil = Math.min(k + 1 < runs.length ? runs[k + 1][0].i : L.length, ...tIdx.filter((t) => t > last));
+      for (let i = first - 1; i > floor; i--) {
+        const kind = inTable(i, seg);
+        if (kind === 'serial') continue;
+        if (kind !== 'name' || L[i].y - L[first].y >= 50) break;
+        seg.pre.unshift(i);
+      }
+      for (let r = 0; r + 1 < run.length; r++) {
+        const b: number[] = [];
+        for (let i = run[r].i + 1; i < run[r + 1].i; i++) if (inTable(i, seg) === 'name') b.push(i);
+        seg.between.push(b);
+      }
+      for (let i = last + 1; i < ceil; i++) {
+        const kind = inTable(i, seg);
+        if (kind === 'serial') continue;
+        if (kind !== 'name') break;
+        seg.post.push(i);
+      }
+      segs.push(seg);
+    });
+    work.push({ page, tIdx, segs, nameText, serialOn, inTable });
   }
-  return { rows, totals };
+
+  // ---- pass 2: the layout of each run. A layout is possible when it leaves no name line over and
+  // no row without a name; where a run allows several, the letter's other runs and the line
+  // spacing decide.
+  /** Whether the first cell of a value line is its serial number: a number standing left of the name column. */
+  const leadsWithSerial = (c: Cell, seg: Segment) =>
+    SERIAL.test(c.text.trim()) && (seg.serialRight !== null ? c.x1 <= seg.serialRight + 1 : seg.nameLeft === null || c.x1 <= seg.nameLeft + 3);
+  const fragOf = (v: ValueLine, seg: Segment): string => {
+    if (!v.head) return v.m[2];
+    const cells = v.head.filter((c) => c.text.trim());
+    return (cells.length && leadsWithSerial(cells[0], seg) ? cells.slice(1) : cells).map((c) => c.text.trim()).join(' ');
+  };
+  const snoOf = (v: ValueLine, seg: Segment): number | null => {
+    if (!v.head) return v.m[1] ? +v.m[1] : null;
+    const c = v.head.find((x) => x.text.trim());
+    return c && leadsWithSerial(c, seg) ? parseInt(c.text.replace(/\D/g, ''), 10) : null;
+  };
+  const all = work.flatMap((w) => w.segs.map((seg) => ({ w, seg })));
+  const decided = decideLayouts(
+    all.map(({ w, seg }): Run => ({
+      values: seg.values.map((v) => v.i),
+      frag: seg.values.map((v) => fragOf(v, seg) !== ''),
+      pre: seg.pre,
+      between: seg.between,
+      post: seg.post,
+      y: (i) => w.page.lines[i].y,
+    })),
+  );
+  const decisionOf = new Map(all.map(({ seg }, k) => [seg, decided[k]]));
+
+  // ---- pass 3: rows in reading order
+  for (const w of work) {
+    const L = w.page.lines;
+    const takeTotalsBefore = (i: number) => {
+      for (const t of w.tIdx) if (t < i && !totals.some((x) => x.line === L[t])) {
+        totals.push(totalOf(L[t].text, table, w.page, L[t]));
+        table++;
+      }
+    };
+    for (const seg of w.segs) {
+      const { rowsOf, doubt } = decisionOf.get(seg)!;
+      if (doubt === 'two-layouts') doubts.push(`Page ${w.page.pageNo}: the lines of the investor names fit more than one row layout, and the spacing does not settle which`);
+      if (doubt === 'no-layout') doubts.push(`Page ${w.page.pageNo}: the lines of the investor names do not fit a regular row layout; each line was given to the nearest row`);
+      // text inside the table that is neither a name nor a figure means the layout was not understood
+      const used = new Set<number>(rowsOf.flatMap((x, r) => [...x.above, seg.values[r].i, ...x.below]));
+      const top = Math.min(...used);
+      const bottom = Math.max(...used);
+      let stray = 0;
+      for (let i = top + 1; i < bottom; i++) if (!used.has(i) && w.inTable(i, seg) !== 'serial' && L[i].text.trim()) stray++;
+      if (stray) doubts.push(`Page ${w.page.pageNo}: ${stray} ${stray === 1 ? 'line' : 'lines'} of text inside the allocation table could not be given to a row`);
+      // serial numbers printed away from the figures (on their own line, or beside a line of the name)
+      const loose: { i: number; n: number }[] = [];
+      for (let i = top - 1; i <= bottom; i++) {
+        if (i < 0 || seg.values.some((v) => v.i === i)) continue;
+        const kind = w.inTable(i, seg);
+        const n = kind === 'serial' || (kind === 'name' && used.has(i)) ? w.serialOn(i, seg) : null;
+        if (n !== null) loose.push({ i, n });
+      }
+      seg.values.forEach((v, r) => {
+        takeTotalsBefore(v.i);
+        const mine = [...rowsOf[r].above, v.i, ...rowsOf[r].below];
+        let sno = snoOf(v, seg);
+        if (sno === null) {
+          // the serial number whose line lies inside this row, else the nearest one above its figures
+          const yTop = L[mine[0]].y;
+          const yBottom = L[mine[mine.length - 1]].y;
+          const dist = (x: { i: number }) => (L[x.i].y > yTop ? L[x.i].y - yTop : L[x.i].y < yBottom ? yBottom - L[x.i].y : 0);
+          const near = loose.filter((x) => dist(x) < 9).sort((a, b) => dist(a) - dist(b))[0];
+          if (near) {
+            sno = near.n;
+            loose.splice(loose.indexOf(near), 1);
+          }
+        }
+        rows.push({
+          table,
+          sno,
+          name: joinWrapped(mine.map((i) => (i === v.i ? fragOf(v, seg) : w.nameText(i, seg)))),
+          shares: intOf(v.m[3])!,
+          pct: +v.m[4],
+          price: parseNumber(v.m[5]).value!,
+          amount: parseNumber(v.m[6]).value!,
+          page: w.page,
+          lines: mine.map((i) => L[i]),
+        });
+      });
+    }
+    takeTotalsBefore(L.length);
+  }
+  return { rows, totals, doubts };
 }
 
 const key = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -185,7 +334,7 @@ export function extractAnchor(ctx: ExtractContext): void {
     });
     add(ctx, 'anchor.price', openPrice, { raw: h.match[2], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: conf, method: 'pattern', precision: 0.01 });
   }
-  const { rows, totals } = parseAnchorRows(pages);
+  const { rows, totals, doubts } = parseAnchorRows(pages);
   const main = rows.filter((r) => r.table === 0);
   const mf = rows.filter((r) => r.table === 1);
   const ins = rows.filter((r) => r.table === 2);
@@ -219,26 +368,41 @@ export function extractAnchor(ctx: ExtractContext): void {
     }
     const badAmounts = main.filter((r) => Math.abs(r.shares * r.price - r.amount) > 0.5);
     if (badAmounts.length) checks.push(`${badAmounts.length} rows where shares x price differs from the amount`);
-    const mfKeys = new Set(mf.map((r) => `${r.shares}|${key(r.name).slice(0, 12)}`));
-    const insKeys = new Set(ins.map((r) => `${r.shares}|${key(r.name).slice(0, 12)}`));
+    // a row of the main table and its repeat in a sub-table carry the same shares and the same name
+    const rowKey = (r: AnchorRow) => `${r.shares}|${key(r.name).slice(0, 12)}`;
+    const mfKeys = new Set(mf.map(rowKey));
+    const insKeys = new Set(ins.map(rowKey));
     const category = (r: AnchorRow) => {
-      const k = `${r.shares}|${key(r.name).slice(0, 12)}`;
+      const k = rowKey(r);
       if (mfKeys.has(k)) return 'Domestic mutual fund';
       if (insKeys.has(k)) return 'Life insurer / pension fund';
       return 'Other (FPI / other QIB)';
     };
+    // the letter's sub-tables repeat rows of the main table, so a sub-table row that matches no main
+    // row means a name was not put together as printed
+    const mainKeys = new Set(main.map(rowKey));
+    let unmatched = 0;
+    for (const [sub, what] of [[mf, 'mutual fund scheme'], [ins, 'insurer and pension fund']] as [AnchorRow[], string][]) {
+      if (!sub.length) continue;
+      const lost = sub.filter((r) => !mainKeys.has(rowKey(r))).length;
+      unmatched += lost;
+      checks.push(lost ? `${lost} of ${sub.length} rows of the letter's ${what} table match no row of the main table` : `All ${sub.length} rows of the letter's ${what} table match a row of the main table`);
+    }
+    checks.push(...doubts);
     const table: TableValue = {
       columns: ['S. No.', 'Anchor investor', 'Category', 'Shares allocated', '% of anchor portion', 'Price (₹)', 'Amount (₹)'],
       rows: main.map((r) => [r.sno, r.name, category(r), r.shares, r.pct, r.price, r.amount]),
     };
     const ok = t0 ? sumShares === t0.shares : false;
+    // the figures stand on the total; the names stand on the layout, and a doubt about it is the reviewer's to settle
+    const namesSure = !doubts.length && !unmatched;
     add(ctx, 'anchor.allocations', table, {
       raw: `${main.length} anchor investors`,
       page: main[0].page,
       excerpt: `${main.length} allocations, ${main[0].name} ${main[0].shares.toLocaleString('en-IN')} ... ${main[main.length - 1].name} ${main[main.length - 1].shares.toLocaleString('en-IN')}`,
       bbox: lineBox(main.filter((r) => r.page === main[0].page).flatMap((r) => r.lines)),
       locator: 'Allocation table (pages ' + Array.from(new Set(main.map((r) => r.page.pageNo))).join(', ') + ')',
-      confidence: ok ? 0.96 : 0.75,
+      confidence: !namesSure ? 0.7 : ok ? 0.96 : 0.75,
       method: 'table',
       notes: checks,
     });
