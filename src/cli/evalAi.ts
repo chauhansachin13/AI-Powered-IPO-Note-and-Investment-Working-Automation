@@ -5,7 +5,8 @@
 //   npm run eval:ai -- --dry-run            shows the plan and the cost estimate, sends nothing
 //
 // Options: --model <id> (default claude-opus-5-5), --base-url <url> (a bank gateway), --yes (no
-// confirmation prompt), --only ask|find|draft, --out <file> (also write the report).
+// confirmation prompt), --only ask|find|draft, --out <file> (also write the report), --replies <file>
+// (also write each reply as received: its text, citations, model and token counts).
 //
 // It runs the same code the app runs (callClaude, askDocuments, findFieldValue, draftNarrative) on
 // the reference case's public pages, and scores the answers against the hand-checked gold values:
@@ -204,11 +205,15 @@ async function main() {
   const usage = { input: 0, output: 0 };
   const models = new Set<string>();
   const settings = { baseUrl, model, apiKey: key };
+  // each reply as received, for --replies (the key is not part of it)
+  const replies: { task: string; item: string; reply: Omit<AiReply, 'requestedModel'> }[] = [];
+  let current = { task: '', item: '' };
   const call: AiCall = async (req) => {
     const r: AiReply = await callClaude(settings, req);
     usage.input += r.usage.inputTokens;
     usage.output += r.usage.outputTokens;
     models.add(r.fallback ? `${r.model} (fallback)` : r.model);
+    replies.push({ ...current, reply: { blocks: r.blocks, text: r.text, model: r.model, fallback: r.fallback, stopReason: r.stopReason, usage: r.usage } });
     return r;
   };
   key = '';
@@ -221,15 +226,21 @@ async function main() {
   L.push('');
   const tally = { ask: [0, 0], find: [0, 0], draft: [0, 0] };
   const failures: string[] = [];
+  let succeeded = 0;
+  let stopped: string | null = null;
   const attempt = async <T>(what: string, fn: () => Promise<T>): Promise<T | null> => {
     try {
-      return await fn();
+      const r = await fn();
+      succeeded++;
+      return r;
     } catch (e) {
       const msg = e instanceof AiError ? `${e.kind}: ${e.message}` : String((e as Error)?.message ?? e);
       failures.push(`${what}: ${msg}`);
       console.error(`  failed: ${msg}`);
-      // a bad key or address fails every request the same way: stop at the first
-      if (e instanceof AiError && ['auth', 'permission', 'not-found', 'connection', 'no-key'].includes(e.kind)) throw e;
+      // A bad key or address fails every request the same way, so the run stops when the first
+      // request fails so. Once a request has gone through, the same error is a passing fault (a
+      // dropped connection): it is recorded and the run goes on, and the report is written either way.
+      if (!succeeded && e instanceof AiError && ['auth', 'permission', 'not-found', 'connection', 'no-key'].includes(e.kind)) stopped = e.message;
       return null;
     }
   };
@@ -240,7 +251,9 @@ async function main() {
     L.push('| Question | Verified | Expected figures present | Pass | Answer (start) |');
     L.push('|---|---|---|---|---|');
     for (const a of ASK) {
+      if (stopped) break;
       console.error(`Ask: ${a.question}`);
+      current = { task: 'ask', item: a.question };
       const r = await attempt(a.question, () => askDocuments(corpus, a.question, call));
       tally.ask[1]++;
       if (!r) {
@@ -253,7 +266,8 @@ async function main() {
       const textOk = !a.text || a.text.test(text);
       const pass = r.verified && !missing.length && textOk;
       if (pass) tally.ask[0]++;
-      L.push(`| ${a.question} | ${r.verified ? 'yes' : `no (${r.sources.filter((s) => !s.found).length} quotes not on page, ${r.figures.filter((f) => !f.found).length} figures unsupported)`} | ${missing.length || !textOk ? `missing ${[...missing, ...(textOk ? [] : [String(a.text)])].join(', ')}` : 'yes'} | ${pass ? 'yes' : 'no'} | ${text.replace(/\s+/g, ' ').replace(/\|/g, '/').slice(0, 140)} |`);
+      const unsupported = r.figures.filter((f) => !f.found).map((f) => f.figure);
+      L.push(`| ${a.question} | ${r.verified ? 'yes' : `no (${r.sources.length ? `${r.sources.filter((s) => !s.found).length} quotes not on page` : 'no citation'}, ${unsupported.length ? `figures in no quote: ${unsupported.join(', ')}` : 'every figure in a quote'})`} | ${missing.length || !textOk ? `missing ${[...missing, ...(textOk ? [] : [String(a.text)])].join(', ')}` : 'yes'} | ${pass ? 'yes' : 'no'} | ${text.replace(/\s+/g, ' ').replace(/\|/g, '/').slice(0, 140)} |`);
     }
     L.push('');
   }
@@ -264,7 +278,9 @@ async function main() {
     L.push('| Field | Gold | Proposed | Verified | Pass | Checks failed |');
     L.push('|---|---|---|---|---|---|');
     for (const f of findFields) {
+      if (stopped) break;
       console.error(`Find: ${f.id}`);
+      current = { task: 'find', item: f.id };
       const r = await attempt(f.id, () => findFieldValue(corpus, f, siblingsOf(f), call));
       tally.find[1]++;
       const want = goldOf(f.id)!.value;
@@ -286,7 +302,9 @@ async function main() {
     L.push('| Section | Figures | Unsupported figures | Pass |');
     L.push('|---|---|---|---|');
     for (const s of sections) {
+      if (stopped) break;
       console.error(`Draft: ${s.title}`);
+      current = { task: 'draft', item: s.title };
       const r = await attempt(s.title, () => draftNarrative(draftInput(s), call));
       tally.draft[1]++;
       if (!r) {
@@ -307,6 +325,7 @@ async function main() {
   if (run.draft) L.push(`- Draft: ${tally.draft[0]}/${tally.draft[1]} narratives with every figure from the section's facts.`);
   L.push(`- Model that answered: ${[...models].join(', ') || '-'}. Tokens: ${usage.input.toLocaleString('en-IN')} input, ${usage.output.toLocaleString('en-IN')} output (output includes thinking).${cost !== null ? ` Cost at list prices: ${money(cost)}.` : ''} Time: ${((Date.now() - started) / 1000).toFixed(0)} s.`);
   if (failures.length) L.push(`- Requests that failed: ${failures.length} (${failures.join('; ')}).`);
+  if (stopped) L.push(`- Stopped at the first request, which failed: ${stopped} Nothing more was sent.`);
   L.push('');
   const report = L.join('\n');
   process.stdout.write(report + '\n');
@@ -316,9 +335,15 @@ async function main() {
     fs.writeFileSync(path.resolve(REPO_ROOT, out), report + '\n');
     console.error(`wrote ${out}`);
   }
+  const repliesOut = arg('replies');
+  if (repliesOut) {
+    fs.mkdirSync(path.dirname(path.resolve(REPO_ROOT, repliesOut)), { recursive: true });
+    fs.writeFileSync(path.resolve(REPO_ROOT, repliesOut), JSON.stringify({ model, host: host.host, replies }, null, 1) + '\n');
+    console.error(`wrote ${repliesOut}`);
+  }
   const total = (run.ask ? tally.ask[1] : 0) + (run.find ? tally.find[1] : 0) + (run.draft ? tally.draft[1] : 0);
   const passed = (run.ask ? tally.ask[0] : 0) + (run.find ? tally.find[0] : 0) + (run.draft ? tally.draft[0] : 0);
-  process.exitCode = passed === total ? 0 : 1;
+  process.exitCode = stopped ? 2 : passed === total ? 0 : 1;
 }
 
 main().catch((e) => {

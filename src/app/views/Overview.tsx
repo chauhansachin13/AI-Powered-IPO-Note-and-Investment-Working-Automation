@@ -110,10 +110,12 @@ const EXPORTS: { kind: OutputKind; label: string; note: string }[] = [
 ];
 
 export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]; title?: string } = {}) {
-  const { result, user, record, can, asOfVersion, logBroken } = useWs();
+  const { result, user, record, can, asOfVersion, logBroken, earlier } = useWs();
   const list = kinds ? EXPORTS.filter((x) => kinds.includes(x.kind)) : EXPORTS;
-  // while the log fails its integrity check, only the files an auditor needs to look into it are produced
-  const held = (kind: OutputKind) => logBroken && kind !== 'audit-json' && kind !== 'audit-events';
+  // while the log fails its integrity check, only the files an auditor needs to look into it are
+  // produced; while actions recorded on an old copy wait to be cleared, nothing can be recorded, so
+  // no export is produced (each one is recorded in the audit trail)
+  const held = (kind: OutputKind) => (logBroken && kind !== 'audit-json' && kind !== 'audit-events') || earlier.length > 0;
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const allowed = user.role !== 'viewer';
@@ -148,6 +150,7 @@ export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]
       </div>
       {err && <p className="error">{err}</p>}
       {logBroken && list.some((x) => held(x.kind)) && <p className="error small">The review log failed its integrity check. Until that is resolved only the audit export and the event log can be produced; the audit export states where the log breaks.</p>}
+      {!logBroken && earlier.length > 0 && allowed && <p className="hint">Every export is recorded in the audit trail, so exports wait until the actions recorded on the old copy of this case are cleared (see the note at the top).</p>}
       <p className="hint">
         Files are generated in your browser from case version {result.version}{asOfVersion !== null ? ' (earlier version)' : ''}. Values above your role's clearance are masked. Each export is recorded in the audit trail with its checksum.
       </p>

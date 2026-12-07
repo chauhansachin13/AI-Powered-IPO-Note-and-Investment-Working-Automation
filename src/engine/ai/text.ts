@@ -161,6 +161,18 @@ export function parseDate(raw: string): string | null {
   return null;
 }
 
+const DATE_FORMS = /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?[A-Za-z]{3,9}\.?,?\s+\d{4}\b|\b[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b|\b\d{4}-\d{1,2}-\d{1,2}\b/g;
+
+/** The dates printed in a text, each once, as ISO dates with the text as printed. */
+export function datesIn(text: string): { iso: string; raw: string }[] {
+  const out: { iso: string; raw: string }[] = [];
+  for (const m of text.normalize('NFKC').matchAll(DATE_FORMS)) {
+    const iso = parseDate(m[0].replace(/\bof\s+/i, ''));
+    if (iso && !out.some((d) => d.iso === iso)) out.push({ iso, raw: m[0] });
+  }
+  return out;
+}
+
 /** Whether a quoted passage states the given ISO date (in any of the usual printed forms). */
 export function quoteHasDate(quote: string, isoDate: string): boolean {
   const [y, mo, d] = isoDate.split('-').map(Number);

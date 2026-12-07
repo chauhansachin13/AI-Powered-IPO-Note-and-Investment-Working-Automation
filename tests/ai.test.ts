@@ -12,7 +12,7 @@ import { AiError, type AiRequest, callClaude, isAnthropicEndpoint, modelName, su
 import { PAGES_FORMAT, type PagesFile, buildCorpus, buildPagesFile, compactPages, spanBox } from '../src/engine/ai/corpus';
 import { PageIndex, terms, tokenize } from '../src/engine/ai/search';
 import { ASK_SYSTEM, CaseCorpus, DRAFT_SYSTEM, FIND_SYSTEM, NO_AI_DRAFT, answerLines, expandQuery, askDocuments, draftAllowed, draftInput, draftNarrative, draftSupport, findFieldValue, findable, periodWords, sectionLevel } from '../src/engine/ai/tasks';
-import { canonicalFigure, checkFigures, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate } from '../src/engine/ai/text';
+import { canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate } from '../src/engine/ai/text';
 import type { FieldRecord, NoteSection, ParsedDocument, SourceDocument } from '../src/engine/types';
 import { type MockApi, type MockRequest, cite, requestDocuments, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
 
@@ -175,6 +175,26 @@ describe('answer lines', () => {
     const lines = answerLines({ blocks: [{ text: 'value: 781.35\nunit: ₹ million', citations: [c(2)] }] });
     expect(lines[0].citations).toHaveLength(1);
     expect(lines[1].citations).toHaveLength(1); // the block's citation covers both of its lines
+    expect(lines[0]).toMatchObject({ own: '', cited: '781.35' });
+  });
+  it('keeps apart what the model wrote in its own words and the text it cited', () => {
+    // the form of a reply seen from Claude Opus 5.5 in the live check: the cited passage, then the value
+    const [v] = answerLines({
+      blocks: [
+        { text: 'value: ', citations: [] },
+        { text: 'Price Range Rs. 665 to Rs. 700 per Equity Share', citations: [c(6)] },
+        { text: ' → 700\nunit: Rs. per Equity Share', citations: [] },
+      ],
+    });
+    expect(v).toMatchObject({ name: 'value', value: 'Price Range Rs. 665 to Rs. 700 per Equity Share → 700', own: '→ 700', cited: 'Price Range Rs. 665 to Rs. 700 per Equity Share' });
+  });
+  it('reads every date a text prints, once each', () => {
+    expect(datesIn('Bid/Offer opens on Thursday, October 15, 2026 and closes on 19th October 2026')).toEqual([
+      { iso: '2026-10-15', raw: 'October 15, 2026' },
+      { iso: '2026-10-19', raw: '19th October 2026' },
+    ]);
+    expect(datesIn('15.10.2026, i.e. 2026-10-15')).toEqual([{ iso: '2026-10-15', raw: '15.10.2026' }]);
+    expect(datesIn('Lot size 21 Equity shares; Fiscal 2026')).toEqual([]);
   });
   it('knows which fields it may look for and names periods as the prospectus does', () => {
     expect(findable({ unit: 'INR', status: 'missing' })).toBe(true);
@@ -317,6 +337,63 @@ describe('language model tasks on the reference case', () => {
     const r2 = await askDocuments(corpus, q, call);
     expect(r2.sources).toHaveLength(0);
     expect(r2.verified).toBe(false);
+  });
+
+  it('ask: a document date the model was given with the pages counts as support for a figure', async () => {
+    const q = 'What is the price band of the offer?';
+    let day = '';
+    let unsupportedWithoutIt: string[] = [];
+    api.handle((req) => {
+      const band = cite(req, 'Price Range Rs. 665 to Rs. 700 per Equity Share');
+      if (!band) return { kind: 'reply', blocks: [{ text: 'The attached pages do not state this.' }] };
+      // the exchange notice's date is sent in its context line, not in the page text
+      const notice = result.docs.find((d) => d.docType === 'EXCHANGE_ISSUE_INFO' && d.versionDate)!;
+      day = String(Number(notice.versionDate!.slice(8, 10)));
+      const text = `The exchange notice of ${day} October 2026 gives the price band as `;
+      const labels = requestDocuments(req).map((d) => d.title.replace(/^(S\d+) .*(page \d+)$/, '$1 $2'));
+      unsupportedWithoutIt = checkFigures(text, [q, band.cited_text, ...labels]).filter((f) => !f.found).map((f) => f.figure);
+      return { kind: 'reply', blocks: [{ text }, { text: '₹665 to ₹700 per equity share', citations: [band] }, { text: '.' }] };
+    });
+    const r = await askDocuments(corpus, q, call);
+    expect(unsupportedWithoutIt).toContain(day); // nothing but the date line supports it
+    expect(r.figures.find((f) => f.figure === day)?.found).toBe(true);
+    expect(r.verified).toBe(true);
+  });
+
+  it('find: a value named after a copied passage is read, and a range is never taken for one value', async () => {
+    const f = { ...result.fields['issue.priceBandHigh'], status: 'missing', value: null, candidates: [], primary: null } as FieldRecord;
+    let tail = ' → 700';
+    api.handle((req) => {
+      expect(requestPrompt(req)).toContain('If the page prints a range, give only the end that is asked for.');
+      const c = cite(req, 'Price Range Rs. 665 to Rs. 700 per Equity Share');
+      if (!c) return { kind: 'reply', blocks: [{ text: 'value: NOT FOUND\nunit: none\nwhere: -' }] };
+      return { kind: 'reply', blocks: [{ text: 'value: ' }, { text: 'Price Range Rs. 665 to Rs. 700 per Equity Share', citations: [c] }, { text: `${tail}\nunit: Rs. per Equity Share\nwhere: exchange notice, upper end of the price range` }] };
+    });
+    const r = await findFieldValue(corpus, f, [], call);
+    expect(r).toMatchObject({ found: true, value: 700, printed: '700', verified: true });
+
+    tail = ''; // the passage alone does not say which end of the range is meant
+    const r2 = await findFieldValue(corpus, f, [], call);
+    expect(r2).toMatchObject({ found: true, value: null, verified: false });
+    expect(r2.checks.filter((c) => !c.ok).map((c) => c.text)).toEqual(['The value line gives a range (665 to Rs. 700), not one value']);
+
+    tail = ' → 665 to 700'; // nor does a range in the model's own words
+    const r3 = await findFieldValue(corpus, f, [], call);
+    expect(r3.value).toBeNull();
+    expect(r3.verified).toBe(false);
+  });
+
+  it('find: a value line that gives two dates proposes neither', async () => {
+    const f = result.fields['anchor.lockIn50End'];
+    const DATE = /(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, 20\d\d/;
+    api.handle((req) => {
+      const c = cite(req, DATE)!;
+      return { kind: 'reply', blocks: [{ text: 'value: ' }, { text: `${c.cited_text} or November 18, 2026`, citations: [c] }, { text: '\nunit: none\nwhere: -' }] };
+    });
+    const r = await findFieldValue(corpus, f, siblings(f), call);
+    expect(r.value).toBeNull();
+    expect(r.verified).toBe(false);
+    expect(r.checks.find((c) => !c.ok)?.text).toMatch(/^The value line gives more than one date \(.+, November 18, 2026\), not one value$/);
   });
 
   it('find: a per-share value on the page is proposed with its checks passed', async () => {

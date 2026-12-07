@@ -14,7 +14,7 @@ import { periodName } from '../src/engine/catalog/periods';
 import { plural, sentences } from '../src/engine/util/text';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { parseDocument } from '../src/engine/ingest/parse';
-import { canonicalJson, hashChain, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
+import { canonicalJson, hashChain, recordedOnEarlierCopy, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import { canSee, maxLevel } from '../src/engine/security/access';
 import type { ReviewEvent, SourceDocument } from '../src/engine/types';
 
@@ -229,6 +229,47 @@ describe('audit hash chain', () => {
     const { seal: _drop, ...bare } = sealed[4];
     const v = await verifyStoredChain([...sealed.slice(0, 4), bare]);
     expect(v).toEqual({ ok: false, brokenAt: bare.seq, unsealed: [bare.seq] });
+  });
+
+  // The published reference case is built again when its documents are read again; a browser may
+  // hold actions recorded on the earlier copy. Those must not be reported as an edited log.
+  describe('actions recorded on an earlier copy of a published case', () => {
+    const caseEvents = (values: number) => log().slice(0, 3).map((e, i) => (i === 0 ? { ...e, payload: { ...e.payload, values } } : e));
+    const recordOn = async (base: ReviewEvent[], n: number) => {
+      const out: ReviewEvent[] = [];
+      for (let i = 0; i < n; i++) {
+        const all = [...base, ...out];
+        const [e] = await sealEvents(all, [makeEvent(all, 'comment-added', reviewer, { at: `2026-10-15T1${i}:00:00+05:30`, reason: `Note ${i + 1}` })]);
+        out.push(e);
+      }
+      return out;
+    };
+
+    it('tells actions recorded on the old copy apart from an edit', async () => {
+      const old = await sealEvents([], caseEvents(635));
+      const rebuilt = await sealEvents([], caseEvents(641)); // the same events, one count changed
+      const local = await recordOn(old, 3);
+      expect((await verifyStoredChain([...old, ...local])).ok).toBe(true);
+      // against the rebuilt copy the log breaks at the first action, but nothing was edited
+      expect((await verifyStoredChain([...rebuilt, ...local])).brokenAt).toBe(local[0].seq);
+      expect(await recordedOnEarlierCopy(rebuilt, local)).toBe(true);
+      // on the copy they were recorded on, they are simply the log
+      expect(await recordedOnEarlierCopy(old, local)).toBe(false);
+    });
+
+    it('still reports an action edited or removed in storage', async () => {
+      const old = await sealEvents([], caseEvents(635));
+      const rebuilt = await sealEvents([], caseEvents(641));
+      const local = await recordOn(old, 3);
+      const edited = local.map((e, i) => (i === 1 ? { ...e, reason: 'edited later' } : e));
+      expect(await recordedOnEarlierCopy(rebuilt, edited)).toBe(false);
+      // the first action removed: the rest still link to one another, but the numbering has a gap
+      expect(await recordedOnEarlierCopy(rebuilt, local.slice(1))).toBe(false);
+      expect(await recordedOnEarlierCopy(old, local.slice(1))).toBe(false);
+      // actions without stored links cannot be placed at all
+      const bare = local.map(({ seal: _s, ...e }) => e);
+      expect(await recordedOnEarlierCopy(rebuilt, bare)).toBe(false);
+    });
   });
 });
 

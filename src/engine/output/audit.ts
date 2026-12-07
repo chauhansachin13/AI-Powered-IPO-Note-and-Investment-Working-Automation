@@ -53,9 +53,9 @@ export async function hashChain(events: ReviewEvent[]): Promise<ChainEntry[]> {
   return out;
 }
 
-/** Recompute the chain and report the first event whose hash does not match. */
-export async function verifyChain(entries: ChainEntry[]): Promise<{ ok: boolean; brokenAt: number | null }> {
-  let prev = GENESIS;
+/** Recompute the chain and report the first event whose hash does not match. `start` is the link the first event must carry. */
+export async function verifyChain(entries: ChainEntry[], start = GENESIS): Promise<{ ok: boolean; brokenAt: number | null }> {
+  let prev = start;
   for (let i = 0; i < entries.length; i++) {
     const h = await linkHash(prev, entries[i].event);
     if (entries[i].prevHash !== prev || entries[i].hash !== h) return { ok: false, brokenAt: entries[i].event.seq };
@@ -98,6 +98,30 @@ export async function verifyStoredChain(events: ReviewEvent[]): Promise<StoredCh
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
   const v = await verifyChain(ordered.map((e) => ({ event: eventBody(e), prevHash: e.seal?.prevHash ?? '', hash: e.seal?.hash ?? '' })));
   return { ...v, unsealed: ordered.filter((e) => !e.seal).map((e) => e.seq) };
+}
+
+/**
+ * Whether events recorded in a browser were recorded on an earlier copy of a published case. When
+ * the published case is built again from its documents, its own events (case created, documents
+ * read) get new hashes, and the first event recorded on the earlier copy links to a head the case
+ * no longer has. That is told apart from an edit or a removal in storage: each event must still
+ * match its own stored link, they must link to one another, and the first must be numbered right
+ * after the case's own events (removing the first leaves a gap). A rebuild that changes how many
+ * events the case starts with cannot be told apart from a removal, and is reported as a break.
+ */
+export async function recordedOnEarlierCopy(caseEvents: ReviewEvent[], local: ReviewEvent[]): Promise<boolean> {
+  if (!caseEvents.length || !local.length || local.some((e) => !e.seal)) return false;
+  const base = [...caseEvents].sort((a, b) => a.seq - b.seq);
+  const ordered = [...local].sort((a, b) => a.seq - b.seq);
+  const last = base[base.length - 1];
+  const head = last.seal?.hash ?? (await hashChain(base))[base.length - 1].hash;
+  const first = ordered[0];
+  if (first.seal!.prevHash === head || first.seq !== last.seq + 1) return false;
+  const v = await verifyChain(
+    ordered.map((e) => ({ event: eventBody(e), prevHash: e.seal!.prevHash, hash: e.seal!.hash })),
+    first.seal!.prevHash,
+  );
+  return v.ok;
 }
 
 export async function buildAuditExport(result: CaseResult, user: ExportUser, generatedAt: string): Promise<Record<string, unknown>> {

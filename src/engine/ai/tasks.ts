@@ -16,7 +16,7 @@ import { MONTH_NAMES } from '../util/dates';
 import { type CorpusPage, spanBox } from './corpus';
 import { PageIndex } from './search';
 import type { AiCall, AiCitation, AiContent, AiReply } from './claude';
-import { type FigureCheck, type Span, canonicalFigure, checkFigures, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate, supportedFigures } from './text';
+import { type FigureCheck, type Span, canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate, supportedFigures } from './text';
 
 // ---------------------------------------------------------------------------------------------
 // Pages and citations
@@ -101,13 +101,22 @@ export class CaseCorpus {
   page(docId: string, page: number): CorpusPage | undefined {
     return this.pages.find((p) => p.docId === docId && p.page === page);
   }
+  /** What the model is told about the document a page comes from, besides the page text. */
+  private about(p: CorpusPage): { title: string; context?: string } {
+    const d = this.doc(p.docId);
+    const title = `${this.key(p.docId)} ${(d?.title ?? p.docId).slice(0, 80)}, page ${p.page}`;
+    const context = d ? `${DOC_TYPE_LABELS[d.docType]}, version ${d.versionLabel}${d.versionDate ? ` dated ${d.versionDate}` : ''}; rank ${d.hierarchyRank} in the source hierarchy (1 is the most authoritative)` : undefined;
+    return context ? { title, context } : { title };
+  }
   /** The documents the model reads: one plain-text document per page, with citations on. */
   documents(pages: CorpusPage[]): AiContent[] {
-    return pages.map((p) => {
-      const d = this.doc(p.docId);
-      const title = `${this.key(p.docId)} ${(d?.title ?? p.docId).slice(0, 80)}, page ${p.page}`;
-      const context = d ? `${DOC_TYPE_LABELS[d.docType]}, version ${d.versionLabel}${d.versionDate ? ` dated ${d.versionDate}` : ''}; rank ${d.hierarchyRank} in the source hierarchy (1 is the most authoritative)` : undefined;
-      return { type: 'document', source: { type: 'text', media_type: 'text/plain', data: p.text }, title, ...(context ? { context } : {}), citations: { enabled: true } };
+    return pages.map((p) => ({ type: 'document', source: { type: 'text', media_type: 'text/plain', data: p.text }, ...this.about(p), citations: { enabled: true } }));
+  }
+  /** The title and context lines sent with these pages: an answer may give a document's date or rank from them. */
+  described(pages: CorpusPage[]): string[] {
+    return pages.flatMap((p) => {
+      const a = this.about(p);
+      return a.context ? [a.title, a.context] : [a.title];
     });
   }
 }
@@ -179,7 +188,8 @@ export async function askDocuments(corpus: CaseCorpus, question: string, call: A
   const checker = new CitationChecker(pages);
   const blocks = reply.blocks.map((b) => ({ text: b.text, refs: [...new Set(b.citations.map((c) => checker.check(c).n))] }));
   const sources = checker.sources;
-  const support = [q, ...sources.filter((s) => s.found).map((s) => s.quote), ...pages.map((p) => `${corpus.key(p.docId)} page ${p.page}`)];
+  // a figure may come from a quote, the question, or what the model was told about each document (its date, its rank)
+  const support = [q, ...sources.filter((s) => s.found).map((s) => s.quote), ...pages.map((p) => `${corpus.key(p.docId)} page ${p.page}`), ...corpus.described(pages)];
   const figures = checkFigures(reply.text, support);
   return {
     ...meta(reply, hits),
@@ -239,7 +249,7 @@ export function findPrompt(f: Pick<FieldRecord, 'label' | 'period' | 'unit' | 'f
     'unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
     'where: the source key and page, and in a few words what the figure refers to',
     '',
-    'Cite the passage that states the value on the value line. After "value:" write only the value, with no explanation.',
+    'After "value:" write only the value as printed (for example "value: 700" or "value: 3,626.48"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
   ]
     .filter((x) => x !== null)
     .join('\n');
@@ -249,29 +259,66 @@ interface AnswerLine {
   name: string;
   value: string;
   citations: AiCitation[];
+  /** the part of the value the model wrote in its own words, outside the text it attached citations to */
+  own: string;
+  /** the part of the value the model attached citations to */
+  cited: string;
 }
+
+const tidy = (s: string) => s.replace(/^[\s*_`]+|[\s*_`]+$/g, '').trim();
 
 /** Split a cited reply into "name: value" lines; each line keeps the citations of the text in it. */
 export function answerLines(reply: Pick<AiReply, 'blocks'>): AnswerLine[] {
-  const lines: { text: string; citations: AiCitation[] }[] = [{ text: '', citations: [] }];
+  const lines: { parts: { text: string; cited: boolean }[]; citations: AiCitation[] }[] = [{ parts: [], citations: [] }];
   for (const b of reply.blocks) {
     const parts = b.text.split('\n');
     parts.forEach((part, i) => {
-      if (i > 0) lines.push({ text: '', citations: [] });
+      if (i > 0) lines.push({ parts: [], citations: [] });
       const cur = lines[lines.length - 1];
-      cur.text += part;
+      cur.parts.push({ text: part, cited: b.citations.length > 0 });
       if (part.trim() || parts.length === 1) for (const c of b.citations) if (!cur.citations.includes(c)) cur.citations.push(c);
     });
   }
   const out: AnswerLine[] = [];
   for (const l of lines) {
-    const i = l.text.indexOf(':');
+    const text = l.parts.map((p) => p.text).join('');
+    const i = text.indexOf(':');
     if (i < 0) continue;
-    const name = l.text.slice(0, i).replace(/[*_`#>-]/g, '').trim().toLowerCase();
-    const value = l.text.slice(i + 1).replace(/^[\s*_`]+|[\s*_`]+$/g, '').trim();
-    if (name) out.push({ name, value, citations: l.citations });
+    const name = text.slice(0, i).replace(/[*_`#>-]/g, '').trim().toLowerCase();
+    if (!name) continue;
+    // what follows the colon, split by whether the model attached citations to it
+    let own = '';
+    let cited = '';
+    let at = 0;
+    for (const p of l.parts) {
+      const piece = p.text.slice(Math.max(0, i + 1 - at));
+      at += p.text.length;
+      if (p.cited) cited += piece;
+      else own += piece;
+    }
+    out.push({ name, value: tidy(text.slice(i + 1)), citations: l.citations, own: tidy(own), cited: tidy(cited) });
   }
   return out;
+}
+
+/**
+ * The text of a value line to read the value from. A model sometimes copies the cited passage onto
+ * the value line and then names the value ("Price Range Rs. 665 to Rs. 700 per Equity Share → 700"),
+ * so a figure it wrote in its own words comes first, then the text it cited, then the whole line.
+ */
+function valueText(line: AnswerLine): string {
+  if (figuresIn(line.own).length) return line.own;
+  if (figuresIn(line.cited).length) return line.cited;
+  return line.value;
+}
+
+/** "665 to Rs. 700": the first figure of the text followed by another, so the text gives a range, not one value. */
+function rangeAt(text: string, first: string): string | null {
+  const t = text.normalize('NFKC');
+  const at = t.indexOf(first);
+  if (at < 0) return null;
+  const m = /^\d[\d,]*(?:\.\d+)?\s*%?\s*(?:to|-|–|—|−)\s*(?:₹|Rs\.?|INR)?\s*\d[\d,]*(?:\.\d+)?%?/i.exec(t.slice(at));
+  return m ? m[0].trim() : null;
 }
 
 const NOT_FOUND = /^(not\s*found|not\s*stated|not\s*available|n\/?a|none)\b/i;
@@ -341,13 +388,20 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
   let printed: string | null = null;
   let scale: number | null = null;
   const v = vLine.value;
+  const t = valueText(vLine);
   if (f.unit === 'DATE') {
-    const iso = parseDate(v);
-    printed = v;
-    if (!iso) checks.push({ ok: false, text: `"${v}" is not a date VeriIPO can read` });
-    else {
-      value = iso;
-      checks.push(quotes.some((q) => quoteHasDate(q, iso)) ? { ok: true, text: `The date ${v} is in the quoted passage` } : { ok: false, text: `The date ${v} is not in the quoted passage` });
+    const dates = datesIn(t);
+    if (dates.length > 1) {
+      printed = t;
+      checks.push({ ok: false, text: `The value line gives more than one date (${dates.map((d) => d.raw).join(', ')}), not one value` });
+    } else {
+      const iso = dates[0]?.iso ?? parseDate(t);
+      printed = dates[0]?.raw ?? t;
+      if (!iso) checks.push({ ok: false, text: `"${v}" is not a date VeriIPO can read` });
+      else {
+        value = iso;
+        checks.push(quotes.some((q) => quoteHasDate(q, iso)) ? { ok: true, text: `The date ${printed} is in the quoted passage` } : { ok: false, text: `The date ${printed} is not in the quoted passage` });
+      }
     }
   } else if (f.unit === 'TEXT') {
     value = v;
@@ -356,9 +410,13 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
     const missing = figs.filter((x) => !x.found).map((x) => x.figure);
     checks.push(missing.length ? { ok: false, text: `Figures not in the quoted passages: ${missing.join(', ')}` } : { ok: true, text: figs.length ? `All ${figs.length} figures in the text are in the quoted passages` : 'The text contains no figures to check' });
   } else {
-    const num = numberIn(v);
+    const num = numberIn(t);
+    const range = num ? rangeAt(t, num.raw) : null;
     if (!num) checks.push({ ok: false, text: `"${v}" contains no figure` });
-    else {
+    else if (range) {
+      printed = range;
+      checks.push({ ok: false, text: `The value line gives a range (${range}), not one value` });
+    } else {
       printed = num.raw;
       const inQuote = quotes.some((q) => supportedFigures(q).has(canonicalFigure(num.raw)));
       checks.push(inQuote ? { ok: true, text: `The figure ${num.raw} is in the quoted passage` } : { ok: false, text: `The figure ${num.raw} is not in the quoted passage` });

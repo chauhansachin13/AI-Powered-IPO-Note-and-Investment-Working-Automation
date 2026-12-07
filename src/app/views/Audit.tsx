@@ -44,12 +44,14 @@ function short(v: unknown): string {
 }
 
 export function Audit() {
-  const { events, localEvents, latest, asOfVersion, setAsOfVersion, reset, user } = useWs();
+  const { events, localEvents, earlier, latest, asOfVersion, setAsOfVersion, reset, user } = useWs();
   const [verified, setVerified] = useState<StoredChainCheck | null>(null);
   const [type, setType] = useState('all');
   const [confirmReset, setConfirmReset] = useState(false);
   const [show, setShow] = useState<ReviewEvent | null>(null);
   const sorted = useMemo(() => [...events].sort((a, b) => a.seq - b.seq), [events]);
+  // events held in this browser for the case: applied ones, or ones set aside from an old copy
+  const stored = localEvents.length + earlier.length;
 
   // Each event carries the link stored when it was recorded; the check works every hash out again
   // and compares it with the stored one, so an event changed or removed later shows here.
@@ -99,6 +101,7 @@ export function Audit() {
             <dt>Events</dt>
             <dd>
               {sorted.length} ({sorted.length - localEvents.length} in the case file, {localEvents.length} recorded in this browser)
+              {earlier.length > 0 && `; ${earlier.length} more recorded here on an old copy of the case, set aside and not applied`}
             </dd>
             <dt>Latest version</dt>
             <dd>{sorted.length ? Math.max(...sorted.map((e) => e.version)) : 0}</dd>
@@ -129,7 +132,7 @@ export function Audit() {
         </select>
         <span className="muted small">{rows.length} shown</span>
         <span className="spacer" />
-        {localEvents.length > 0 && user.role !== 'viewer' && user.role !== 'auditor' && (
+        {stored > 0 && user.role !== 'viewer' && user.role !== 'auditor' && (
           <button type="button" className="btn-small" onClick={() => setConfirmReset(true)}>
             Reset demo
           </button>
@@ -224,13 +227,13 @@ export function Audit() {
                   setConfirmReset(false);
                 }}
               >
-                Clear {localEvents.length} {localEvents.length === 1 ? 'event' : 'events'}
+                Clear {stored} {stored === 1 ? 'event' : 'events'}
               </button>
             </>
           }
         >
           <p>
-            This clears the {localEvents.length === 1 ? 'one event' : `${localEvents.length} events`} recorded in this browser for this case and returns it to the published case file. It exists for demonstrations only; in a deployed system the event log is append-only and kept on the server.
+            This clears the {stored === 1 ? 'one event' : `${stored} events`} recorded in this browser for this case{earlier.length ? ' (on an old copy of it, set aside)' : ''} and returns it to the published case file. It exists for demonstrations only; in a deployed system the event log is append-only and kept on the server.
           </p>
         </Modal>
       )}

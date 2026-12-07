@@ -151,6 +151,18 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
               <a href={`${base}/audit`}>Audit trail</a>
             </div>
           )}
+          {ws.earlier.length > 0 && (
+            <div className="banner banner-warn">
+              <strong>This reference case has been updated since review actions were recorded on it in this browser.</strong> The {ws.earlier.length === 1 ? 'earlier action was' : `${ws.earlier.length} earlier actions were`} made on the old copy of the case, so {ws.earlier.length === 1 ? 'it is' : 'they are'} not applied here and the case is shown as published. Nothing new can be recorded until {ws.earlier.length === 1 ? 'it is' : 'they are'} cleared.{' '}
+              {user.role !== 'viewer' && user.role !== 'auditor' ? (
+                <button type="button" className="btn-small" onClick={() => void ws.reset()}>
+                  Clear the earlier {ws.earlier.length === 1 ? 'action' : 'actions'}
+                </button>
+              ) : (
+                <span>An analyst, reviewer or approver can clear {ws.earlier.length === 1 ? 'it' : 'them'}.</span>
+              )}
+            </div>
+          )}
           {ws.asOfVersion !== null && (
             <div className="banner banner-info history">
               Viewing case version {ws.asOfVersion} of {ws.latest.version} (read only). Values, checks and the note are recomputed from the events up to that version.{' '}
