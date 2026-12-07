@@ -5,8 +5,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseAnchorRows } from '../src/engine/extract/anchor';
+import { computeMetrics } from '../src/engine/calc/metrics';
+import { newContext } from '../src/engine/extract/common';
 import { peerKind, readPeerTable } from '../src/engine/extract/peers';
-import type { Line, ParsedPage } from '../src/engine/types';
+import { readProceedsTable } from '../src/engine/extract/proceeds';
+import { employeeTrustRow, extractRhp } from '../src/engine/extract/rhp';
+import { fitLayout, type Run } from '../src/engine/extract/rowLayout';
+import { nameKey, readCostTables, readCoverSellers, sameCost } from '../src/engine/extract/sellers';
+import { DEFAULT_PARAMS } from '../src/engine/params';
+import type { FieldRecord, FieldValue, Line, ParsedDocument, ParsedPage, SourceDocument, TableValue, Unit } from '../src/engine/types';
 
 /** A line of text cells: [x, text] pairs; a cell is five points wide per character. */
 function line(y: number, ...cells: [number, string][]): Line {
@@ -14,8 +21,18 @@ function line(y: number, ...cells: [number, string][]): Line {
   return { y, x0: cs[0].x0, x1: cs[cs.length - 1].x1, h: 9, text: cs.map((c) => c.text).join(' '), cells: cs };
 }
 
-function page(lines: Line[], pageNo = 1): ParsedPage {
-  return { pageNo, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null };
+function page(lines: Line[], pageNo = 1, section: string | null = null): ParsedPage {
+  return { pageNo, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section };
+}
+
+/** A made-up offer document of the given pages, ready for the extractor. */
+function offerDocument(pages: ParsedPage[]) {
+  const doc: SourceDocument = {
+    docId: 'rhp', fileName: 'rhp.pdf', docType: 'RHP', title: 'RHP', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+    mediaType: 'application/pdf', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: pages.length, ocrPages: [], hierarchyRank: 1,
+  };
+  const parsed: ParsedDocument = { docId: 'rhp', pages, printedPageIndex: {}, sections: [], warnings: [] };
+  return newContext(doc, parsed);
 }
 
 /** The four figures of an allocation row, in their columns. */
@@ -408,5 +425,411 @@ describe('listed peer comparison table', () => {
     expect(peerKind('Closing price on NSE (₹)')).toBe('price');
     expect(peerKind('NAV per equity share (₹)')).toBe('nav');
     expect(peerKind('Sr. No.')).toBe('serial');
+  });
+});
+
+describe('row layouts', () => {
+  const run = (extra: Partial<Run>): Run => ({ values: [10, 12], frag: [true, true], pre: [], between: [[11]], post: [], y: (i) => 500 - i * 12, ...extra });
+
+  it('fits a text line between two figure lines either way when nothing says more', () => {
+    expect(fitLayout(run({}), 'top', true)).toEqual([{ above: [], below: [11] }, { above: [], below: [] }]);
+    expect(fitLayout(run({}), 'bottom', true)).toEqual([{ above: [], below: [] }, { above: [11], below: [] }]);
+  });
+
+  it('keeps a line that carries on a cell of the figure line above it out of the row below', () => {
+    expect(fitLayout(run({ belowOnly: new Set([11]) }), 'bottom', true)).toBeNull();
+    expect(fitLayout(run({ belowOnly: new Set([11]) }), 'top', true)).not.toBeNull();
+  });
+
+  it('does not let a row begin on a line that carries on a sentence', () => {
+    expect(fitLayout(run({ notFirst: new Set([11]) }), 'bottom', true)).toBeNull();
+    expect(fitLayout(run({ notFirst: new Set([11]) }), 'top', true)).not.toBeNull();
+    // the figure line itself may be the one that carries on
+    expect(fitLayout(run({ notFirst: new Set([12]) }), 'top', true)).toBeNull();
+  });
+});
+
+describe('cover table of selling shareholders', () => {
+  const coverTable = page([
+    line(700, [60, 'DETAILS OF THE SELLING SHAREHOLDERS, OFFER FOR SALE AND WEIGHTED AVERAGE COST OF']),
+    line(688, [270, 'ACQUISITION']),
+    line(676, [60, 'NAME#'], [180, 'TYPE'], [280, 'NUMBER OF EQUITY SHARES OFFERED/ AMOUNT'], [500, 'COST PER SHARE (₹)(1)']),
+    line(660, [40, 'Asha Rao'], [140, 'Promoter Selling Shareholder'], [300, 'Up to 500,000 Equity Shares of face value'], [540, 'Nil']),
+    line(648, [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(636, [30, 'Northlight Holdings'], [140, 'Investor Selling Shareholder Up to 90,000 Equity Shares of face value'], [535, '12.50']),
+    line(624, [45, 'Pte. Ltd.'], [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(612, [35, 'Kiran Advisory LLP'], [150, 'Promoter Group Selling'], [300, 'Up to 90,000 Equity Shares of face value'], [530, 'Nil^']),
+    line(600, [170, 'Shareholder'], [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(588, [38, 'Dev Mehta*'], [140, 'Other Selling Shareholder Up to 1,200 Equity Shares of face value'], [520, 'Negligible']),
+    line(576, [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(566, [26, '(1)As certified by the auditor.']),
+    line(554, [200, 'RISKS IN RELATION TO THE FIRST OFFER']),
+  ]);
+
+  it('reads each seller with its type, shares and cost, where a type shares its cell with the share count', () => {
+    const next = page([line(760, [26, '#']), line(757, [30, 'For the complete list of the Selling Shareholders and their details, see “Capital Structure” on page 90.'])], 2);
+    const t = readCoverSellers([coverTable, next])!;
+    expect(t.rows).toEqual([
+      { name: 'Asha Rao', type: 'Promoter Selling Shareholder', category: 'Promoter', shares: 500000, amount: null, cost: 'Nil' },
+      { name: 'Northlight Holdings Pte. Ltd.', type: 'Investor Selling Shareholder', category: 'Investor', shares: 90000, amount: null, cost: '12.50' },
+      { name: 'Kiran Advisory LLP', type: 'Promoter Group Selling Shareholder', category: 'Promoter group', shares: 90000, amount: null, cost: 'Nil' },
+      { name: 'Dev Mehta', type: 'Other Selling Shareholder', category: 'Other', shares: 1200, amount: null, cost: 'Negligible' },
+    ]);
+    expect(t.partial).toBe(true);
+    expect(t.doubts).toEqual([]);
+    expect(readCoverSellers([coverTable])!.partial).toBe(false);
+  });
+
+  it('keeps the amount where the number of shares is left blank, with the type printed word by word', () => {
+    const t = readCoverSellers([
+      page([
+        line(700, [230, 'DETAILS OF THE OFFER FOR SALE']),
+        line(688, [20, 'NAME'], [60, 'OF'], [90, 'THE'], [130, 'SELLING TYPE'], [280, 'NUMBER'], [330, 'OF'], [350, 'EQUITY'], [400, 'SHARES'], [450, 'WEIGHTED'], [500, 'AVERAGE'], [550, 'COST']),
+        line(676, [20, 'SHAREHOLDER'], [280, 'OFFERED/ AMOUNT'], [450, 'ACQUISITION PER EQUITY SHARE (IN ₹)']),
+        line(660, [20, 'Meridian Capital Private'], [175, 'Promoter'], [230, 'Selling'], [283, '[●] Equity Shares of face value of ₹ 5 each'], [580, '41.20']),
+        line(650, [20, 'Limited'], [175, 'Shareholder'], [281, 'aggregating up to ₹8,500 million']),
+        line(640, [20, '^As certified by the auditor.']),
+      ]),
+    ])!;
+    expect(t.rows).toEqual([{ name: 'Meridian Capital Private Limited', type: 'Promoter Selling Shareholder', category: 'Promoter', shares: null, amount: '₹8,500 million', cost: '41.20' }]);
+    expect(t.doubts).toEqual([]);
+  });
+
+  it('reads nothing where the cover says there is no offer for sale', () => {
+    const t = readCoverSellers([
+      page([
+        line(700, [45, 'DETAILS OF OFFER FOR SALE, SELLING SHAREHOLDERS AND THEIR AVERAGE COST OF ACQUISITION – NOT APPLICABLE AS THE ENTIRE ISSUE']),
+        line(690, [214, 'CONSTITUTES FRESH ISSUE OF EQUITY SHARES']),
+      ]),
+    ]);
+    expect(t).toBeNull();
+  });
+});
+
+describe('table of average cost of acquisition', () => {
+  const serialTable = (cost2 = '12.50') =>
+    page(
+      [
+        line(700, [72, 'Weighted average cost of acquisition of the Equity Shares of our Promoters and Selling Shareholders']),
+        line(680, [72, 'The weighted average cost of acquisition per Equity Share held by our Promoters and each of the Selling']),
+        line(668, [72, 'Shareholders is as set forth below:']),
+        line(650, [80, 'S.'], [140, 'Name'], [250, 'Number of'], [340, 'Weighted average'], [440, 'Number of'], [520, 'Weighted average']),
+        line(640, [78, 'No.'], [245, 'Equity Shares'], [335, 'cost of acquisition'], [435, 'Equity Shares'], [515, 'cost of acquisition']),
+        line(630, [255, 'held'], [345, 'per share (₹)'], [430, 'acquired in the'], [512, 'per share acquired in']),
+        line(620, [435, 'last one year'], [518, 'the last one year (₹)']),
+        line(606, [78, 'Promoters^']),
+        line(594, [78, '1.'], [100, 'Asha'], [130, 'Rao'], [262, '900,000'], [375, 'Nil'], [455, 'N.A.'], [540, 'N.A.']),
+        line(582, [78, '2.'], [100, 'Vikram Rao'], [262, '400,000'], [368, '10.00'], [455, 'N.A.'], [540, 'N.A.']),
+        line(570, [78, 'Selling Shareholders']),
+        line(558, [78, '3.'], [100, 'Northlight'], [160, 'Holdings'], [455, 'N.A.'], [540, 'N.A.']),
+        line(548, [100, 'LLC'], [267, '90,000'], [368, cost2]),
+        line(536, [78, '4.'], [100, 'Dev Mehta and']),
+        line(526, [100, 'Lata'], [440, '1,200'], [542, '3.00']),
+        line(516, [100, 'Mehta@'], [272, '5,000'], [368, '75.75']),
+        line(504, [72, '*']),
+        line(501, [77, 'As certified by the auditor.']),
+      ],
+      130,
+      'CAPITAL STRUCTURE',
+    );
+
+  it('takes each holder\'s cost from the column headed for the whole holding, with figures on different lines of a row', () => {
+    const [t, ...more] = readCostTables([serialTable()]);
+    expect(more).toEqual([]);
+    expect(t.heading).toBe('Weighted average cost of acquisition per share (₹)');
+    expect(t.rows.map((r) => [r.name, r.cost])).toEqual([
+      ['Asha Rao', 'Nil'],
+      ['Vikram Rao', '10.00'],
+      ['Northlight Holdings LLC', '12.50'],
+      ['Dev Mehta and Lata Mehta', '75.75'],
+    ]);
+    expect(t.doubts).toEqual([]);
+  });
+
+  it('reads a table without serial numbers', () => {
+    const [t] = readCostTables([
+      page(
+        [
+          line(700, [72, '21. Average cost of acquisition of Equity Shares held by our Promoters (including the Promoter Selling']),
+          line(688, [90, 'Shareholder)']),
+          line(668, [72, 'The average cost of acquisition per Equity Share held by our Promoters is as set forth below:']),
+          line(650, [150, 'Name'], [255, 'Number of Equity Shares of'], [400, 'Average cost of acquisition of']),
+          line(642, [270, 'face value ₹10 each'], [405, 'Equity Shares (in ₹)*']),
+          line(628, [280, 'Promoters']),
+          line(616, [78, 'Harish Kumar Bansal'], [322, '4,000,000'], [506, 'Nil']),
+          line(604, [78, 'Meena Bansal#'], [322, '1,500,000'], [497, '18.40']),
+          line(590, [72, '*']),
+          line(587, [75, 'As certified by the auditor.']),
+        ],
+        153,
+        'CAPITAL STRUCTURE',
+      ),
+    ]);
+    expect(t.rows.map((r) => [r.name, r.cost])).toEqual([
+      ['Harish Kumar Bansal', 'Nil'],
+      ['Meena Bansal', '18.40'],
+    ]);
+  });
+
+  it('leaves a table alone when two columns could be the cost', () => {
+    const tables = readCostTables([
+      page(
+        [
+          line(700, [72, 'Average cost of acquisition of Equity Shares held by our Promoters is as follows:']),
+          line(680, [150, 'Name'], [300, 'Cost of acquisition (₹)'], [450, 'Average cost of acquisition (₹)']),
+          line(660, [78, 'Harish Kumar Bansal'], [340, '12.00'], [500, '14.00']),
+          line(648, [78, 'Meena Bansal'], [340, '18.40'], [500, '19.10']),
+        ],
+        153,
+        'CAPITAL STRUCTURE',
+      ),
+    ]);
+    expect(tables).toEqual([]);
+  });
+
+  it('compares names and costs as printed', () => {
+    expect(nameKey('CEAQ Technologies Pte. Ltd.')).toBe(nameKey('Ceaq Technologies PTE LTD'));
+    expect(nameKey('Cecilia D’Souza*')).toBe(nameKey("Cecilia D'Souza"));
+    expect(sameCost('Nil^', 'Nil')).toBe(true);
+    expect(sameCost('33.91', '33.910')).toBe(true);
+    expect(sameCost('147.15', '147.19')).toBe(false);
+    expect(sameCost('Nil', '0.27')).toBe(false);
+    expect(sameCost('N.A.', 'NA')).toBe(true);
+  });
+
+  const paragraph = (p = 3) =>
+    page(
+      [
+        line(700, [21, 'INITIAL PUBLIC OFFER OF UP TO 210,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH OF ZENITH TOOLS LIMITED FOR CASH AGGREGATING TO ₹[●] MILLION']),
+        line(692, [21, 'THROUGH AN OFFER FOR SALE OF UP TO 80,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY ASHA RAO (THE “PROMOTER SELLING']),
+        line(684, [21, 'SHAREHOLDER”), UP TO 50,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY NORTHLIGHT HOLDINGS LLC (THE “INVESTOR SELLING']),
+        line(676, [21, 'SHAREHOLDER”), AND UP TO 80,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY DEV MEHTA AND LATA MEHTA (“OTHER SELLING']),
+        line(668, [21, 'SHAREHOLDERS” AND TOGETHER WITH THE PROMOTER SELLING SHAREHOLDER AND THE INVESTOR SELLING SHAREHOLDER, THE “SELLING SHAREHOLDERS” AND SUCH']),
+        line(660, [21, 'EQUITY SHARES, THE “OFFERED SHARES”).']),
+      ],
+      p,
+    );
+  const twoOnCover = page([
+    line(700, [60, 'DETAILS OF THE SELLING SHAREHOLDERS, OFFER FOR SALE AND WEIGHTED AVERAGE COST OF ACQUISITION']),
+    line(676, [60, 'NAME#'], [180, 'TYPE'], [280, 'NUMBER OF EQUITY SHARES OFFERED/ AMOUNT'], [500, 'COST PER SHARE (₹)(1)']),
+    line(660, [40, 'Asha Rao'], [140, 'Promoter Selling Shareholder'], [300, 'Up to 80,000 Equity Shares of face value'], [540, 'Nil']),
+    line(648, [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(636, [30, 'Northlight Holdings'], [140, 'Investor Selling Shareholder Up to 50,000 Equity Shares of face value'], [535, '12.50']),
+    line(624, [45, 'LLC'], [300, 'of ₹2 each aggregating to ₹[●] million']),
+    line(612, [26, '(1)As certified by the auditor.']),
+  ]);
+  const sellers = (pages: ParsedPage[]) => {
+    const ctx = offerDocument(pages);
+    extractRhp(ctx);
+    const c = ctx.out.find((x) => x.fieldKey === 'issue.sellingShareholders')!;
+    return { rows: (c.value as TableValue).rows, confidence: c.confidence, notes: c.notes ?? [], out: ctx.out };
+  };
+
+  it('matches a cost to a seller by name: two sellers of the same number of shares keep their own costs', () => {
+    const r = sellers([twoOnCover, paragraph(), serialTable()]);
+    expect(r.rows).toEqual([
+      ['Asha Rao', 'Promoter', 80000, 'Nil'],
+      ['Northlight Holdings LLC', 'Investor', 50000, '12.50'],
+      // not on the cover table, and offering as many shares as Asha Rao: the cost is this seller's own
+      ['Dev Mehta and Lata Mehta', 'Other', 80000, '75.75'],
+    ]);
+    expect(r.confidence).toBe(0.9);
+    expect(r.notes.join(' ')).toMatch(/page 130.*agrees with the cover table on all 2 selling shareholders both list/);
+    expect(r.out.find((x) => x.fieldKey === 'cap.promoterOfsShares')!.value).toBe(80000);
+    expect(r.out.find((x) => x.fieldKey === 'issue.ofsShares')!.value).toBe(210000);
+  });
+
+  it('does not use the second table when it disagrees with the cover table, and says so', () => {
+    const r = sellers([twoOnCover, paragraph(), serialTable('13.00')]);
+    expect(r.rows[2]).toEqual(['Dev Mehta and Lata Mehta', 'Other', 80000, null]);
+    expect(r.confidence).toBe(0.7);
+    expect(r.notes.join(' ')).toMatch(/different cost from the cover table for Northlight Holdings LLC \(13\.00 against 12\.50\); it was not used/);
+    expect(r.notes.join(' ')).toMatch(/No cost of acquisition read for Dev Mehta and Lata Mehta/);
+  });
+
+  it('takes sellers from the cover table when no paragraph names them, and adds up the promoter group\'s shares', () => {
+    const r = sellers([twoOnCover]);
+    expect(r.rows).toEqual([
+      ['Asha Rao', 'Promoter', 80000, 'Nil'],
+      ['Northlight Holdings LLC', 'Investor', 50000, '12.50'],
+    ]);
+    expect(r.out.find((x) => x.fieldKey === 'cap.promoterOfsShares')!.value).toBe(80000);
+    expect(r.out.find((x) => x.fieldKey === 'issue.ofsShares')!.value).toBe(130000);
+  });
+});
+
+describe('offer for sale: none, or sized as an amount', () => {
+  it('records zero shares offered for sale where the cover says the issue is all fresh', () => {
+    const ctx = offerDocument([
+      page([
+        line(720, [60, 'THE ISSUE COMPRISES A FRESH ISSUE OF UP TO 20,00,000 EQUITY SHARES OF FACE VALUE OF ₹10 EACH']),
+        line(700, [257, 'DETAILS OF THE ISSUE']),
+        line(688, [53, 'TYPE'], [119, 'FRESH ISSUE SIZE'], [330, 'OFFER FOR SALE'], [440, 'TOTAL ISSUE SIZE']),
+        line(676, [46, 'Fresh Issue'], [110, 'Up to 20,00,000 Equity Shares of ₹10/-'], [356, 'Nil'], [420, 'Up to 20,00,000 Equity Shares']),
+      ]),
+    ]);
+    extractRhp(ctx);
+    const value = (k: string) => ctx.out.find((x) => x.fieldKey === k)?.value;
+    expect(value('issue.type')).toBe('Fresh issue');
+    expect(value('issue.ofsShares')).toBe(0);
+    expect(value('cap.promoterOfsShares')).toBe(0);
+    expect(ctx.out.some((x) => x.fieldKey === 'issue.sellingShareholders')).toBe(false);
+  });
+
+  const rec = (id: string, value: FieldValue, unit: Unit = 'SHARES'): FieldRecord =>
+    ({ id, fieldKey: id, label: id, period: null, value, unit, status: 'single-source', primary: null, candidates: [], confidence: 0.9 }) as unknown as FieldRecord;
+  const sellerTable = (...cats: string[]): TableValue => ({ columns: ['Selling shareholder', 'Category', 'Shares offered', 'Cost'], rows: cats.map((c, k) => [`Seller ${k + 1}`, c, 'Not stated; up to ₹8,500 million', '41.20']) });
+  const fieldsWith = (table: TableValue, extra: FieldRecord[] = []) => Object.fromEntries([rec('cap.promoterPreShares', 6000), rec('cap.postIssueShares', 8000), rec('issue.ofsShares', 1000), rec('cap.nonPublicOtherShares', 0), rec('issue.sellingShareholders', table, 'TABLE'), ...extra].map((r) => [r.id, r]));
+  const periods = { annual: [], stub: [], latestAnnual: null };
+
+  it('takes the whole offer for sale as sold by the promoter group when every seller is one and no count is stated', () => {
+    const m = computeMetrics(fieldsWith(sellerTable('Promoter', 'Promoter group')), periods, DEFAULT_PARAMS).metrics;
+    expect(m.promoterPostShares.value).toBe(5000);
+    expect(m.promoterPostShares.formula).toMatch(/all sold by the promoter group/);
+    expect(m.promoterPostShares.messages.join(' ')).toMatch(/does not state how many shares the promoter group sells/);
+    expect(m.promoterPostPct.value).toBe(62.5);
+    expect(m.publicFloatPost.value).toBe(37.5);
+  });
+
+  it('does not do so when a seller is not a promoter, or when the count is stated', () => {
+    const mixed = computeMetrics(fieldsWith(sellerTable('Promoter', 'Investor')), periods, DEFAULT_PARAMS).metrics;
+    expect(mixed.promoterPostShares.status).toBe('missing-input');
+    const stated = computeMetrics(fieldsWith(sellerTable('Promoter'), [rec('cap.promoterOfsShares', 400)]), periods, DEFAULT_PARAMS).metrics;
+    expect(stated.promoterPostShares.value).toBe(5600);
+    expect(stated.promoterPostShares.formula).not.toMatch(/all sold/);
+  });
+});
+
+describe('shares held by employee trusts (shareholding pattern)', () => {
+  const trust = (lines: Line[]) => {
+    const ctx = offerDocument([page(lines, 129, 'CAPITAL STRUCTURE')]);
+    employeeTrustRow(ctx);
+    return ctx.out.find((x) => x.fieldKey === 'cap.nonPublicOtherShares');
+  };
+
+  it('reads the count from a row marked (C2)', () => {
+    const c = trust([
+      line(300, [75, '(C2)'], [106, 'Shares held'], [172, '1'], [198, '8,40,300'], [251, '-'], [287, '-'], [300, '8,40,300'], [358, '2.10']),
+      line(293, [106, 'by']),
+      line(286, [106, 'Employee']),
+      line(279, [106, 'Trusts']),
+      line(272, [106, 'Total'], [165, '172'], [193, '4,00,00,000']),
+    ])!;
+    expect(c.value).toBe(840300);
+    expect(c.citation.excerpt).toBe('Shareholding pattern — (C2) Shares held by Employee Trusts: 8,40,300');
+  });
+
+  it('passes over a figure that wraps onto the next line', () => {
+    const c = trust([
+      line(310, [32, '(C)'], [58, 'Non-Promoter-Non Public']),
+      line(300, [32, '(2)'], [58, 'Shares'], [90, 'held'], [112, 'by'], [161, '1'], [178, '5,220,'], [225, '-'], [262, '-'], [278, '5,220,400'], [334, '3.10'], [362, '5,220,'], [400, '3.10'], [441, '-'], [456, '5,220,400']),
+      line(293, [58, 'Employee Trust'], [184, '400'], [366, '400']),
+      line(286, [58, 'Total (A)+(B)+(C)'], [158, '30'], [176, '150,11']),
+    ])!;
+    expect(c.value).toBe(5220400);
+  });
+
+  it('reads a row of dashes or of zeros as no shares', () => {
+    const dashes = trust([line(300, [62, '(2)'], [86, 'Shares held by'], [170, '-'], [200, '-'], [230, '-'], [260, '-']), line(293, [92, 'Employee']), line(286, [98, 'Trust']), line(279, [98, 'Total'], [139, '56'])])!;
+    expect(dashes.value).toBe(0);
+    const zeros = trust([line(300, [37, '(C2)'], [65, 'Shares held by'], [151, '0'], [182, '0'], [237, '0'], [276, '0']), line(288, [65, 'Employee Trusts']), line(276, [65, 'Total'], [151, '15'])])!;
+    expect(zeros.value).toBe(0);
+    expect(zeros.notes).toEqual(['The row shows no shares held by employee trusts']);
+  });
+
+  it('does not take another row of the same pattern', () => {
+    expect(trust([line(300, [32, '(2)'], [58, 'Shares held by'], [161, '1'], [178, '9,000'], [225, '-'], [262, '-']), line(293, [58, 'Custodians']), line(286, [58, 'Total'], [158, '30'])])).toBeUndefined();
+  });
+});
+
+describe('use of fresh issue proceeds', () => {
+  it('reads objects and amounts, leaves a blank amount blank and stops at the total', () => {
+    const t = readProceedsTable([
+      page(
+        [
+          line(700, [72, 'Utilisation of Net Proceeds']),
+          line(680, [72, 'The Net Proceeds are proposed to be utilised in accordance with the details provided in the table below.']),
+          line(660, [81, 'Sr. No'], [206, 'Particulars'], [344, 'Amount (in ₹ million)'], [470, 'Percentage of Net']),
+          line(652, [475, 'Proceeds (%)(1)']),
+          line(638, [93, '(i)'], [117, 'Repayment of certain borrowings availed'], [400, '1,250.50'], [520, '[●]']),
+          line(628, [117, 'by our Company']),
+          line(616, [93, '(ii)'], [117, 'Investment in our Subsidiary for'], [407, '310.25'], [520, '[●]']),
+          line(606, [117, 'purchase of equipment']),
+          line(594, [93, '(iii)'], [117, 'Funding acquisitions and general'], [420, '[●]'], [520, '[●]']),
+          line(584, [117, 'corporate purposes(1)(2)']),
+          line(572, [117, 'Total Net Proceeds(1)'], [420, '[●]'], [510, '100.00']),
+          line(560, [72, '(1)']),
+          line(557, [79, 'To be finalised upon determination of the Offer Price.']),
+        ],
+        165,
+        'OBJECTS OF THE OFFER',
+      ),
+    ])!;
+    expect(t.rows).toEqual([
+      { object: 'Repayment of certain borrowings availed by our Company', amount: 1250.5, upTo: false },
+      { object: 'Investment in our Subsidiary for purchase of equipment', amount: 310.25, upTo: false },
+      { object: 'Funding acquisitions and general corporate purposes', amount: null, upTo: false },
+    ]);
+    expect(t.unit).toBe('million');
+    expect(t.heading).toBe('Amount (in ₹ million)');
+    expect(t.doubts).toEqual([]);
+  });
+
+  it('keeps "up to", takes the unit from the line above the table and passes over raised footnote marks', () => {
+    const t = readProceedsTable([
+      page(
+        [
+          line(360, [36, 'UTILISATION OF NET PROCEEDS']),
+          line(340, [36, 'Our Board has approved the following objects for which the Net Proceeds are proposed to be utilised as specified below:']),
+          line(326, [514, '(₹ in lakhs)']),
+          line(314, [42, 'Particulars'], [241, 'Estimated Amount to be utilized'], [420, '% of Gross'], [512, '% of Net']),
+          line(306.6, [352, '(1)']),
+          line(302.5, [266, 'from Net Proceeds'], [425, 'Proceeds'], [512, 'Proceeds']),
+          line(290, [42, 'Purchase of new machinery for our'], [282, 'Upto 900.00'], [437, '[●]'], [524, '[●]']),
+          line(278.5, [42, 'manufacturing facility;']),
+          line(266.5, [42, 'Funding working capital requirements of'], [285, 'Upto 250.00'], [437, '[●]'], [524, '[●]']),
+          line(255, [42, 'our Company']),
+          line(246.6, [172, '#']),
+          line(243, [42, 'General Corporate Purposes'], [303, '[●]'], [437, '[●]'], [524, '[●]']),
+          line(234.9, [102, '(1)']),
+          line(231, [42, 'Net Proceeds'], [303, '[●]'], [437, '[●]'], [524, '[●]']),
+          line(219, [36, '#The amount for general corporate purposes will not exceed fifteen percent of the amount raised.']),
+        ],
+        98,
+        'OBJECTS OF THE ISSUE',
+      ),
+    ])!;
+    expect(t.rows).toEqual([
+      { object: 'Purchase of new machinery for our manufacturing facility', amount: 900, upTo: true },
+      { object: 'Funding working capital requirements of our Company', amount: 250, upTo: true },
+      { object: 'General Corporate Purposes', amount: null, upTo: false },
+    ]);
+    expect(t.unit).toBe('lakh');
+    expect(t.heading).toBe('Estimated Amount to be utilized from Net Proceeds');
+  });
+
+  it('finds no table under a heading followed only by text', () => {
+    expect(readProceedsTable([page([line(700, [72, 'Utilisation of Net Proceeds']), line(680, [72, 'The Net Proceeds will be used for general corporate purposes.'])], 165, 'OBJECTS OF THE OFFER')])).toBeNull();
+  });
+
+  it('shows the table in the offer document\'s own unit', () => {
+    const ctx = offerDocument([
+      page(
+        [
+          line(360, [36, 'UTILISATION OF NET PROCEEDS']),
+          line(326, [514, '(₹ in lakhs)']),
+          line(314, [42, 'Particulars'], [241, 'Estimated Amount to be utilized from Net Proceeds']),
+          line(290, [42, 'Purchase of new machinery'], [300, 'Upto 900.00']),
+          line(278, [42, 'General Corporate Purposes'], [320, '[●]']),
+          line(266, [42, 'Net Proceeds'], [320, '[●]']),
+        ],
+        98,
+        'OBJECTS OF THE ISSUE',
+      ),
+    ]);
+    extractRhp(ctx);
+    const c = ctx.out.find((x) => x.fieldKey === 'objects.freshIssueUse')!;
+    expect(c.value).toEqual({ columns: ['Object', 'Amount, up to (₹ lakh)'], rows: [['Purchase of new machinery', 900], ['General Corporate Purposes', 'Left blank in the RHP']] });
+    expect(c.notes).toContain('1 of 2 amounts is left blank ([●]) in the RHP, to be filled in at the prospectus stage');
   });
 });

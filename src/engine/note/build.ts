@@ -121,7 +121,7 @@ export function buildNote(input: NoteInput): IcNote {
       const t = f('objects.freshIssueUse');
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
-      return { title: 'Use of fresh issue proceeds', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id] })) };
+      return { title: 'Use of fresh issue proceeds', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
     },
     'financial-summary': () => {
       const row = (label: string, kind: 'f' | 'm', key: string, unit: 'INR' | 'PCT' | 'INR_PER_SHARE'): NoteTable['rows'][number] => ({

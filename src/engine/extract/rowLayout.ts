@@ -28,6 +28,10 @@ export interface Run {
   post: number[];
   /** y of a line of the run's page */
   y: (i: number) => number;
+  /** text lines that can only continue a row begun above them (they carry on a cell that the figure line starts) */
+  belowOnly?: Set<number>;
+  /** lines that cannot be the first line of a row (their text carries on a sentence begun on the line before) */
+  notFirst?: Set<number>;
 }
 
 /**
@@ -36,6 +40,16 @@ export interface Run {
  * whose end is known, so that nothing below the last figure line can be anything but row text).
  */
 export function fitLayout(run: Run, align: Align, exact = false): RowLines[] | null {
+  const rowsOf = fitLines(run, align, exact);
+  if (!rowsOf) return null;
+  const only = run.belowOnly;
+  if (only && rowsOf.some((x) => x.above.some((i) => only.has(i)))) return null;
+  const notFirst = run.notFirst;
+  if (notFirst && rowsOf.some((x, r) => notFirst.has(x.above.length ? x.above[0] : run.values[r]))) return null;
+  return rowsOf;
+}
+
+function fitLines(run: Run, align: Align, exact: boolean): RowLines[] | null {
   const n = run.values.length;
   if (align === 'bottom') {
     if (run.post.length || !run.frag.every(Boolean)) return null;
@@ -99,6 +113,11 @@ export function decideLayouts(runs: Run[], exact = false): LayoutDecision[] {
       run.values.forEach((v, r) => {
         if (Math.abs(run.y(v) - run.y(i)) < Math.abs(run.y(run.values[best]) - run.y(i))) best = r;
       });
+      // a line that can only continue a row goes to the row that begins above it
+      if (run.belowOnly?.has(i) && run.values[best] > i) {
+        const before = run.values.map((v, r) => ({ v, r })).filter((x) => x.v < i);
+        if (before.length) best = before[before.length - 1].r;
+      }
       (i < run.values[best] ? rowsOf[best].above : rowsOf[best].below).push(i);
     }
     return { rowsOf, doubt: loose.length ? 'no-layout' : null };

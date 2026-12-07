@@ -115,7 +115,24 @@ export function draftNarrative(sectionId: string, ctx: NarrativeContext): NoteIt
       break;
     }
     case 'capital':
-      d.say(['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it, as the promoter group sells ', d.f('cap.promoterOfsShares'), ' shares.'], ['cap.promoterPrePct', 'metric:promoterPostPct', 'cap.promoterOfsShares']);
+      {
+        const sold = d.raw('cap.promoterOfsShares');
+        const fresh = d.raw('issue.freshIssueShares');
+        const newShares = typeof fresh === 'number' && fresh > 0;
+        // the calculation takes the whole offer for sale where every selling shareholder is a promoter
+        const wholeOfs = ctx.metrics['promoterPostShares']?.inputs.some((i) => i.ref === 'issue.ofsShares') ?? false;
+        const refs = ['cap.promoterPrePct', 'metric:promoterPostPct'];
+        if (wholeOfs)
+          d.say(['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it, as the promoter group sells the whole offer for sale of ', d.f('issue.ofsShares'), ' shares.'], [...refs, 'issue.ofsShares']);
+        else if (sold === 0 && newShares)
+          d.say(['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it through the issue of new shares; the promoter group sells no shares.'], [...refs, 'cap.promoterOfsShares', 'issue.freshIssueShares']);
+        else if (sold === 0) d.say(['Promoter group holding is ', d.m('promoterPostPct'), ' after the offer, as before it; the promoter group sells no shares.'], [...refs, 'cap.promoterOfsShares']);
+        else
+          d.say(
+            ['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it, as the promoter group sells ', d.f('cap.promoterOfsShares'), newShares ? ' shares and new shares are issued.' : ' shares.'],
+            newShares ? [...refs, 'cap.promoterOfsShares', 'issue.freshIssueShares'] : [...refs, 'cap.promoterOfsShares'],
+          );
+      }
       d.say(['Post-issue free float under the policy definition is ', d.m('publicFloatPost'), '; the shares offered are ', d.m('offerToPostIssue'), ' of post-issue capital.'], ['metric:publicFloatPost', 'metric:offerToPostIssue']);
       break;
     case 'financials':

@@ -381,7 +381,20 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
   run({ key: 'offerSizeAtCap', label: 'Offer size at cap', category: 'issue', unit: 'INR', period: null, formula: 'Offer shares x Cap price - Employee reservation shares x Employee discount', inputs: [fi('issue.totalOfferShares'), fi('issue.priceBandHigh'), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')], fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported: 'issue.sizeAtCap' });
   run({ key: 'offerSizeAtFloor', label: 'Offer size at floor', category: 'issue', unit: 'INR', period: null, formula: 'Offer shares x Floor price - Employee reservation shares x Employee discount', inputs: [fi('issue.totalOfferShares'), fi('issue.priceBandLow'), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')], fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported: 'issue.sizeAtFloor' });
   run({ key: 'offerToPostIssue', label: 'Offer as % of post-issue shares', category: 'issue', unit: 'PCT', period: null, formula: 'Offer shares / Post-issue equity shares x 100', inputs: [fi('issue.totalOfferShares'), fi('cap.postIssueShares')], den: [1], fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100' });
-  run({ key: 'promoterPostShares', label: 'Promoter group shares after the offer', category: 'issue', unit: 'SHARES', period: null, formula: 'Promoter group shares before the offer - Shares offered by the promoter group', inputs: [fi('cap.promoterPreShares'), fi('cap.promoterOfsShares')], fn: ([a, b]) => a - b, xl: '{0}-{1}' });
+  // Shares sold by the promoter group. Where the offer document leaves that count blank (an offer
+  // for sale stated as an amount) and every selling shareholder it names is a promoter or a
+  // promoter group member, the promoter group sells the whole offer for sale.
+  const promoterOfs = fields['cap.promoterOfsShares'];
+  const sellers = fields['issue.sellingShareholders'];
+  const sellerRows = sellers && OK_FIELD.has(sellers.status) && sellers.value && typeof sellers.value === 'object' && !Array.isArray(sellers.value) ? (sellers.value as { rows: (string | number | null)[][] }).rows : [];
+  const wholeOfs = !(promoterOfs && OK_FIELD.has(promoterOfs.status) && typeof promoterOfs.value === 'number') && sellerRows.length > 0 && sellerRows.every((r) => /^Promoter(?: group)?$/i.test(String(r[1])));
+  run({
+    key: 'promoterPostShares', label: 'Promoter group shares after the offer', category: 'issue', unit: 'SHARES', period: null,
+    formula: wholeOfs ? 'Promoter group shares before the offer - Offer for sale shares (all sold by the promoter group)' : 'Promoter group shares before the offer - Shares offered by the promoter group',
+    inputs: [fi('cap.promoterPreShares'), wholeOfs ? fi('issue.ofsShares', 'Offer for sale shares (every selling shareholder is a promoter or promoter group member)') : fi('cap.promoterOfsShares')],
+    fn: ([a, b]) => a - b, xl: '{0}-{1}',
+    notes: wholeOfs ? ['The offer document does not state how many shares the promoter group sells. Every selling shareholder it names is a promoter or promoter group member, so the whole offer for sale is taken as sold by the promoter group'] : undefined,
+  });
   run({ key: 'promoterPostPct', label: 'Promoter group holding after the offer', category: 'issue', unit: 'PCT', period: null, formula: 'Promoter group shares after the offer / Post-issue equity shares x 100', inputs: [mi('promoterPostShares'), fi('cap.postIssueShares')], den: [1], fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100', reported: 'cap.promoterPostPct' });
   run({
     key: 'publicFloatPost', label: 'Post-issue free float (policy definition)', category: 'issue', unit: 'PCT', period: null,

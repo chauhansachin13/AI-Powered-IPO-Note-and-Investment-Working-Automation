@@ -23,6 +23,8 @@ import {
   TextHit,
 } from './common';
 import { BlockPart, PeerTable, readPeerTable } from './peers';
+import { readProceedsTable } from './proceeds';
+import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
 import { extractKpiTable, extractStatementRows, readStatementTables } from './statements';
 
 const sec = (re: RegExp) => ({ section: re });
@@ -193,15 +195,24 @@ function cover(ctx: ExtractContext) {
     ? null
     : firstFlat(P, /FRESH\s+ISSUE OF (?:UP TO )?\[\s*[●•]?\s*\]\s*EQUITY SHARES.{0,160}?AGGREGATING (?:UP )?TO ₹\s?([\d,]+(?:\.\d+)?)\s*(MILLION|CRORE|LAKH)/i, COVER);
   const ofsCell = coverCellUnder(ctx, /^OFFER FOR SALE(?: SIZE)?\b/i);
-  const noOfs =
-    (ofsCell && /^(?:Nil|NA|N\.A\.|Not applicable|-)$/i.test(ofsCell.text)) ||
-    !!firstFlat(P, /NOT APPLICABLE AS THE ENTIRE (?:ISSUE|OFFER) (?:CONSTITUTES|COMPRISES|IS) (?:A )?FRESH ISSUE/i, COVER);
+  const ofsNil = ofsCell && /^(?:Nil|NA|N\.A\.|Not applicable|-)$/i.test(ofsCell.text) ? ofsCell : null;
+  const allFresh = firstFlat(P, /NOT APPLICABLE AS THE ENTIRE (?:ISSUE|OFFER) (?:CONSTITUTES|COMPRISES|IS) (?:A )?FRESH ISSUE/i, COVER);
+  const noOfs = !!ofsNil || !!allFresh;
   const ofs = noOfs ? null : firstFlat(P, /OFFER FOR SALE/i, COVER);
   const typeHit = firstFlat(P, /DETAILS OF THE OFFER TO PUBLIC.{0,200}?(Offer for Sale|Fresh Issue(?: and Offer for Sale)?)/i, COVER) ?? fresh ?? freshAmount ?? ofs;
   if (typeHit) {
     const hasFresh = !!(fresh || freshAmount);
     const type = hasFresh && ofs ? 'Fresh issue and offer for sale' : hasFresh ? 'Fresh issue' : 'Offer for sale';
     addHit(ctx, 'issue.type', type, typeHit, 0.95);
+    if (hasFresh && noOfs) {
+      // a fresh issue only: no shares are offered for sale, so none by the promoter group
+      const at = ofsNil
+        ? { raw: ofsNil.text, page: ofsNil.page, bbox: lineBox([ofsNil.line]), excerpt: `Details of the issue: offer for sale - ${ofsNil.text}` }
+        : { raw: allFresh!.match[0], page: allFresh!.page, bbox: hitBox(allFresh!), excerpt: allFresh!.excerpt };
+      const common = { ...at, locator: 'Cover page: details of the issue', confidence: confidenceForPage(at.page, 0.93), method: 'derived-in-source' as const };
+      add(ctx, 'issue.ofsShares', 0, { ...common, notes: ['The cover states that the issue has no offer for sale'] });
+      add(ctx, 'cap.promoterOfsShares', 0, { ...common, notes: ['No offer for sale: the promoter group sells no shares in the issue'] });
+    }
     if (fresh) addHit(ctx, 'issue.freshIssueShares', intOf(fresh.match[1]), fresh, 0.97);
     else if (freshAmount) {
       ctx.notes.push(
@@ -268,11 +279,12 @@ function cover(ctx: ExtractContext) {
   sellingShareholders(ctx);
 }
 
-/** Selling shareholders from the cover paragraph; cost of acquisition from the cover table. */
-function sellingShareholders(ctx: ExtractContext) {
-  const P = ctx.parsed;
-  const h = firstFlat(P, /THROUGH AN OFFER FOR SALE(.{50,4000}?)\(?["“]?OFFERED SHARES["”]?\)/i, COVER);
-  if (!h) return;
+const SELLER_COLUMNS = ['Selling shareholder', 'Category', 'Shares offered', 'Weighted average cost of acquisition (₹ per share)'];
+
+/** Selling shareholders named one by one in the cover paragraph ("... UP TO 580,000 EQUITY SHARES ... BY ANKIT KUMAR, ..."). */
+function paragraphSellers(ctx: ExtractContext): { rows: { name: string; cat: string; shares: number }[]; hit: TextHit } | null {
+  const h = firstFlat(ctx.parsed, /THROUGH AN OFFER FOR SALE(.{50,4000}?)\(?["“]?OFFERED SHARES["”]?\)/i, COVER);
+  if (!h) return null;
   const body = h.match[1];
   // split into categories by the collective-name brackets
   const cats: { cat: string; re: RegExp }[] = [
@@ -294,41 +306,137 @@ function sellingShareholders(ctx: ExtractContext) {
     for (const m of s.text.matchAll(/UP TO ([\d,]+) EQUITY SHARES OF FACE VALUE OF ₹\s?\d+ EACH(?: AGGREGATING TO ₹\s?\[[^\]]*\] MILLION)? BY ([A-Z][A-Za-z0-9 .’'&-]+?)(?=\*|,|\s+\(|\s+AND\s+UP|\s+AND\s*$|$)/gi)) {
       let name = m[2].replace(/\s+AND\s*$/i, '').trim();
       name = name.replace(/\s+/g, ' ');
-      rows.push({ name: titleCase(name).replace(/\bLlp\b/, 'LLP').replace(/\bL\.p\./i, 'L.P.').replace(/\bPte\b/, 'Pte'), cat: s.cat, shares: intOf(m[1]) ?? 0 });
+      // the paragraph is in capitals; where a table prints the name, that spelling is used instead
+      rows.push({ name: titleCase(name).replace(/\bLlp\b/, 'LLP').replace(/\bLlc\b/, 'LLC').replace(/\bL\.p\./i, 'L.P.').replace(/\bPte\b/, 'Pte'), cat: s.cat, shares: intOf(m[1]) ?? 0 });
     }
   }
-  if (!rows.length) return;
-  // weighted average cost of acquisition from the cover table (page 1)
-  const waca = new Map<string, string>();
-  for (const page of pagesIn(P, { from: 1, to: 3 })) {
-    for (const ln of page.lines) {
-      const m = /(Promoter Selling|Promoter Group Selling|Investor Selling|Other Selling)[^\d]*Up to ([\d,]+) Equity Shares of face value(?: of)?\s+(Nil\^?|Negligible|[\d.]+)/i.exec(ln.text);
-      if (m) waca.set(m[2], m[3].replace('^', ''));
+  return rows.length ? { rows, hit: h } : null;
+}
+
+/**
+ * Selling shareholders. Who sells how many shares comes from the cover paragraph that names each
+ * seller, else from the cover table. The cost of acquisition is matched to a seller by name: from
+ * the cover table, and for sellers that table leaves out (it holds ten at most) from the table of
+ * average cost of acquisition in the capital structure section, which is used only if it agrees
+ * with the cover table on every seller both list.
+ */
+function sellingShareholders(ctx: ExtractContext) {
+  const P = ctx.parsed;
+  const para = paragraphSellers(ctx);
+  const cover = readCoverSellers(pagesIn(P, COVER));
+  if (!para && !cover?.rows.length) return;
+  const notes: string[] = [];
+  const doubts: string[] = [...(cover?.doubts ?? [])];
+
+  interface Row { key: string; name: string; cat: string; shares: number | null; size: string | null; cost: string | null; costFrom: 'cover' | 'body' | null }
+  let rows: Row[];
+  if (para) {
+    const byKey = new Map((cover?.rows ?? []).map((r) => [nameKey(r.name), r]));
+    rows = para.rows.map((r) => {
+      const cv = byKey.get(nameKey(r.name));
+      if (cv && cv.shares !== null && cv.shares !== r.shares) doubts.push(`${cv.name}: the cover table gives ${cv.shares.toLocaleString('en-IN')} shares offered against ${r.shares.toLocaleString('en-IN')} in the cover paragraph`);
+      return { key: nameKey(r.name), name: cv?.name ?? r.name, cat: r.cat, shares: r.shares, size: null, cost: cv?.cost ?? null, costFrom: cv?.cost ? 'cover' : null };
+    });
+    if (cover) {
+      const unknown = cover.rows.filter((r) => !rows.some((x) => x.key === nameKey(r.name)));
+      if (unknown.length) doubts.push(`The cover table names ${unknown.map((r) => r.name).join(', ')}, not found among the selling shareholders of the cover paragraph`);
+      const matched = rows.filter((r) => r.costFrom === 'cover').length;
+      notes.push(`Names, categories and shares offered: cover paragraph. Cost of acquisition: cover table on page ${cover.page.pageNo}, matched by name (${matched} of ${rows.length} selling shareholders are listed there)`);
+    }
+  } else {
+    rows = cover!.rows.map((r) => ({
+      key: nameKey(r.name), name: r.name, cat: r.category, shares: r.shares,
+      size: r.shares === null && r.amount ? `Not stated; up to ${r.amount}` : null,
+      cost: r.cost, costFrom: r.cost ? 'cover' : null,
+    }));
+    if (rows.some((r) => r.size)) notes.push('The offer document states this offer for sale as an amount; the number of shares depends on the final price');
+    if (cover!.partial) doubts.push(`The cover table lists ${rows.length} selling shareholders and refers to another section for the complete list; the others are not in this table`);
+  }
+
+  // costs the cover table does not give: the table of average cost of acquisition, by name
+  if (rows.some((r) => r.cost === null)) {
+    for (const t of readCostTables(pagesIn(P, sec(/CAPITAL STRUCTURE|SUMMARY OF THE OFFER DOCUMENT/i)))) {
+      const by = new Map(t.rows.map((x) => [x.key, x]));
+      const fill = rows.filter((r) => r.cost === null && by.get(r.key)?.cost);
+      if (!fill.length) continue;
+      const both = rows.filter((r) => r.costFrom === 'cover' && by.get(r.key)?.cost);
+      const differ = both.filter((r) => !sameCost(r.cost!, by.get(r.key)!.cost!));
+      if (differ.length) {
+        doubts.push(`The table of average cost of acquisition on page ${t.page.pageNo} gives a different cost from the cover table for ${differ.map((r) => `${r.name} (${by.get(r.key)!.cost} against ${r.cost})`).join(', ')}; it was not used`);
+        continue;
+      }
+      for (const r of fill) {
+        const x = by.get(r.key)!;
+        r.cost = x.cost;
+        r.costFrom = 'body';
+        if (para) r.name = x.name;
+      }
+      notes.push(
+        `Cost of acquisition of ${fill.map((r) => r.name).join('; ')}: table of average cost of acquisition on page ${t.page.pageNo}, matched by name` +
+          (both.length ? `; that table agrees with the cover table on all ${both.length} selling shareholders both list` : '; no selling shareholder is in both tables, so the two could not be compared'),
+      );
+      if (t.doubts.length) doubts.push(...t.doubts);
     }
   }
-  const table: TableValue = {
-    columns: ['Selling shareholder', 'Category', 'Shares offered', 'Weighted average cost of acquisition (₹ per share)'],
-    rows: rows.map((r) => [r.name, r.cat, r.shares, waca.get(r.shares.toLocaleString('en-US')) ?? null]),
-  };
-  addHit(ctx, 'issue.sellingShareholders', table, h, 0.9, {
-    raw: `${rows.length} selling shareholders`,
-    excerpt: `Cover page: offer for sale by ${rows.length} selling shareholders (${rows.map((r) => `${r.name} ${r.shares.toLocaleString('en-IN')}`).slice(0, 4).join('; ')}; ...)`,
+  const noCost = rows.filter((r) => r.cost === null);
+  if (noCost.length) notes.push(`No cost of acquisition read for ${noCost.map((r) => r.name).join('; ')}`);
+
+  const table: TableValue = { columns: SELLER_COLUMNS, rows: rows.map((r) => [r.name, r.cat, r.shares ?? r.size, r.cost]) };
+  const sizeOf = (r: Row) => (r.shares !== null ? r.shares.toLocaleString('en-IN') : r.size ?? 'shares not stated');
+  const allNotes = [...notes, ...doubts];
+  const promoters = rows.filter((r) => r.cat === 'Promoter' || r.cat === 'Promoter group');
+  if (para) {
+    const h = para.hit;
+    addHit(ctx, 'issue.sellingShareholders', table, h, doubts.length ? 0.7 : 0.9, {
+      raw: `${rows.length} selling shareholders`,
+      excerpt: `Cover page: offer for sale by ${rows.length} selling shareholders (${para.rows.map((r) => `${r.name} ${r.shares.toLocaleString('en-IN')}`).slice(0, 4).join('; ')}; ...)`,
+      notes: allNotes.length ? allNotes : undefined,
+    });
+    addHit(ctx, 'cap.promoterOfsShares', promoters.reduce((s, r) => s + r.shares!, 0), h, 0.9, {
+      method: 'derived-in-source',
+      raw: promoters.map((r) => r.shares).join(' + '),
+      excerpt: `Promoter and promoter group selling shareholders: ${para.rows
+        .filter((r) => r.cat.startsWith('Promoter'))
+        .map((r) => `${r.name} up to ${r.shares.toLocaleString('en-IN')}`)
+        .join('; ')}`,
+      notes: ['Sum of shares offered by promoter and promoter group selling shareholders'],
+    });
+    addHit(ctx, 'issue.ofsShares', rows.reduce((s, r) => s + r.shares!, 0), h, 0.9, {
+      method: 'derived-in-source',
+      raw: `${rows.length} selling shareholders`,
+      notes: ['Sum of shares offered by each selling shareholder on the cover page'],
+    });
+    return;
+  }
+  const c = cover!;
+  const at = { page: c.page, bbox: lineBox(c.lines), locator: 'Cover page: details of the selling shareholders' };
+  add(ctx, 'issue.sellingShareholders', table, {
+    ...at,
+    raw: `${rows.length} selling shareholder${rows.length > 1 ? 's' : ''}`,
+    excerpt: `Cover table: ${rows.map((r) => `${r.name} (${r.cat}), ${sizeOf(r)}, cost of acquisition ${r.cost ?? 'not stated'}`).slice(0, 4).join('; ')}${rows.length > 4 ? '; ...' : ''}`,
+    confidence: doubts.length ? 0.7 : confidenceForPage(c.page, 0.9),
+    method: 'table',
+    notes: allNotes.length ? allNotes : undefined,
   });
-  const promoterOfs = rows.filter((r) => r.cat === 'Promoter' || r.cat === 'Promoter group').reduce((s, r) => s + r.shares, 0);
-  addHit(ctx, 'cap.promoterOfsShares', promoterOfs, h, 0.9, {
+  // totals only where the table is complete and states every count
+  if (c.partial || rows.some((r) => r.shares === null)) return;
+  add(ctx, 'cap.promoterOfsShares', promoters.reduce((s, r) => s + r.shares!, 0), {
+    ...at,
+    raw: promoters.length ? promoters.map((r) => r.shares).join(' + ') : 'no promoter selling shareholder',
+    excerpt: promoters.length
+      ? `Promoter and promoter group selling shareholders: ${promoters.map((r) => `${r.name} up to ${r.shares!.toLocaleString('en-IN')}`).join('; ')}`
+      : `Selling shareholders: ${rows.map((r) => `${r.name} (${r.cat})`).join('; ')}; none is a promoter or promoter group member`,
+    confidence: doubts.length ? 0.7 : confidenceForPage(c.page, 0.9),
     method: 'derived-in-source',
-    raw: rows.filter((r) => r.cat.startsWith('Promoter')).map((r) => r.shares).join(' + '),
-    excerpt: `Promoter and promoter group selling shareholders: ${rows
-      .filter((r) => r.cat.startsWith('Promoter'))
-      .map((r) => `${r.name} up to ${r.shares.toLocaleString('en-IN')}`)
-      .join('; ')}`,
-    notes: ['Sum of shares offered by promoter and promoter group selling shareholders'],
+    notes: ['Sum of shares offered by promoter and promoter group selling shareholders in the cover table'],
   });
-  const totalOfs = rows.reduce((s, r) => s + r.shares, 0);
-  addHit(ctx, 'issue.ofsShares', totalOfs, h, 0.9, {
+  add(ctx, 'issue.ofsShares', rows.reduce((s, r) => s + r.shares!, 0), {
+    ...at,
+    raw: `${rows.length} selling shareholder${rows.length > 1 ? 's' : ''}`,
+    excerpt: `Cover table: ${rows.map((r) => `${r.name} up to ${r.shares!.toLocaleString('en-IN')}`).slice(0, 4).join('; ')}${rows.length > 4 ? '; ...' : ''}`,
+    confidence: doubts.length ? 0.7 : confidenceForPage(c.page, 0.9),
     method: 'derived-in-source',
-    raw: `${rows.length} selling shareholders`,
-    notes: ['Sum of shares offered by each selling shareholder on the cover page'],
+    notes: ['Sum of shares offered by each selling shareholder in the cover table'],
   });
 }
 
@@ -392,16 +500,53 @@ function capitalStructure(ctx: ExtractContext) {
           locator: 'Capital Structure: Our shareholding pattern', confidence: confidenceForPage(page, 0.96), method: 'table', precision: 0.01,
         });
       }
-      const trust = /^\(C2\)\s+Shares held\s+\d+\s+([\d,]{5,})\s/.exec(t);
-      if (trust && /Employee/i.test(lines.slice(i, i + 4).map((l) => l.text).join(' '))) {
-        add(ctx, 'cap.nonPublicOtherShares', intOf(trust[1]), {
-          raw: trust[1], page, excerpt: `Shareholding pattern — (C2) Shares held by Employee Trusts: ${trust[1]}`, bbox: lineBox(lines.slice(i, i + 4)),
-          locator: 'Capital Structure: Our shareholding pattern', confidence: confidenceForPage(page, 0.95), method: 'table',
-        });
+    }
+  }
+  employeeTrustRow(ctx);
+  promoterTableTotal(ctx);
+}
+
+/**
+ * Shares held by employee trusts: row (C2), or (2) under "(C) Non-Promoter-Non-Public", of the
+ * shareholding pattern. The first figure of the row is the number of holders; the count is the
+ * largest whole figure after it (narrow columns wrap long figures over two lines, and a figure
+ * with its remainder on the line below is not whole). A row of dashes or zeros means no shares.
+ */
+export function employeeTrustRow(ctx: ExtractContext) {
+  const NONE = /^(?:[-–—]|0(?:\.0+)?|Nil|N\.?A\.?)$/i;
+  const NUMERIC = /^[\d,]+(?:\.\d+)?$/;
+  for (const page of pagesIn(ctx.parsed, sec(/CAPITAL STRUCTURE/i))) {
+    const L = page.lines;
+    for (let i = 0; i < L.length; i++) {
+      if (!/^\(?(?:C\s?2|2)\)\s+Shares\s+held\b/i.test(L[i].text)) continue;
+      // the rest of the row: lines below it up to the next row
+      let end = i + 1;
+      while (end < L.length && end < i + 5 && !/^(?:\(|Total\b|Note\b|[*#^])/i.test(L[end].text.trim())) end++;
+      const row = L.slice(i, end);
+      const figs = L[i].cells.filter((c) => NONE.test(c.text.trim()) || NUMERIC.test(c.text.trim()));
+      if (figs.length < 3) continue;
+      const labelRight = figs[0].x0 - 1;
+      const label = row
+        .map((ln) => ln.cells.filter((c) => c.x1 <= labelRight).map((c) => c.text.trim()).join(' '))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!/Employee/i.test(label)) continue;
+      // a figure is whole when nothing of it continues on the line below
+      const below = row.slice(1).flatMap((ln) => ln.cells.filter((c) => c.x0 > labelRight && /^[\d,]+$/.test(c.text.trim())));
+      const whole = figs.slice(1).filter((c) => isWholeGroupedNumber(c.text) && !below.some((b) => b.x0 < c.x1 && b.x1 > c.x0));
+      const at = { page, bbox: lineBox(row), locator: 'Capital Structure: Our shareholding pattern', method: 'table' as const };
+      if (figs.every((c) => NONE.test(c.text.trim()))) {
+        add(ctx, 'cap.nonPublicOtherShares', 0, { ...at, raw: figs[1].text.trim(), excerpt: `Shareholding pattern — ${label}: ${figs.slice(0, 4).map((c) => c.text.trim()).join(' ')} ... (no shares)`, confidence: confidenceForPage(page, 0.92), notes: ['The row shows no shares held by employee trusts'] });
+        return;
+      }
+      if (whole.length) {
+        const best = whole.reduce((a, b) => (intOf(b.text)! > intOf(a.text)! ? b : a));
+        add(ctx, 'cap.nonPublicOtherShares', intOf(best.text), { ...at, raw: best.text.trim(), excerpt: `Shareholding pattern — ${label}: ${best.text.trim()}`, confidence: confidenceForPage(page, 0.95) });
+        return;
       }
     }
   }
-  promoterTableTotal(ctx);
 }
 
 /**
@@ -453,18 +598,35 @@ function objects(ctx: ExtractContext) {
   const S = sec(/OBJECTS OF THE (OFFER|ISSUE)/i);
   const h =
     firstFlat(P, /(The objects of the Offer are[^.]{10,400}\.)/i, S) ??
-    firstFlat(P, /(Our Company will not receive any (?:portion of the )?proceeds (?:from|of) the Offer[^.]{0,200}\.)/i, S);
+    firstFlat(P, /(Our Company will not receive any (?:portion of the )?proceeds (?:from|of) the Offer[^.]{0,200}\.)/i, S) ??
+    // a numbered list of objects: "... towards funding the following objects: 1. ...; 2. ...; and 5. General Corporate Purposes."
+    firstFlat(P, /((?:Our Company|We) proposes? to utili[sz]e the Net Proceeds[^.:]{0,160}:\s*(?:1\.|\(?i\)|\(?a\))\s.{20,900}?\.)(?=\s+(?:\(collectively|In addition|Further|The main objects|Our Company))/i, S);
   if (h) addHit(ctx, 'objects.summary', cleanProse(h.match[1]), h, 0.95);
-  // fresh issue: utilisation table rows "(object) (amount)" under "Utilisation of Net Proceeds"
-  const table = firstFlat(P, /(?:Utilisation|Utilization) of (?:the )?Net Proceeds/i, S);
-  if (table) {
-    const rows: (string | number | null)[][] = [];
-    for (const ln of table.page.lines) {
-      const m = /^(?:\d+\.\s*)?([A-Za-z][^\d]{8,140}?)\s+([\d,]+\.\d{2})$/.exec(ln.text);
-      if (m && !/total/i.test(m[1])) rows.push([cleanProse(m[1]), parseNumber(m[2]).value]);
-    }
-    if (rows.length) addHit(ctx, 'objects.freshIssueUse', { columns: ['Object', 'Amount (₹ million)'], rows }, table, 0.85);
-  }
+  // fresh issue: the table of objects and amounts under "Utilisation of Net Proceeds"
+  const t = readProceedsTable(pagesIn(P, S));
+  if (!t) return;
+  const unit = t.unit ?? documentScale(ctx).toLowerCase();
+  const stated = t.rows.filter((r) => r.amount !== null);
+  const blank = t.rows.length - stated.length;
+  // where every amount is printed as a ceiling the heading says so; else the cell does
+  const allUpTo = stated.length > 0 && stated.every((r) => r.upTo);
+  const amountText = (r: (typeof t.rows)[number]) => `${r.upTo ? 'up to ' : ''}${r.amount!.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const table: TableValue = {
+    columns: ['Object', `${allUpTo ? 'Amount, up to' : 'Amount'} (₹ ${unit})`],
+    rows: t.rows.map((r) => [r.object, r.amount === null ? 'Left blank in the RHP' : r.upTo && !allUpTo ? `Up to ${amountText({ ...r, upTo: false })}` : r.amount]),
+  };
+  const notes = [`Amount column as printed: ${t.heading}`];
+  if (blank) notes.push(`${blank} of ${t.rows.length} amounts ${blank === 1 ? 'is' : 'are'} left blank ([●]) in the RHP, to be filled in at the prospectus stage`);
+  add(ctx, 'objects.freshIssueUse', table, {
+    raw: `${t.rows.length} objects`,
+    page: t.page,
+    excerpt: t.rows.map((r) => `${r.object}: ${r.amount === null ? '[●]' : `${amountText(r)} ${unit}`}`).join('; '),
+    bbox: lineBox(t.lines),
+    locator: 'Objects of the Offer: utilisation of net proceeds',
+    confidence: t.doubts.length ? 0.7 : confidenceForPage(t.page, 0.88),
+    method: 'table',
+    notes: [...notes, ...t.doubts],
+  });
 }
 
 // ---------------------------------------------------------------------------
