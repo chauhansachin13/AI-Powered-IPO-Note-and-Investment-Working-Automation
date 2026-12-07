@@ -66,6 +66,8 @@ export interface AddOptions {
   observedAt?: string | null;
   /** Unit of the last disclosed digit, in field units (e.g. 10,000 INR for "0.01 million"). */
   precision?: number | null;
+  /** Field keys the value was worked out from, when the source does not print it (see Candidate.derivedFrom). */
+  derivedFrom?: string[];
 }
 
 export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddOptions): Candidate | null {
@@ -92,6 +94,7 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
     notes: o.notes,
     precision: o.precision ?? null,
   };
+  if (o.derivedFrom?.length) c.derivedFrom = o.derivedFrom;
   ctx.out.push(c);
   return c;
 }

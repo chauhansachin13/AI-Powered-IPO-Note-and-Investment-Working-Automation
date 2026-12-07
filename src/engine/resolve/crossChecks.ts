@@ -264,6 +264,29 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
       results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected: null, actual: null, tolerance: null, detail: `Not run: ${bad.map((b) => `${fieldLabel(b)} is ${(fields[b]?.status ?? 'missing').replace(/-/g, ' ')}`).join('; ')}` });
       continue;
     }
+    // a figure the source does not print, worked out from the other figures of this check, cannot
+    // be checked against them: the check would repeat the arithmetic and pass whatever was read
+    const keyOf = (id: string) => id.split('@')[0];
+    const circular = c.fields.filter((id, i) => {
+      const r = recs[i];
+      if (r.override) return false;
+      const others = new Set(c.fields.filter((x) => x !== id).map(keyOf));
+      const inUse = r.candidates.filter((k) => !(r.setAside ?? []).some((x) => x.candidateId === k.id));
+      return inUse.length > 0 && inUse.every((k) => !!k.derivedFrom?.length && k.derivedFrom.every((d) => others.has(d)));
+    });
+    if (circular.length) {
+      results.push({
+        id: c.id,
+        label: c.label,
+        status: 'skipped',
+        fieldIds: c.fields,
+        expected: null,
+        actual: null,
+        tolerance: null,
+        detail: `Not run: ${circular.map((id) => fieldLabel(id)).join(' and ')} ${circular.length > 1 ? 'are' : 'is'} not printed in the source but worked out from the other figures of this check, so the check would only repeat that arithmetic`,
+      });
+      continue;
+    }
     const g = (id: string) => {
       const r = fields[id];
       return { v: r.value as number, p: r.override ? 0 : r.primary?.precision ?? 0 };

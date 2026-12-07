@@ -32,6 +32,12 @@ export interface Run {
   belowOnly?: Set<number>;
   /** lines that cannot be the first line of a row (their text carries on a sentence begun on the line before) */
   notFirst?: Set<number>;
+  /**
+   * How far apart the spacing scores of the two best layouts must be for the spacing to settle the
+   * layout. 0.2 pt by default, for positions taken from a text layer; a scanned page's line
+   * positions are only good to a few points, so its runs ask for more.
+   */
+  minMargin?: number;
 }
 
 /**
@@ -103,7 +109,7 @@ export function decideLayouts(runs: Run[], exact = false): LayoutDecision[] {
       const byDoc = docAlign ? f.find((x) => x.align === docAlign) : undefined;
       if (byDoc) return { rowsOf: byDoc.rowsOf, doubt: null };
       const scored = distinct.map((x) => ({ ...x, score: spacingScore(run, x.rowsOf) })).sort((a, b) => b.score - a.score);
-      return { rowsOf: scored[0].rowsOf, doubt: scored[0].score - scored[1].score < 0.2 ? 'two-layouts' : null };
+      return { rowsOf: scored[0].rowsOf, doubt: scored[0].score - scored[1].score < (run.minMargin ?? 0.2) ? 'two-layouts' : null };
     }
     // no layout accounts for every line: each text line goes to the nearest row
     const rowsOf: RowLines[] = run.values.map(() => ({ above: [], below: [] }));

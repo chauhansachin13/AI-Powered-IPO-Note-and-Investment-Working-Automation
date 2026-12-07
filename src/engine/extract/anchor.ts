@@ -6,6 +6,7 @@
 import type { Cell, Line, ParsedPage, TableValue } from '../types';
 import { parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
+import { readCheckedAllocations } from './anchorChecked';
 import { add, ExtractContext, firstFlat, intOf, lineBox, money } from './common';
 import { decideLayouts, joinWrapped, Run } from './rowLayout';
 
@@ -341,9 +342,21 @@ export function extractAnchor(ctx: ExtractContext): void {
   const t0 = totals.find((t) => t.table === 0 && t.legible);
   const garbled = totals.find((t) => t.table === 0 && !t.legible);
   if (garbled) ctx.notes.push(`Anchor allocation: the total row could not be read ("${garbled.line.text.trim()}" on page ${garbled.page.pageNo}); its figures are not used`);
+  // a letter the line reader cannot follow (a scan, or figures printed another way): the table is
+  // read figure by figure, each row checked against the allocation price and the total allocated
+  const lineReaderAddsUp = !!t0 && main.length > 0 && main.reduce((s, r) => s + r.shares, 0) === t0.shares;
+  const checked = !lineReaderAddsUp && openShares && openPrice ? readCheckedAllocations(pages, openPrice, openShares) : null;
+  const ct = checked?.table ?? null;
   if (t0) {
     add(ctx, 'anchor.amount', t0.amount, { raw: t0.line.text, page: t0.page, excerpt: `Anchor allocation — ${t0.line.text}`, bbox: lineBox([t0.line]), confidence: 0.97, method: 'table', precision: 0.01 });
     add(ctx, 'anchor.shares', t0.shares, { raw: t0.line.text, page: t0.page, excerpt: `Anchor allocation — ${t0.line.text}`, bbox: lineBox([t0.line]), confidence: 0.96, method: 'table' });
+  } else if (ct?.total) {
+    // the total line of the table, its shares and amount agreeing through the allocation price
+    const tl = ct.total;
+    const at = { raw: tl.line.text, page: tl.page, excerpt: `Anchor allocation, total line — ${tl.line.text.trim()}`, bbox: lineBox([tl.line]), method: 'table' as const };
+    const note = `Total line of the allocation table: ${tl.shares.toLocaleString('en-IN')} shares x the allocation price = ${tl.amount.toLocaleString('en-IN')}, as printed`;
+    add(ctx, 'anchor.amount', tl.amount, { ...at, confidence: 0.93, precision: 0.01, notes: [note] });
+    add(ctx, 'anchor.shares', tl.shares, { ...at, confidence: 0.93, notes: [note] });
   } else if (h && openShares && openPrice) {
     // the total row is not legible: every anchor investor pays the allocation price, so the amount
     // is the allocated shares times that price, both stated in the letter's opening paragraph
@@ -355,10 +368,62 @@ export function extractAnchor(ctx: ExtractContext): void {
       confidence: 0.85,
       method: 'derived-in-source',
       precision: 0.01,
+      derivedFrom: ['anchor.shares', 'anchor.price'],
       notes: ['Allocated shares x anchor allocation price, both stated in the letter; the total row of the table could not be read'],
     });
   }
-  if (main.length) {
+  if (ct) {
+    const n = ct.rows.length;
+    const first = ct.rows[0];
+    const last = ct.rows[n - 1];
+    const rowNo = (b: string) => ct.rows.map((r, i) => (r.basis === b ? i + 1 : 0)).filter(Boolean);
+    const byPct = rowNo('amount-pct');
+    const noAmount = rowNo('shares-pct');
+    const checks: string[] = [
+      `Each of the ${n} rows is checked by arithmetic against the allocation price (${openPrice}) and the total allocated: shares x price = amount` +
+        (byPct.length || noAmount.length ? `, or two of the row's three figures (shares, percentage, amount) where the third did not read` : ''),
+      `Row shares add up to the total allocated (${openShares!.toLocaleString('en-IN')})${ct.total ? ', and the total line of the table reads the same' : ''}`,
+    ];
+    if (byPct.length) checks.push(`Row${byPct.length > 1 ? 's' : ''} ${byPct.join(', ')}: the shares figure did not read; it is the amount divided by the allocation price, and agrees with the printed percentage`);
+    if (noAmount.length) checks.push(`Row${noAmount.length > 1 ? 's' : ''} ${noAmount.join(', ')}: the amount did not read; it is the shares x the allocation price (the shares agree with the printed percentage)`);
+    const agreed = ct.copies.find((c) => c.sameNames === n);
+    for (const c of ct.copies) {
+      const other = n - c.sameNames - c.alikeNames;
+      checks.push(
+        `The letter prints the table again on page ${c.pages.join(', ')}: the figures are the same; ${c.sameNames} of ${n} names read letter for letter the same there` +
+          (c.alikeNames ? `, ${c.alikeNames} differ only by a few misread letters` : '') +
+          (other ? `, and ${other} differ more` : ''),
+      );
+    }
+    if (ct.scanned) checks.push(`The names are read from a scanned page${ct.copies.length ? ' (the copy read with more confidence)' : ''} and cannot be checked by arithmetic${agreed ? '; they read the same in both copies' : '; confirm them against the letter'}`);
+    checks.push('Categories (mutual fund, insurer, other) are not assigned from this reading');
+    checks.push(...ct.doubts);
+    const table: TableValue = {
+      columns: ['S. No.', 'Anchor investor', 'Category', 'Shares allocated', '% of anchor portion', 'Price (₹)', 'Amount (₹)'],
+      rows: ct.rows.map((r, i) => [i + 1, r.name, 'Not classified', r.shares, r.pct, openPrice, r.amount]),
+    };
+    const tablePages = Array.from(new Set(ct.rows.map((r) => r.page.pageNo)));
+    add(ctx, 'anchor.allocations', table, {
+      raw: `${n} anchor investors`,
+      page: first.page,
+      excerpt: `${n} allocations, ${first.name} ${first.shares.toLocaleString('en-IN')} ... ${last.name} ${last.shares.toLocaleString('en-IN')}`,
+      bbox: lineBox(ct.rows.filter((r) => r.page === first.page).flatMap((r) => r.lines)),
+      locator: `Allocation table (page${tablePages.length > 1 ? 's' : ''} ${tablePages.join(', ')})`,
+      // the figures stand on the arithmetic; names read by OCR are the reviewer's to confirm
+      confidence: ct.doubts.length ? 0.6 : !ct.scanned ? 0.93 : agreed ? 0.85 : 0.7,
+      method: 'table',
+      notes: checks,
+    });
+    add(ctx, 'anchor.investorCount', n, {
+      raw: `${n} rows`,
+      page: last.page,
+      excerpt: `Allocation table lists ${n} anchor investors; the rows, each checked by arithmetic, add up to the ${openShares!.toLocaleString('en-IN')} shares allocated`,
+      bbox: lineBox(ct.rows.filter((r) => r.page === last.page).flatMap((r) => r.lines)),
+      confidence: 0.9,
+      method: 'derived-in-source',
+      notes: ['Number of rows of the allocation table; no row can be missing, since the rows add up to the total allocated'],
+    });
+  } else if (main.length) {
     const sumShares = main.reduce((s, r) => s + r.shares, 0);
     const sumAmount = main.reduce((s, r) => s + r.amount, 0);
     const checks: string[] = [];
@@ -421,6 +486,11 @@ export function extractAnchor(ctx: ExtractContext): void {
     } else {
       ctx.notes.push(`Anchor allocation table: ${main.length} rows read, but they do not add up to a legible total and the serial numbers have gaps; the number of anchor investors is not stated from this reading.`);
     }
+  } else if (checked?.partial) {
+    const pt = checked.partial;
+    ctx.notes.push(
+      `Anchor allocation table: ${pt.rows} rows on page${pt.pages.length > 1 ? 's' : ''} ${pt.pages.join(', ')} could be checked by arithmetic (shares x allocation price = amount). They add up to ${pt.shares.toLocaleString('en-IN')} of the ${openShares!.toLocaleString('en-IN')} shares allocated, so at least one row did not read; the table and the number of anchor investors are not stated from this reading.`,
+    );
   }
   h = firstFlat(P, /([\d,]+) Equity Shares \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*were allocated to (\d+) domestic Mutual Funds?/i);
   if (h) {

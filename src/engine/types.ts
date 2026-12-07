@@ -197,6 +197,12 @@ export interface Candidate {
   notes?: string[];
   /** Unit of the last disclosed digit in field units (e.g. 10,000 INR for a figure given to 0.01 million). */
   precision?: number | null;
+  /**
+   * Field keys this reading was worked out from, where the source does not print the figure itself
+   * (an anchor amount taken as allocated shares x allocation price). A cross-check between the
+   * same figures would only repeat that arithmetic, so it is not run on such a reading.
+   */
+  derivedFrom?: string[];
 }
 
 export type FieldStatus =

@@ -64,6 +64,7 @@ export function extractExchangeParameters(ctx: ExtractContext): void {
       else if (freshShares && ofsShares)
         kvHit(ctx, 'issue.totalOfferShares', intOf(freshShares[1])! + intOf(ofsShares[1])!, size, 0.94, {
           method: 'derived-in-source',
+          derivedFrom: ['issue.freshIssueShares', 'issue.ofsShares'],
           notes: ['Fresh issue shares plus offer for sale shares, both stated in the issue size'],
         });
     } else {
