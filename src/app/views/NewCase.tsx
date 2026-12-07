@@ -3,7 +3,7 @@
 // the browser: files and the case are kept in IndexedDB.
 
 import { useState } from 'react';
-import type { Candidate, Confidentiality, DocType, ReviewEvent, SourceDocument, User } from '../../engine/types';
+import type { Candidate, Confidentiality, DocType, FieldNote, ReviewEvent, SourceDocument, User } from '../../engine/types';
 import type { CaseData } from '../../engine/pipeline';
 import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } from '../../engine/catalog/sources';
 import { registerDocument } from '../../engine/ingest/registry';
@@ -129,6 +129,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       const docs: SourceDocument[] = [];
       const candidates: Candidate[] = [];
       const docNotes: Record<string, string[]> = {};
+      const fieldNotes: Record<string, FieldNote[]> = {};
       const pageText: Record<string, Record<number, string>> = {};
       const pages: PagesFile = { format: PAGES_FORMAT, docs: {} };
       const events: ReviewEvent[] = [];
@@ -166,6 +167,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           docs.push(doc);
           candidates.push(...ctx.out);
           docNotes[doc.docId] = [...parsed.warnings, ...ctx.notes];
+          if (ctx.fieldNotes?.length) fieldNotes[doc.docId] = ctx.fieldNotes;
           const cited = new Set(ctx.out.map((c) => c.citation.page).filter((p): p is number => p !== null));
           if (cited.size) {
             pageText[doc.docId] = {};
@@ -188,7 +190,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       if (!docs.length) throw new Error('None of the files could be read. The reason is shown against each file.');
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
-      const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, baseParams: params, events: await sealEvents([], events), pageText };
+      const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, fieldNotes, baseParams: params, events: await sealEvents([], events), pageText };
       const open = async () => {
         for (const [docId, bytes] of toStore) await saveFile(caseId, docId, bytes);
         await savePages(caseId, pages);

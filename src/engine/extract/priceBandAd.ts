@@ -7,7 +7,7 @@ import type { ParsedPage } from '../types';
 import { checkWeekdayDate, fmtDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { cleanProse } from '../util/text';
-import { add, confidenceForPage, ExtractContext, lineBox, money, searchFlat, TextHit } from './common';
+import { add, confidenceForPage, ExtractContext, lineBox, money, noteUnread, searchFlat, TextHit } from './common';
 
 const R = '(?:[₹XTZ%¥]\\s?)?'; // optional (mis-read) rupee glyph
 const NUM = '([\\d,]+(?:\\.\\d{1,2})?)';
@@ -95,7 +95,7 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
     // SEBI ICDR: the cap may not exceed 120% of the floor. A reading outside that is an OCR error.
     const band = repairPriceBand(h.match[1], h.match[2]);
     if (!band) {
-      ctx.notes.push(`Price band read as "${h.match[1]}" to "${h.match[2]}", which is not a legal band (the cap must be between the floor and 120% of it); not used.`);
+      noteUnread(ctx, ['issue.priceBandLow', 'issue.priceBandHigh'], `Price band read as "${h.match[1]}" to "${h.match[2]}", which is not a legal band (the cap must be between the floor and 120% of it); not used.`);
     } else {
       floor = band.floor;
       cap = band.cap;
@@ -167,7 +167,9 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
     if (chk.iso && chk.consistent !== false) put(key, chk.iso, d, ocrConf(d), { notes: chk.consistent ? ['Weekday matches the date'] : undefined });
     else if (chk.iso && chk.repaired) put(key, chk.iso, d, 0.5, { notes: [`OCR repair: ${chk.repaired}`] });
     else
-      ctx.notes.push(
+      noteUnread(
+        ctx,
+        [key],
         `${label}: OCR reading "${said}" is not a real date on the printed weekday${chk.options.length ? ` (could be ${chk.options.map(fmtDate).join(' or ')})` : ''}; not used.`,
       );
   };
@@ -244,7 +246,7 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
       });
     }
   } else if (fresh && ofs) {
-    ctx.notes.push('Offer table: fresh issue and offer for sale rows read but no total row; the offer size was not added up from them.');
+    noteUnread(ctx, ['issue.sizeAtFloor', 'issue.sizeAtCap'], 'Offer table: fresh issue and offer for sale rows read but no total row; the offer size was not added up from them.');
   }
   const capShares = (h: TextHit | null, key: string, what: string) => {
     if (!h) return;

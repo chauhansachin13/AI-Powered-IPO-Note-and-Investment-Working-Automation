@@ -4,6 +4,7 @@ import type {
   Candidate,
   Citation,
   ExtractionMethod,
+  FieldNote,
   FieldValue,
   Line,
   ParsedDocument,
@@ -20,10 +21,18 @@ export interface ExtractContext {
   parsed: ParsedDocument;
   out: Candidate[];
   notes: string[];
+  /** notes that explain why particular fields were left unfilled */
+  fieldNotes?: FieldNote[];
 }
 
 export function newContext(doc: SourceDocument, parsed: ParsedDocument): ExtractContext {
-  return { doc, parsed, out: [], notes: [] };
+  return { doc, parsed, out: [], notes: [], fieldNotes: [] };
+}
+
+/** A document note about fields a reading was seen for but not used; their exceptions quote it. */
+export function noteUnread(ctx: ExtractContext, keys: string[], text: string): void {
+  ctx.notes.push(text);
+  (ctx.fieldNotes ??= []).push({ keys, text });
 }
 
 export type BBox = [number, number, number, number];
@@ -75,7 +84,7 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
   const def = fieldDef(key);
   if (typeof value === 'number' && !Number.isFinite(value)) {
     // never drop a reading silently: the document notes say what could not be read
-    ctx.notes.push(`${def.label}: "${o.raw.replace(/\s+/g, ' ').slice(0, 80)}"${o.page ? ` on page ${o.page.pageNo}` : ''} did not give a valid number; not used`);
+    noteUnread(ctx, [key], `${def.label}: "${o.raw.replace(/\s+/g, ' ').slice(0, 80)}"${o.page ? ` on page ${o.page.pageNo}` : ''} did not give a valid number; not used`);
     return null;
   }
   const id = `${ctx.doc.docId}/${fieldId(key, o.period ?? null)}/${ctx.out.filter((c) => c.fieldKey === key && (c.period ?? null) === (o.period ?? null)).length}`;

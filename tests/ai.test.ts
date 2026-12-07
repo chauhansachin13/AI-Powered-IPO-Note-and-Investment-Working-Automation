@@ -397,8 +397,8 @@ describe('language model tasks on the reference case', () => {
   });
 
   it('find: a per-share value on the page is proposed with its checks passed', async () => {
-    const f = result.fields['val.navPerShare@FY2024'];
-    expect(f.status).toBe('missing');
+    // the accounting ratios reader fills it; taken as missing here so that the search is tested
+    const f = { ...result.fields['val.navPerShare@FY2024'], status: 'missing', value: null, candidates: [], primary: null } as FieldRecord;
     api.handle((req) => {
       expect(req.body.system).toBe(FIND_SYSTEM);
       expect(requestPrompt(req)).toContain('Net asset value per share, for the fiscal year ended March 31, 2024 (Fiscal 2024, FY24)');
@@ -440,7 +440,7 @@ describe('language model tasks on the reference case', () => {
   });
 
   it('find: a quote not on the page, a figure not in the quote, and NOT FOUND are never offered', async () => {
-    const f = result.fields['val.navPerShare@FY2025'];
+    const f = { ...result.fields['val.navPerShare@FY2025'], status: 'missing', value: null, candidates: [], primary: null } as FieldRecord;
     api.handle(() => ({ kind: 'reply', blocks: [{ text: 'value: ' }, { text: '85.57', citations: [{ document_index: 0, cited_text: 'NAV per share for Fiscal 2025 was 85.57', start_char_index: 5, end_char_index: 44 }] }, { text: '\nunit: ₹\nwhere: -' }] }));
     const notOnPage = await findFieldValue(corpus, f, siblings(f), call);
     expect(notOnPage.found).toBe(true);

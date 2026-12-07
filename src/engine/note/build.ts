@@ -148,7 +148,7 @@ export function buildNote(input: NoteInput): IcNote {
           row('Return on equity (%)', 'm', 'roe', 'PCT'),
           row('Return on capital employed (%)', 'm', 'roce', 'PCT'),
         ],
-        note: 'Part-year figures are not annualised. Calculated rows use the issuer definitions from the RHP.',
+        note: 'Part-year figures are not annualised. Calculated rows use the formulas shown in the workings; where the issuer reports the same measure, a figure that differs is listed as an exception.',
       };
     },
     'balance-summary': () => {

@@ -2,7 +2,7 @@
 
 import { parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
-import { add, ExtractContext, firstFlat, first, intOf, keyValue, KeyValueHit, lineBox, TextHit } from './common';
+import { add, ExtractContext, firstFlat, first, intOf, keyValue, KeyValueHit, lineBox, noteUnread, TextHit } from './common';
 
 function hit(ctx: ExtractContext, key: string, value: any, h: TextHit | null, conf = 0.96, extra: Record<string, any> = {}) {
   if (!h || value === null || value === undefined) return;
@@ -68,7 +68,7 @@ export function extractExchangeParameters(ctx: ExtractContext): void {
           notes: ['Fresh issue shares plus offer for sale shares, both stated in the issue size'],
         });
     } else {
-      ctx.notes.push(`Issue size is stated partly as an amount ("${t.slice(0, 160)}"); the number of shares offered depends on the final price and is not read from this circular.`);
+      noteUnread(ctx, ['issue.totalOfferShares'], `Issue size is stated partly as an amount ("${t.slice(0, 160)}"); the number of shares offered depends on the final price and is not read from this circular.`);
     }
     // SME issues: "(including Market Maker portion of 2,22,400 Equity Shares and Anchor Allocation
     // 10,24,000 Equity Shares)"; the anchor figure is the allocation made, so only after it is made

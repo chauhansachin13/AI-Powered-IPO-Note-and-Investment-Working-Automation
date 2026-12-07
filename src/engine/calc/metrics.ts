@@ -206,7 +206,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     const stubNote = stub?.kind === 'STUB' ? [`${stub.months}-month figure, not annualised`] : [];
     run({
       key: 'ebitda', label: 'EBITDA', category: 'profitability', unit: 'INR', period: P,
-      formula: 'Profit before exceptional items and tax + Finance costs + Depreciation and amortisation - Other income (issuer definition, RHP KPI notes)',
+      formula: 'Profit before exceptional items and tax + Finance costs + Depreciation and amortisation - Other income',
       inputs: [fi(F('fin.pbtPreExceptional', P)), fi(F('fin.financeCost', P)), fi(F('fin.depreciation', P)), fi(F('fin.otherIncome', P))],
       fn: ([a, b, c, d]) => a + b + c - d, xl: '{0}+{1}+{2}-{3}', reported: F('kpi.ebitda', P), notes: stubNote,
     });
@@ -217,7 +217,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     });
     run({
       key: 'patMargin', label: 'PAT margin', category: 'profitability', unit: 'PCT', period: P,
-      formula: 'Restated profit after tax / Total income x 100 (issuer definition)',
+      formula: 'Restated profit after tax / Total income x 100',
       inputs: [fi(F('fin.pat', P)), fi(F('fin.totalIncome', P))], den: [1], fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100', reported: F('kpi.patMargin', P),
     });
     run({
@@ -232,7 +232,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     });
     run({
       key: 'ebit', label: 'EBIT', category: 'profitability', unit: 'INR', period: P,
-      formula: 'EBITDA - Depreciation and amortisation (issuer definition)',
+      formula: 'EBITDA - Depreciation and amortisation',
       inputs: [mi(F('ebitda', P)), fi(F('fin.depreciation', P))], fn: ([a, b]) => a - b, xl: '{0}-{1}',
     });
     run({
@@ -242,7 +242,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     });
     run({
       key: 'capitalEmployed', label: 'Capital employed', category: 'returns', unit: 'INR', period: P,
-      formula: 'Total equity - Intangible assets - Capital work-in-progress + Long-term and short-term borrowings + Deferred tax liability (issuer definition)',
+      formula: 'Total equity - Intangible assets - Capital work-in-progress + Long-term and short-term borrowings + Deferred tax liability',
       inputs: [fi(F('fin.totalEquity', P)), fi(F('fin.intangibles', P)), fi(F('fin.cwip', P)), mi(F('totalDebt', P)), fi(F('fin.deferredTaxLiab', P))],
       fn: ([e, i, c, d, t]) => e - i - c + d + t, xl: '{0}-{1}-{2}+{3}+{4}',
     });
@@ -261,7 +261,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
     });
     run({
       key: 'roe', label: 'Return on equity', category: 'returns', unit: 'PCT', period: P,
-      formula: 'Restated profit after tax / Average total equity x 100 (issuer definition)',
+      formula: 'Restated profit after tax / Average total equity x 100',
       inputs: [fi(F('fin.pat', P)), mi(F('avgEquity', P))], den: [1], negDenMeaningless: true,
       fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100', reported: F('kpi.roe', P), notes: stubNote,
     });

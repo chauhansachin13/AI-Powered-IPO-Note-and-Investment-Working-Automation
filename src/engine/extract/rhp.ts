@@ -17,6 +17,7 @@ import {
   isWholeGroupedNumber,
   lineBox,
   money,
+  noteUnread,
   pagesIn,
   search,
   searchFlat,
@@ -25,7 +26,7 @@ import {
 import { BlockPart, PeerTable, readPeerTable } from './peers';
 import { readProceedsTable } from './proceeds';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
-import { extractKpiTable, extractStatementRows, readStatementTables } from './statements';
+import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractStatementRows, readStatementTables } from './statements';
 
 const sec = (re: RegExp) => ({ section: re });
 const COVER = { from: 1, to: 5 };
@@ -215,7 +216,9 @@ function cover(ctx: ExtractContext) {
     }
     if (fresh) addHit(ctx, 'issue.freshIssueShares', intOf(fresh.match[1]), fresh, 0.97);
     else if (freshAmount) {
-      ctx.notes.push(
+      noteUnread(
+        ctx,
+        ['issue.freshIssueShares'],
         `Fresh issue stated as an amount (up to ₹${freshAmount.match[1]} ${freshAmount.match[2].toLowerCase()}, page ${freshAmount.page.pageNo}); the number of new shares depends on the final price and is taken from the price band advertisement.`,
       );
     } else {
@@ -941,7 +944,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
     addHit(ctx, 'val.peAtCap', +pc.match[2], pc, 0.93, { precision: 0.01 });
   } else {
     const ph = firstFlat(P, /Based on diluted EPS for (?:Fiscal|FY|Financial Year) ?\d{4}\s+\[[^\]]*\]\s+\[[^\]]*\]/i, S);
-    if (ph) ctx.notes.push(`P/E at floor and cap price left blank ([●]) in the RHP (page ${ph.page.printedPage ?? ph.page.pageNo}); to be read from the price band advertisement.`);
+    if (ph) noteUnread(ctx, ['val.peAtFloor', 'val.peAtCap'], `P/E at floor and cap price left blank ([●]) in the RHP (page ${ph.page.printedPage ?? ph.page.pageNo}); to be read from the price band advertisement.`);
   }
 }
 
@@ -1014,6 +1017,10 @@ export function extractRhp(ctx: ExtractContext): void {
   if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
   const restated = pagesIn(ctx.parsed, sec(/RESTATED (CONSOLIDATED|STANDALONE)? ?FINANCIAL (STATEMENTS|INFORMATION)/i)).slice(0, 14);
   if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
+  // the accounting ratios table, read only for periods the statements above report
+  const statementPeriods = new Set(ctx.out.flatMap((c) => (c.fieldKey.startsWith('fin.') && c.period ? [c.period] : [])));
+  extractAccountingRatios(ctx, pagesIn(ctx.parsed, sec(/^OTHER FINANCIAL INFORMATION/i)).slice(0, 6), statementPeriods);
+  extractCapitalisation(ctx, pagesIn(ctx.parsed, sec(/^CAPITALI[SZ]ATION STATEMENT/i)).slice(0, 3), statementPeriods);
   extractKpiTable(ctx, pagesIn(ctx.parsed, sec(/BASIS FOR (OFFER|ISSUE) PRICE/i)));
   classify(ctx);
 }

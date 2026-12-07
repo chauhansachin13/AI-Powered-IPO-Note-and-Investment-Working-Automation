@@ -2,7 +2,7 @@
 // calculations, policy checks, exceptions and the draft IC note. Pure and deterministic: the
 // same inputs and events always give the same result, in the browser and in Node.
 
-import type { CaseParameters, Candidate, ExceptionRecord, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
+import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
 import { resolveFields, ResolveOutput } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
 import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
@@ -24,6 +24,8 @@ export interface CaseData {
   candidates: Candidate[];
   /** parse warnings and extraction notes per document */
   docNotes: Record<string, string[]>;
+  /** the notes among them that explain why particular fields were left unfilled (cases built before this existed have none) */
+  fieldNotes?: Record<string, FieldNote[]>;
   baseParams: CaseParameters;
   events: ReviewEvent[];
   scenarios?: { id: string; label: string; appraisalDate: string; acquisitionPrice?: number }[];
@@ -98,7 +100,7 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   const checks = runCrossChecks(fields, resolved.periods);
   const { metrics } = computeMetrics(fields, resolved.periods, params);
   const policy = evaluatePolicy({ fields, metrics, periods: resolved.periods, params, rules: data.rules, reviewerNotes: state.ruleNotes });
-  const exceptions = buildExceptions({ docs, resolved, checks, metrics, policy, state });
+  const exceptions = buildExceptions({ docs, resolved, checks, metrics, policy, state, fieldNotes: data.fieldNotes });
   const note = buildNote({ data, docs, params, state, fields, metrics, policy, exceptions, periods: resolved.periods, checks });
   const stats = computeStats(fields, metrics, exceptions, checks, note);
   return { data, events, state, params, docs, resolved, fields, checks, metrics, policy, exceptions, note, stats, version: state.version, engineVersion: ENGINE_VERSION };

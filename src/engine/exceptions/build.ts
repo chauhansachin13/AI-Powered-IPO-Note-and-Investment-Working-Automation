@@ -3,7 +3,7 @@
 // low-confidence values, validation failures and policy breaches. Each exception has a stable
 // id so reviewer decisions (resolve, accept with rationale, reopen) survive re-runs.
 
-import type { Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldRecord, MetricRecord, Severity, SourceDocument } from '../types';
+import type { Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, Severity, SourceDocument } from '../types';
 import type { CrossCheckResult } from '../resolve/crossChecks';
 import type { ResolveOutput } from '../resolve/reconcile';
 import { fmtValue } from '../resolve/reconcile';
@@ -38,6 +38,8 @@ export interface ExceptionInput {
   metrics: Record<string, MetricRecord>;
   policy: { records: ComplianceRecord[]; summary: ComplianceSummary };
   state: CaseState;
+  /** document notes that explain why particular fields were left unfilled, per document */
+  fieldNotes?: Record<string, FieldNote[]>;
 }
 
 function sevForField(f: FieldRecord, base: 'conflict' | 'missing' | 'low'): Severity {
@@ -49,6 +51,9 @@ function sevForField(f: FieldRecord, base: 'conflict' | 'missing' | 'low'): Seve
 function cites(f: FieldRecord, n = 4): Citation[] {
   return f.candidates.slice(0, n).map((c) => c.citation);
 }
+
+/** Measures an issuer defines in its own KPI notes, so a reported figure may follow another formula. */
+const ISSUER_DEFINED = new Set<MetricRecord['category']>(['growth', 'profitability', 'leverage', 'returns', 'liquidity', 'efficiency']);
 
 const CALC_STATUS_WORDS: Record<string, string> = {
   'missing-input': 'An input is missing',
@@ -63,6 +68,12 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
   const fields = resolved.fields;
   const out: ExceptionRecord[] = [];
   const latest = resolved.periods.latestAnnual;
+  // the notes of documents still in the case about a field, one sentence group per document
+  const notesFor = (key: string) =>
+    docs.flatMap((d) => {
+      const texts = (input.fieldNotes?.[d.docId] ?? []).filter((n) => n.keys.includes(key)).map((n) => n.text.trim().replace(/[.;,\s]+$/, ''));
+      return texts.length ? [`${d.fileName}: ${texts.join('. ')}`] : [];
+    });
   const push = (e: Omit<ExceptionRecord, 'status'> & { status?: ExceptionRecord['status'] }) => {
     const acc = state.accepted[e.id];
     const rec: ExceptionRecord = { status: 'open', ...e };
@@ -105,6 +116,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       const fb = FIELD_FALLBACK[f.fieldKey];
       const fbm = fb ? metrics[fb] : null;
       const computed = fbm && fbm.status === 'ok' && fbm.value !== null;
+      const unread = notesFor(f.fieldKey);
       push({
         id: `missing:${f.id}`,
         type: 'missing-field',
@@ -112,7 +124,9 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         title: `${def.mandatory === 'critical' ? 'Critical' : 'Non-critical'} field missing: ${label}`,
         detail: computed
           ? `Not stated in any ingested source. A system calculation is available: ${fbm!.label} = ${fmtValue(fbm!.value, fbm!.unit)} (${fbm!.formula}). Not filled in automatically.`
-          : `Not found in any ingested source${f.setAside?.length ? `; ${plural(f.setAside.length, 'reading')} set aside (${[...new Set(f.setAside.map((s) => lcFirst(SET_ASIDE_WORDS[s.reason])))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
+          : unread.length
+            ? sentences(['A reading was seen but not used', ...unread, 'Check the page, then enter an analyst value with its source'])
+            : `Not found in any ingested source${f.setAside?.length ? `; ${plural(f.setAside.length, 'reading')} set aside (${[...new Set(f.setAside.map((s) => lcFirst(SET_ASIDE_WORDS[s.reason])))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
         fieldId: f.id,
         citations: [],
         status: f.status === 'analyst-input' ? 'resolved' : 'open',
@@ -219,7 +233,11 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
           type: 'validation-failure',
           severity: 'medium',
           title: `Reported figure differs from recalculation: ${m.label}${m.period ? ` (${periodName(m.period)})` : ''}`,
-          detail: sentences([`Computed ${fmtValue(m.value, m.unit)} vs reported ${fmtValue(m.reported.value, m.unit)} (${m.reported.citation.fileName}${m.reported.citation.page ? ` p.${m.reported.citation.page}` : ''})`, ...m.messages]),
+          detail: sentences([
+            `Computed ${fmtValue(m.value, m.unit)} vs reported ${fmtValue(m.reported.value, m.unit)} (${m.reported.citation.fileName}${m.reported.citation.page ? ` p.${m.reported.citation.page}` : ''})`,
+            ...m.messages,
+            ISSUER_DEFINED.has(m.category) ? `The issuer may define this measure differently from the formula used here (${m.formula}); check its definition in the offer document before accepting` : null,
+          ]),
           metricId: m.id,
           citations: [m.reported.citation],
         });

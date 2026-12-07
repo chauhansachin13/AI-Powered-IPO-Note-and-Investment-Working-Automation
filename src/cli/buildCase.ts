@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CaseParameters, Candidate, ParsedDocument, ReviewEvent, SourceDocument } from '../engine/types';
+import type { CaseParameters, Candidate, FieldNote, ParsedDocument, ReviewEvent, SourceDocument } from '../engine/types';
 import type { CaseData } from '../engine/pipeline';
 import { extractDocument } from '../engine/extract';
 import { DEMO_USERS } from '../engine/review/events';
@@ -43,6 +43,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   const docs: SourceDocument[] = [];
   const candidates: Candidate[] = [];
   const docNotes: Record<string, string[]> = {};
+  const fieldNotes: Record<string, FieldNote[]> = {};
   const pageText: Record<string, Record<number, string>> = {};
   const files: BuiltCase['files'] = [];
   const parsed: BuiltCase['parsed'] = {};
@@ -66,6 +67,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
     parsed[L.doc.docId] = L.parsed;
     candidates.push(...ctx.out);
     docNotes[L.doc.docId] = [...L.parsed.warnings, ...ctx.notes];
+    if (ctx.fieldNotes?.length) fieldNotes[L.doc.docId] = ctx.fieldNotes;
     files.push({ docId: L.doc.docId, abs: path.resolve(REPO_ROOT, d.path), fileName: L.doc.fileName });
     const cited = new Set(ctx.out.map((c) => c.citation.page).filter((p): p is number => p !== null));
     if (cited.size) {
@@ -97,7 +99,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   ev({ type: 'pipeline-run', at: at(25), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: m.caseId }, payload: { candidates: candidates.length, documents: docs.length } });
   const baseParams: CaseParameters = { ...DEFAULT_PARAMS, ...(m.parameters as Partial<CaseParameters>) };
   return {
-    data: { caseId: m.caseId, title: m.title, createdAt, createdBy: m.createdBy, docs, candidates, docNotes, baseParams, events: await sealEvents([], events), scenarios: m.scenarios, pageText },
+    data: { caseId: m.caseId, title: m.title, createdAt, createdBy: m.createdBy, docs, candidates, docNotes, fieldNotes, baseParams, events: await sealEvents([], events), scenarios: m.scenarios, pageText },
     files,
     parsed,
   };

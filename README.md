@@ -17,13 +17,13 @@ From `npm run eval -- --cold` (full report: [docs/evaluation-results.md](docs/ev
 | Target from the problem statement | Required | Result |
 |---|---|---|
 | Fields extracted correctly (hand-checked gold set of 102 values) | 95% or more | 100% (102/102) |
-| Calculations correct (24 re-derived by hand, 43 issuer-reported figures recalculated) | 100% | 100% |
-| Values linked to a source page | 100% | 100% (320 values) |
+| Calculations correct (24 re-derived by hand, 44 issuer-reported figures recalculated) | 100% | 100% |
+| Values linked to a source page | 100% | 100% (323 values) |
 | Policy checks giving the expected result (13 rules, 2 scenarios) | all | 26/26 |
 | IC note sections filled | 90% or more | 93.8% (15 of 16) |
-| Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 88% |
+| Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 87% |
 
-The case has 14 documents and 607 pages; 21 scanned pages are read by OCR. A full run with OCR takes about 4 to 5 minutes on a laptop. Recomputing the case after a review action takes well under a second.
+The case has 14 documents and 607 pages; 21 scanned pages are read by OCR. A full run with OCR takes 4 to 5 minutes on an idle laptop (8.4 minutes in the run in the report, made while the laptop was busy with other work). Recomputing the case after a review action takes well under a second.
 
 ### On IPOs not used to build it
 
@@ -38,6 +38,8 @@ Tonbo was used to build the engine, so its score says little about a new IPO. Th
 The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. After their fixes, all three are development data like Tonbo. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
 
 Tables have no gold value, so the 20 tables of the four cases (selling shareholders, use of proceeds, listed peers, anchor allocations, risk factors) were also compared row by row with their pages. On the first reading 8 were right and 4 were wrong. After general fixes 18 are right, none is wrong, one anchor table read from a scan is marked for a person to confirm three names, and one scanned anchor table is still not read ([first reading](docs/holdout/round-c-tables-first-run.md), [after fixes](docs/holdout/round-c-tables-after-fixes.md)).
+
+The hand-checked values cover only some fields, so a last pass looked up, in the documents, the values the four cases had left empty. Where a document prints one, the reader was fixed in general code: the accounting ratios table, the capitalisation statement, statement lines printed under a caption that has no figure of its own, a balance sheet section closed by a bare "Total", and wording such as "investment activities" or "Exceptional Item". That filled 69 more values (Tonbo 3, Crystal 8, EAAA 13, Maxwell 45), each checked by hand against its page, and 16 cross-checks that had no inputs now run and pass. The scores above did not change, because none of these fields had a hand-checked value. Details in [section 10 of the evaluation](docs/EVALUATION.md#10-values-printed-but-not-read).
 
 ## The four rules
 
@@ -83,7 +85,7 @@ The pitch promised an AI layer: a language model with page search, whose answers
 5. Open *Change parameters*, pick the prepared scenario **Post-listing review (4 Dec 2026)** and record the change. The approved market snapshots now apply. Two real conflicts between public sources appear (anchor mutual fund share, overall subscription), and the conclusion is withheld until they are resolved.
 6. Switch user at the top right. As the analyst, confirm the business group (a low-confidence value) with a reason, write the recommendation and submit the note. As the reviewer, accept the open critical policy breach with a rationale (the analyst cannot) and approve the sections. After step 5 that breach is R13, the age of the exposure data; in the pre-bid scenario it is R6, the industry limit. As the approver, approve the note. Then change the proposed amount as the analyst and watch the note and its sections go back to draft.
 7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail checks each event against the hash stored when it was recorded, and "View case" shows any earlier version. Switch to the business viewer to see the masked note and audit trail.
-8. **Ask the documents** (needs your own Anthropic API key, or a gateway address): press *Set up*, add the key, then try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Net asset value per share (FY24)* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
+8. **Ask the documents** (needs your own Anthropic API key, or a gateway address): press *Set up*, add the key, then try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Outstanding litigation summary* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
 9. **New case:** upload your own files, or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. All 14 files take about 5 to 8 minutes, most of it OCR.
 
 ## Data used
@@ -100,7 +102,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 163 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
+npm test             # 173 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell   # score the three other IPOs against their hand-checked values
 npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)

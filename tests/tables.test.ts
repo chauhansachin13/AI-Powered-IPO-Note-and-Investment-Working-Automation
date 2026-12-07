@@ -12,6 +12,7 @@ import { readProceedsTable } from '../src/engine/extract/proceeds';
 import { employeeTrustRow, extractRhp } from '../src/engine/extract/rhp';
 import { fitLayout, type Run } from '../src/engine/extract/rowLayout';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from '../src/engine/extract/sellers';
+import { extractAccountingRatios, extractCapitalisation, extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import type { FieldRecord, FieldValue, Line, ParsedDocument, ParsedPage, SourceDocument, TableValue, Unit } from '../src/engine/types';
 
@@ -831,5 +832,174 @@ describe('use of fresh issue proceeds', () => {
     const c = ctx.out.find((x) => x.fieldKey === 'objects.freshIssueUse')!;
     expect(c.value).toEqual({ columns: ['Object', 'Amount, up to (₹ lakh)'], rows: [['Purchase of new machinery', 900], ['General Corporate Purposes', 'Left blank in the RHP']] });
     expect(c.notes).toContain('1 of 2 amounts is left blank ([●]) in the RHP, to be filled in at the prospectus stage');
+  });
+});
+
+/** A statement line with its figures right-aligned under two column headings (ending at x 470 and 560). */
+function statementLine(y: number, label: [number, string] | null, a?: string, b?: string): Line {
+  const at = (right: number, text: string): [number, string] => [right - text.length * 5, text];
+  const cells = [label, a === undefined ? null : at(470, a), b === undefined ? null : at(560, b)].filter((c): c is [number, string] => c !== null);
+  return line(y, ...cells);
+}
+
+describe('accounting ratios: net asset value per share', () => {
+  const ratios = (...rows: Line[]) =>
+    page(
+      [
+        line(720, [77, 'The accounting ratios required under the SEBI ICDR Regulations are given below:']),
+        line(700, [77, 'Particulars'], [300, 'Fiscal 2026'], [400, 'Fiscal 2025'], [500, 'Fiscal 2024']),
+        line(680, [77, 'Basic earnings per share (in ₹)'], [300, '12.40'], [400, '10.15'], [500, '8.02']),
+        line(668, [77, 'Return on Net Worth (%)'], [300, '14.10'], [400, '12.75'], [500, '11.30']),
+        ...rows,
+      ],
+      410,
+      'OTHER FINANCIAL INFORMATION',
+    );
+
+  it('reads each period the financial statements report, and not a value after the offer', () => {
+    const p = ratios(
+      line(656, [77, 'Net Asset Value per Equity Share (in ₹)'], [300, '88.20'], [400, '76.45'], [500, '63.90']),
+      line(644, [77, 'Net Asset Value per Share after the Offer'], [300, '140.10']),
+    );
+    const ctx = offerDocument([p]);
+    expect(extractAccountingRatios(ctx, [p], new Set(['FY2026', 'FY2025']))).toBe(2);
+    expect(ctx.out.map((c) => [c.fieldKey, c.period, c.value])).toEqual([
+      ['val.navPerShare', 'FY2026', 88.2],
+      ['val.navPerShare', 'FY2025', 76.45],
+    ]);
+    expect(ctx.out[0].citation.locator).toBe('Other Financial Information: accounting ratios');
+    expect(ctx.out[0].citation.excerpt).toBe('Net Asset Value per Equity Share (in ₹) — FY ended 2026-03-31: 88.20');
+  });
+
+  it('leaves a table with two net asset value rows to the analyst, with a note on the field', () => {
+    const p = ratios(
+      line(656, [77, 'Net Asset Value per Equity Share (B/D)'], [300, '27.10'], [400, '24.05'], [500, '310.40']),
+      line(644, [77, 'Net Asset Value per Equity Share (B/E)'], [300, '27.10'], [400, '24.05'], [500, '3.10']),
+    );
+    const ctx = offerDocument([p]);
+    expect(extractAccountingRatios(ctx, [p], new Set(['FY2026', 'FY2025', 'FY2024']))).toBe(0);
+    expect(ctx.out).toEqual([]);
+    expect(ctx.fieldNotes).toEqual([{ keys: ['val.navPerShare'], text: expect.stringMatching(/^Net asset value per share: the accounting ratios table on page 410 prints 2 rows for it/) }]);
+    expect(ctx.notes).toEqual([ctx.fieldNotes![0].text]);
+  });
+});
+
+describe('capitalisation statement: total borrowings before the offer', () => {
+  const capitalisation = (heading: string, opening = 'September 30, 2026') =>
+    page(
+      [
+        line(740, [60, 'CAPITALISATION STATEMENT']),
+        line(724, [60, `The following table sets forth our Company’s capitalisation as at ${opening}, as derived from our Restated`]),
+        line(712, [60, 'Financial Information, and as adjusted for the Offer.']),
+        line(696, [400, '(₹ in million)']),
+        statementLine(680, [60, 'Particulars'], heading, 'As adjusted'),
+        statementLine(670, null, undefined, 'for the Offer'),
+        statementLine(654, [60, 'Borrowings']),
+        statementLine(642, [72, 'Current borrowings (A)'], '845.20', '345.20'),
+        statementLine(630, [72, 'Non-current borrowings (B)'], '1,500.47', '1,500.47'),
+        statementLine(618, [72, 'Total borrowings (C = A + B)'], '2,345.67', '1,845.67'),
+        statementLine(602, [60, 'Equity']),
+        statementLine(590, [72, 'Total equity (D)'], '9,876.54', '12,876.54'),
+        statementLine(578, [72, 'Ratio: Total borrowings / Total equity (C/D)'], '0.24', '0.14'),
+      ],
+      452,
+      'CAPITALISATION STATEMENT',
+    );
+
+  it('reads the figure before the offer, dated by the opening sentence, and not a ratio row', () => {
+    const p = capitalisation('Pre-Offer');
+    const ctx = offerDocument([p]);
+    expect(extractCapitalisation(ctx, [p], new Set(['FY2026', '6M2026-09']))).toBe(1);
+    expect(ctx.out.map((c) => [c.fieldKey, c.period, c.value])).toEqual([['fin.totalBorrowings', '6M2026-09', 2_345_670_000]]);
+    expect(ctx.out[0].citation.locator).toBe('Capitalisation statement');
+    expect(ctx.out[0].citation.excerpt).toBe('Total borrowings (C = A + B) — as at 2026-09-30, before the offer: 2,345.67 (₹ million)');
+  });
+
+  it('reads nothing for a date the statements do not report, or when the heading and the sentence disagree', () => {
+    const notReported = capitalisation('Pre-Offer');
+    const ctx1 = offerDocument([notReported]);
+    expect(extractCapitalisation(ctx1, [notReported], new Set(['FY2026']))).toBe(0);
+    const disagree = capitalisation('Pre-Offer as at June 30, 2026');
+    const ctx2 = offerDocument([disagree]);
+    expect(extractCapitalisation(ctx2, [disagree], new Set(['FY2026', '3M2026-06', '6M2026-09']))).toBe(0);
+    expect([...ctx1.out, ...ctx2.out]).toEqual([]);
+  });
+});
+
+describe('statements printed without a total caption or a figure on the caption line', () => {
+  const balanceSheet = (currentTotal2026: string) =>
+    page(
+      [
+        statementLine(740, [60, 'Restated Statement of Assets and Liabilities']),
+        statementLine(728, null, undefined, '(₹ in Lakhs)'),
+        statementLine(716, [60, 'Particulars'], '31 March 2026', '31 March 2025'),
+        statementLine(700, [60, '(3) Non-current liabilities']),
+        statementLine(688, [72, '(a) Long-term Borrowings'], '512.40', '430.10'),
+        statementLine(676, [72, '(b) Deferred Tax Liabilities (Net)'], '18.60', '-'),
+        statementLine(664, [72, 'Total'], '531.00', '430.10'),
+        statementLine(648, [60, '(4) Current liabilities']),
+        statementLine(636, [72, '(a) Short-term Borrowings'], '210.30', '180.20'),
+        statementLine(624, [72, '(b) Trade Payables']),
+        statementLine(612, [84, '- Due to Micro and Small Enterprises'], '40.15', '35.05'),
+        statementLine(600, [84, '- Due to Others'], '95.25', '80.45'),
+        statementLine(588, [72, '(c) Other Current Liabilities'], '60.30', '55.10'),
+        statementLine(576, [72, 'Total'], currentTotal2026, '350.80'),
+        statementLine(564, [60, 'Total Equity and Liabilities'], '2,000.00', '1,700.00'),
+      ],
+      251,
+      'RESTATED FINANCIAL INFORMATION',
+    );
+  const read = (p: ParsedPage) => {
+    const ctx = offerDocument([p]);
+    extractStatementRows(ctx, readStatementTables([p], null), 'Restated Financial Statements', 0.95);
+    return (key: string, period: string) => ctx.out.find((c) => c.fieldKey === key && c.period === period);
+  };
+
+  it('adds up the dashed lines under a caption that has no figure, and stops at the next numbered line', () => {
+    const get = read(balanceSheet('406.00'));
+    const tp = get('fin.tradePayables', 'FY2026')!;
+    expect(tp.value).toBe(13_540_000); // 40.15 + 95.25 lakh, without (c) Other Current Liabilities
+    expect(tp.method).toBe('derived-in-source');
+    expect(tp.notes).toEqual(['Sum of 2 line items disclosed in the statement (printed under "(b) Trade Payables", which has no figure of its own)']);
+    expect(get('fin.tradePayables', 'FY2025')!.value).toBe(11_550_000);
+  });
+
+  it('reads the bare "Total" that closes a heading when the lines under the heading add up to it', () => {
+    const get = read(balanceSheet('406.00'));
+    expect(get('fin.nonCurrentLiabilities', 'FY2026')!.value).toBe(53_100_000);
+    expect(get('fin.currentLiabilities', 'FY2026')!.value).toBe(40_600_000);
+    expect(get('fin.currentLiabilities', 'FY2026')!.notes).toEqual(['The "Total" closing the current liabilities heading, equal to the sum of the 4 lines printed under it']);
+    expect(get('fin.currentLiabilities', 'FY2025')!.value).toBe(35_080_000);
+    // a total the lines do not add up to is not taken for the heading's total
+    const bad = read(balanceSheet('416.00'));
+    expect(bad('fin.currentLiabilities', 'FY2026')).toBeUndefined();
+    expect(bad('fin.currentLiabilities', 'FY2025')!.value).toBe(35_080_000);
+  });
+
+  it('reads captions printed in the singular, and a caption printed as a heading over its line', () => {
+    const p = page(
+      [
+        statementLine(740, [60, 'Restated Statement of Profit and Loss']),
+        statementLine(728, null, undefined, '(₹ in million)'),
+        statementLine(716, [60, 'Particulars'], 'Fiscal 2026', 'Fiscal 2025'),
+        statementLine(700, [60, 'Cost of Material Consumed'], '320.50', '280.40'),
+        statementLine(688, [60, 'Change in Inventories of finished goods'], '(25.30)', '(12.10)'),
+        statementLine(676, [60, 'Profit/(Loss) before Exceptional Item and Tax'], '1,250.00', '1,010.00'),
+        statementLine(664, [60, 'Exceptional items (IV)']),
+        statementLine(652, [72, 'Impairment of an investment'], '40.00', '-'),
+        statementLine(640, [60, 'Profit before tax (V = III - IV)'], '1,210.00', '1,010.00'),
+      ],
+      252,
+      'RESTATED FINANCIAL INFORMATION',
+    );
+    const get = read(p);
+    expect(get('fin.materialCost', 'FY2026')!.value).toBe(320_500_000);
+    expect(get('fin.inventoryChange', 'FY2026')!.value).toBe(-25_300_000);
+    expect(get('fin.pbtPreExceptional', 'FY2026')!.value).toBe(1_250_000_000);
+    const ex = get('fin.exceptionalItems', 'FY2026')!;
+    expect(ex.value).toBe(40_000_000);
+    expect(ex.notes).toEqual(['The line printed under "Exceptional items (IV)", which has no figure of its own']);
+    expect(get('fin.exceptionalItems', 'FY2025')!.value).toBe(0);
+    expect(get('fin.pbt', 'FY2026')!.value).toBe(1_210_000_000);
   });
 });

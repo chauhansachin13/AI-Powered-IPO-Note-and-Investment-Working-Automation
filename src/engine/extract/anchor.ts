@@ -7,7 +7,7 @@ import type { Cell, Line, ParsedPage, TableValue } from '../types';
 import { parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { readCheckedAllocations } from './anchorChecked';
-import { add, ExtractContext, firstFlat, intOf, lineBox, money } from './common';
+import { add, ExtractContext, firstFlat, intOf, lineBox, money, noteUnread } from './common';
 import { decideLayouts, joinWrapped, Run } from './rowLayout';
 
 // "<S. No.> <name> <shares> <% of anchor portion> <price> <amount>"; the serial number may have no
@@ -341,7 +341,7 @@ export function extractAnchor(ctx: ExtractContext): void {
   const ins = rows.filter((r) => r.table === 2);
   const t0 = totals.find((t) => t.table === 0 && t.legible);
   const garbled = totals.find((t) => t.table === 0 && !t.legible);
-  if (garbled) ctx.notes.push(`Anchor allocation: the total row could not be read ("${garbled.line.text.trim()}" on page ${garbled.page.pageNo}); its figures are not used`);
+  if (garbled) noteUnread(ctx, ['anchor.allocations', 'anchor.investorCount'], `Anchor allocation: the total row could not be read ("${garbled.line.text.trim()}" on page ${garbled.page.pageNo}); its figures are not used`);
   // a letter the line reader cannot follow (a scan, or figures printed another way): the table is
   // read figure by figure, each row checked against the allocation price and the total allocated
   const lineReaderAddsUp = !!t0 && main.length > 0 && main.reduce((s, r) => s + r.shares, 0) === t0.shares;
@@ -484,11 +484,13 @@ export function extractAnchor(ctx: ExtractContext): void {
         notes: ok ? undefined : ['Serial numbers run without a gap; the table total was not legible'],
       });
     } else {
-      ctx.notes.push(`Anchor allocation table: ${main.length} rows read, but they do not add up to a legible total and the serial numbers have gaps; the number of anchor investors is not stated from this reading.`);
+      noteUnread(ctx, ['anchor.investorCount'], `Anchor allocation table: ${main.length} rows read, but they do not add up to a legible total and the serial numbers have gaps; the number of anchor investors is not stated from this reading.`);
     }
   } else if (checked?.partial) {
     const pt = checked.partial;
-    ctx.notes.push(
+    noteUnread(
+      ctx,
+      ['anchor.allocations', 'anchor.investorCount'],
       `Anchor allocation table: ${pt.rows} rows on page${pt.pages.length > 1 ? 's' : ''} ${pt.pages.join(', ')} could be checked by arithmetic (shares x allocation price = amount). They add up to ${pt.shares.toLocaleString('en-IN')} of the ${openShares!.toLocaleString('en-IN')} shares allocated, so at least one row did not read; the table and the number of anchor investors are not stated from this reading.`,
     );
   }

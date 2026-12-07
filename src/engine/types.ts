@@ -182,6 +182,16 @@ export interface Citation {
 
 export type ExtractionMethod = 'table' | 'pattern' | 'snapshot' | 'ocr' | 'spreadsheet' | 'derived-in-source' | 'manual';
 
+/**
+ * A document note that explains why fields were left unfilled although the document was read (a
+ * table that did not add up, a reading that was not a legal value). The exception for each of those
+ * fields, when it stays missing, quotes the note.
+ */
+export interface FieldNote {
+  keys: string[];
+  text: string;
+}
+
 export interface Candidate {
   id: string;
   fieldKey: string;

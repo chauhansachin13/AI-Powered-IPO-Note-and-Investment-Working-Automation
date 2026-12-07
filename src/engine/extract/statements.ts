@@ -4,7 +4,9 @@ import type { ParsedPage } from '../types';
 import { LIST_MARKER, readTables, Table, TRow } from '../pdf/tables';
 import { LabelSpec, matchLabel, norm } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
-import { add, confidenceForPage, ExtractContext } from './common';
+import { findDates } from '../util/dates';
+import { Period, periodFromKey } from '../catalog/periods';
+import { add, confidenceForPage, ExtractContext, noteUnread } from './common';
 
 export type Statement = 'BS' | 'PL' | 'CF' | 'KPI';
 
@@ -32,7 +34,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.intangibles', stmt: 'BS', spec: { any: ['intangible assets', 'other intangible assets'], not: ['under development', 'purchase'] } },
   { key: 'fin.cwip', stmt: 'BS', spec: { any: ['capital work-in-progress', 'capital work in progress'], not: ['intangible'] } },
   { key: 'fin.nonCurrentAssets', stmt: 'BS', spec: { any: ['total non-current assets', 'total non current assets'] } },
-  { key: 'fin.inventories', stmt: 'BS', spec: { any: ['inventories'], not: ['changes', 'increase', 'decrease'] } },
+  { key: 'fin.inventories', stmt: 'BS', spec: { any: ['inventories'], not: ['changes', 'change in', 'increase', 'decrease'] } },
   { key: 'fin.tradeReceivables', stmt: 'BS', spec: { any: ['trade receivables'], not: ['increase', 'decrease', 'days'] } },
   { key: 'fin.cash', stmt: 'BS', spec: { any: ['cash and bank balances', 'cash and cash equivalents'], not: ['beginning', 'end of', 'increase', 'decrease'] } },
   { key: 'fin.otherBankBalances', stmt: 'BS', spec: { any: ['other bank balances', 'bank balances other than cash and cash equivalents'] } },
@@ -87,10 +89,14 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.epsDiluted', stmt: 'PL', perShare: true, spec: { any: ['diluted earnings per share', 'diluted eps'], minScore: 0.72 } },
   // cash flow
   { key: 'fin.cfo', stmt: 'CF', spec: { any: ['net cash from operating activities', 'net cash generated from operating activities', 'net cash flow from operating activities', 'net cash used in operating activities'], minScore: 0.8 } },
-  { key: 'fin.cfi', stmt: 'CF', spec: { any: ['net cash from used in investing activities', 'net cash used in investing activities', 'net cash from investing activities'], minScore: 0.8 } },
+  { key: 'fin.cfi', stmt: 'CF', spec: { any: ['net cash from used in investing activities', 'net cash used in investing activities', 'net cash from investing activities', 'net cash used in investment activities'], minScore: 0.8 } },
   { key: 'fin.cff', stmt: 'CF', spec: { any: ['net cash from used in financing activities', 'net cash from financing activities', 'net cash used in financing activities'], minScore: 0.8 } },
   { key: 'fin.capex', stmt: 'CF', spec: { any: ['payments for purchase of property, plant and equipment', 'payments for purchase of intangible assets and capital work in progress', 'purchase of property, plant and equipment'], not: ['right of use', 'proceeds', 'sale'], minScore: 0.8 }, sum: true },
-  { key: 'fin.closingCash', stmt: 'CF', spec: { any: ['cash and cash equivalents at the end of the year/period', 'cash and cash equivalents at the end'], minScore: 0.8 } },
+  {
+    key: 'fin.closingCash',
+    stmt: 'CF',
+    spec: { any: ['cash and cash equivalents at the end of the year/period', 'cash and cash equivalents at the end', 'closing balance of cash and cash equivalents', 'closing balance of cash and bank balances'], minScore: 0.8 },
+  },
 ];
 
 function classifyText(s: string): Statement | null {
@@ -192,6 +198,46 @@ interface Hit {
   st: StatementTable;
   row: TRow;
   ci: number;
+  /** the line or heading the figure is printed under, when the caption itself has no figure */
+  under?: string;
+}
+
+/** A figure in at least one period column. */
+function hasFigures(t: Table, r: TRow): boolean {
+  return t.columns.some((col, ci) => !!col.period && r.values[ci]?.parsed.value != null);
+}
+
+/** "(b) Trade Payables" with no figures, then "- Due to Micro and Small Enterprises", "- Due to Others". */
+function subLines(t: Table, r: TRow): TRow[] {
+  const out: TRow[] = [];
+  for (let i = t.rows.indexOf(r) + 1; i < t.rows.length && /^[-–•·]\s*\S/.test(t.rows[i].label.trim()); i++) out.push(t.rows[i]);
+  return out;
+}
+
+const OPENS_NEXT_BLOCK = /^(?:total|profit|loss|net)\b/;
+
+/**
+ * A caption printed as a heading with its figures on the lines under it ("Exceptional items (IV)",
+ * then "Statutory impact of new Labour Codes"). The lines run until the next line another rule reads,
+ * a total, profit or net line, or a line that is not a sub-line: under a numbered heading ("(b) Trade
+ * Payables") only dashed lines are its own, the next numbered line ("(c) ...") is the heading's
+ * neighbour. More than four lines, or none, and nothing is read.
+ */
+function linesUnderHeading(t: Table, rule: RowRule): { heading: string; rows: TRow[] } | null {
+  const first = t.rows.findIndex((r) => !!r.group && matchLabel(r.group, rule.spec) > 0);
+  if (first < 0) return null;
+  const heading = t.rows[first].group!;
+  const numbered = LIST_MARKER.test(heading.trim());
+  const rows: TRow[] = [];
+  for (let i = first; i < t.rows.length && t.rows[i].group === heading; i++) {
+    const r = t.rows[i];
+    const label = r.label.trim();
+    const subLine = /^[-–•·]\s*\S/.test(label) || (!numbered && !LIST_MARKER.test(label));
+    if (!subLine || OPENS_NEXT_BLOCK.test(norm(label)) || STATEMENT_RULES.some((x) => x.stmt === rule.stmt && x.key !== rule.key && matchLabel(label, x.spec) > 0)) break;
+    rows.push(r);
+    if (rows.length > 4) return null;
+  }
+  return rows.length ? { heading, rows } : null;
 }
 
 /**
@@ -217,18 +263,27 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       const t = st.table;
       let matches = t.rows.filter((r) => score(r) > 0);
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
-      if (!matches.length) continue;
-      const rows = rule.sum ? matches : [matches.sort((a, b) => score(b) - score(a))[0]];
+      // each line read, with the caption it is printed under when the caption has no figure itself
+      let rows: { r: TRow; under?: string }[];
+      if (matches.length) {
+        const picked = rule.sum ? matches : [matches.sort((a, b) => score(b) - score(a))[0]];
+        rows = picked.flatMap((p) => (hasFigures(t, p) ? [{ r: p }] : subLines(t, p).map((r) => ({ r, under: p.label.trim() }))));
+      } else {
+        const h = rule.section || rule.perShare ? null : linesUnderHeading(t, rule);
+        if (!h) continue;
+        rows = h.rows.map((r) => ({ r, under: h.heading.trim() }));
+      }
+      if (!rows.length) continue;
       t.columns.forEach((col, ci) => {
         if (!col.period) return;
         const pk = col.period.key;
         const list = byPeriod.get(pk) ?? [];
         if (!rule.sum && list.length) return; // first statement occurrence wins
-        for (const r of rows) {
+        for (const { r, under } of rows) {
           const c = r.values[ci];
           if (!c || c.parsed.value === null) continue;
           if (list.some((h) => h.row === r)) continue;
-          list.push({ st, row: r, ci });
+          list.push({ st, row: r, ci, under });
         }
         if (list.length) byPeriod.set(pk, list);
       });
@@ -255,24 +310,86 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
         Math.max(...samePage.map((h) => h.row.yTop)),
       ];
       const derived = hits.length > 1;
+      const under = hits.find((h) => h.under)?.under;
       const t0 = hits[0].st.table;
       add(ctx, rule.key, total, {
         period: pk,
         raw: hits.map((h) => h.row.values[h.ci]!.text).join(' + '),
         page: hits[0].st.page,
-        excerpt: `${hits.map((h) => rowExcerpt(h.st.table, h.row, h.ci)).join(' + ')}${scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
+        excerpt: `${under ? `${under}: ` : ''}${hits.map((h) => rowExcerpt(h.st.table, h.row, h.ci)).join(' + ')}${scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
         bbox,
         locator: `${locatorPrefix}${t0.caption && /statement|summary|balance|profit|cash/i.test(t0.caption) ? `: ${t0.caption}` : ''}`.slice(0, 160),
-        confidence: confidenceForPage(hits[0].st.page, derived ? confidence - 0.02 : confidence),
+        confidence: confidenceForPage(hits[0].st.page, derived || under ? confidence - 0.02 : confidence),
         method: derived ? 'derived-in-source' : 'table',
         precision,
-        notes: derived ? [`Sum of ${hits.length} line items disclosed in the statement`] : undefined,
+        notes: derived
+          ? [`Sum of ${hits.length} line items disclosed in the statement${under ? ` (printed under "${under}", which has no figure of its own)` : ''}`]
+          : under
+            ? [`The line printed under "${under}", which has no figure of its own`]
+            : undefined,
       });
       emitted.add(`${rule.key}@${pk}`);
       n++;
     }
   }
   n += shareholdersFundsTotal(ctx, tables, locatorPrefix, confidence, emitted);
+  n += sectionTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
+  return n;
+}
+
+const SECTION_TOTAL: Record<Exclude<BsSection, 'equity'>, string> = {
+  'non-current assets': 'fin.nonCurrentAssets',
+  'current assets': 'fin.currentAssets',
+  'non-current liabilities': 'fin.nonCurrentLiabilities',
+  'current liabilities': 'fin.currentLiabilities',
+};
+
+/**
+ * Indian GAAP balance sheets close each heading (non-current liabilities, current liabilities,
+ * non-current assets, current assets) with a bare "Total". That row is the heading's total when it
+ * is the heading's last line and equals the sum of the lines printed under the heading.
+ */
+function sectionTotals(ctx: ExtractContext, tables: StatementTable[], sections: Map<string, BsSection>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  let n = 0;
+  for (const st of tables) {
+    if (st.stmt !== 'BS' || !st.table.scale) continue;
+    const scale = st.table.scale;
+    const rows = st.table.rows;
+    const sectionOf = (r: TRow) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`);
+    rows.forEach((row, i) => {
+      const sec = sectionOf(row);
+      if (norm(row.label) !== 'total' || !sec || sec === 'equity') return;
+      const key = SECTION_TOTAL[sec];
+      // the heading's last line: the next line is under another heading, or a grand total
+      const next = rows[i + 1];
+      if (next && sectionOf(next) === sec && !/^total (assets|liabilities|equity and liabilities)$/.test(norm(next.label))) return;
+      const parts: TRow[] = [];
+      for (let j = i - 1; j >= 0 && sectionOf(rows[j]) === sec && norm(rows[j].label) !== 'total'; j--) parts.unshift(rows[j]);
+      st.table.columns.forEach((col, ci) => {
+        if (!col.period || emitted.has(`${key}@${col.period.key}`)) return;
+        const tc = row.values[ci];
+        if (!tc || tc.parsed.value === null) return;
+        const figures = parts.map((r) => r.values[ci]?.parsed.value).filter((v): v is number => v != null);
+        if (figures.length < 2) return;
+        const sum = figures.reduce((a, v) => a + v, 0);
+        if (Math.abs(sum - tc.parsed.value) > 0.011 * figures.length) return; // a rounding difference per line at most
+        add(ctx, key, Number(shiftDecimal(tc.parsed.value, SCALE_EXP[scale]).toFixed(4)), {
+          period: col.period.key,
+          raw: tc.text,
+          page: st.page,
+          excerpt: `${sec[0].toUpperCase()}${sec.slice(1)} — Total: ${tc.text} (₹ ${scale.toLowerCase()})`,
+          bbox: [row.x0, row.y - 2, row.x1, row.yTop],
+          locator: `${locatorPrefix}: ${sec}`,
+          confidence: confidenceForPage(st.page, confidence - 0.02),
+          method: 'table',
+          precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+          notes: [`The "Total" closing the ${sec} heading, equal to the sum of the ${figures.length} lines printed under it`],
+        });
+        emitted.add(`${key}@${col.period.key}`);
+        n++;
+      });
+    });
+  }
   return n;
 }
 
@@ -439,6 +556,117 @@ function kpiRows(ctx: ExtractContext, page: ParsedPage, t: Table, continued: boo
     });
   }
   return n;
+}
+
+// ---------------------------------------------------------------------------
+// Accounting ratios ("Other Financial Information")
+// ---------------------------------------------------------------------------
+
+/** The net asset value row of the accounting ratios table, not a value after the issue at a price. */
+export const NAV_ROW: LabelSpec = {
+  any: ['net asset value per equity share', 'net asset value per share', 'net asset value per'],
+  not: ['after the issue', 'after the offer', 'post issue', 'post offer', 'floor price', 'cap price', 'issue price', 'offer price'],
+};
+
+/**
+ * Net asset value per share for every period of the accounting ratios table printed under "Other
+ * Financial Information" (SEBI ICDR Regulations, Schedule VI Part A, clause 11). Only columns
+ * whose period the financial statements also report are read, so a column heading read as some
+ * other period is left alone. A table with more than one net asset value row (before and after a
+ * bonus issue) is left to the analyst with a note: the labels do not say which row to use. The
+ * first table that gives a period wins.
+ */
+export function extractAccountingRatios(ctx: ExtractContext, pages: ParsedPage[], knownPeriods: Set<string>): number {
+  let n = 0;
+  const done = new Set<string>();
+  for (const page of pages) {
+    for (const t of readTables(page)) {
+      const rows = t.rows.filter((r) => matchLabel(r.label, NAV_ROW) > 0);
+      if (!rows.length) continue;
+      const cols = t.columns.flatMap((col, ci) => (col.period && knownPeriods.has(col.period.key) && !done.has(col.period.key) ? [{ period: col.period, ci }] : []));
+      if (!cols.length) continue;
+      if (rows.length > 1) {
+        noteUnread(ctx, ['val.navPerShare'], `Net asset value per share: the accounting ratios table on page ${page.pageNo} prints ${rows.length} rows for it (${rows.map((r) => `"${r.label}"`).join(', ')}); not read, because the labels do not say which one to use`);
+        continue;
+      }
+      const r = rows[0];
+      for (const { period, ci } of cols) {
+        const cell = r.values[ci];
+        if (!cell || cell.parsed.value === null) continue;
+        add(ctx, 'val.navPerShare', cell.parsed.value, {
+          period: period.key,
+          raw: cell.text,
+          page,
+          excerpt: `${r.label} — ${period.kind === 'FY' ? 'FY ended' : `${period.months}M ended`} ${period.endDate}: ${cell.text}`,
+          bbox: [r.x0, r.y - 2, r.x1, r.yTop],
+          locator: 'Other Financial Information: accounting ratios',
+          confidence: confidenceForPage(page, 0.95),
+          method: 'table',
+          precision: Math.pow(10, -cell.parsed.decimals),
+        });
+        done.add(period.key);
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// Capitalisation statement
+// ---------------------------------------------------------------------------
+
+/** The total borrowings row of the capitalisation statement, not a ratio row ("Total borrowings/Total equity"). */
+export const CAP_TOTAL_ROW: LabelSpec = { any: ['total borrowings', 'total debt'], not: ['equity', 'ratio'] };
+
+/** Drop the line references these tables print after a label: "(B)", "(C = A + B)", "(E=B+C)", "(III = I + II)". */
+const lineRefsOff = (label: string) => label.replace(/\(\s*[A-Za-z]{1,4}(?:\s*[=+\-/]\s*[A-Za-z]{1,4})*\s*\)/g, ' ');
+
+/**
+ * Total borrowings from the capitalisation statement (SEBI ICDR Regulations, Schedule VI): the
+ * company's borrowings and equity as at its last restated balance sheet, before the offer and "as
+ * adjusted for the offer". Only the figure before the offer is read: the first column with a
+ * figure whose heading does not say adjusted or post. Its date is the column heading's, else the
+ * one in the opening sentence ("capitalisation as at June 30, 2026"); when both give a date they
+ * must agree. The figure is read only for a period the financial statements report.
+ */
+export function extractCapitalisation(ctx: ExtractContext, pages: ParsedPage[], knownPeriods: Set<string>): number {
+  const byEnd = new Map<string, Period>();
+  for (const key of knownPeriods) {
+    const p = periodFromKey(key);
+    if (p) byEnd.set(p.endDate, p);
+  }
+  for (const page of pages) {
+    const opening = /capitali[sz]ation\s+as\s+(?:at|on)\s+/i.exec(page.text);
+    const from = opening ? opening.index + opening[0].length : -1;
+    const stated = opening ? (findDates(page.text.slice(from, from + 40)).find((d) => d.index === 0)?.iso ?? null) : null;
+    for (const t of readTables(page, { minNumericCols: 1 })) {
+      if (!t.scale) continue;
+      const rows = t.rows.filter((r) => matchLabel(lineRefsOff(r.label), CAP_TOTAL_ROW) > 0);
+      if (rows.length !== 1) continue;
+      const r = rows[0];
+      const ci = r.values.findIndex((v, i) => v !== null && v.parsed.value !== null && !/adjusted|post/i.test(t.columns[i].header));
+      if (ci < 0) continue;
+      const heading = t.columns[ci].period?.endDate ?? null;
+      if (heading && stated && heading !== stated) continue;
+      const period = byEnd.get(heading ?? stated ?? '');
+      if (!period) continue;
+      const cell = r.values[ci]!;
+      add(ctx, 'fin.totalBorrowings', Number(shiftDecimal(cell.parsed.value!, SCALE_EXP[t.scale]).toFixed(4)), {
+        period: period.key,
+        raw: cell.text,
+        page,
+        excerpt: `${r.label} — as at ${period.endDate}, before the offer: ${cell.text} (₹ ${t.scale.toLowerCase()})`,
+        bbox: [r.x0, r.y - 2, r.x1, r.yTop],
+        locator: 'Capitalisation statement',
+        confidence: confidenceForPage(page, 0.95),
+        method: 'table',
+        precision: shiftDecimal(Math.pow(10, -cell.parsed.decimals), SCALE_EXP[t.scale]),
+      });
+      return 1;
+    }
+  }
+  return 0;
 }
 
 export function numberCells(text: string): number[] {

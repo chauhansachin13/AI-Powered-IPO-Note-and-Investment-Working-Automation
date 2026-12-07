@@ -22,12 +22,20 @@ export function norm(s: string): string {
 
 const STOP = new Set(['the', 'of', 'a', 'an', 'for', 'and', 'to', 'in', 'on', 'from', 'by', 'as', 'at', 'with', 'our', 'its', 'year', 'period']);
 
-/** One spelling per word: US and UK forms, and singular for the plural statement captions use. */
+/**
+ * One spelling per word: US and UK forms, and one number for words that statement captions print
+ * both ways ("Cost of Material Consumed", "Exceptional Item", "Change in Inventories",
+ * "Property, Plant and Equipments").
+ */
 const SAME_WORD: Record<string, string> = {
   amortization: 'amortisation',
   capitalization: 'capitalisation',
   utilization: 'utilisation',
   expenses: 'expense',
+  materials: 'material',
+  items: 'item',
+  changes: 'change',
+  equipments: 'equipment',
 };
 
 export function tokens(s: string): string[] {

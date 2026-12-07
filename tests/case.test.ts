@@ -153,6 +153,37 @@ describe('gold set: extraction accuracy and traceability', () => {
     expect(flagged.map((f) => f.id)).toContain('cap.promoterPostPct');
     for (const f of flagged) expect(pre.exceptions.some((e) => e.id === `missing:${f.id}`), f.id).toBe(true);
   });
+
+  it('reads net asset value per share for every year of the accounting ratios table', () => {
+    const nav = (p: string) => pre.fields[`val.navPerShare@${p}`];
+    expect([nav('FY2024').value, nav('FY2025').value, nav('FY2026').value]).toEqual([45.77, 85.57, 96.57]);
+    const c = nav('FY2024').primary!.citation;
+    expect(c.locator).toBe('Other Financial Information: accounting ratios');
+    expect(pageText(c.fileName, c.page!)).toContain('45.77');
+    // the latest year is printed in the basis for offer price section as well: two pages agree
+    expect(nav('FY2026').status).toBe('validated');
+  });
+
+  it('reads total borrowings before the offer from the capitalisation statement and recalculates them', () => {
+    const f = pre.fields['fin.totalBorrowings@3M2026-06'];
+    expect(f.value).toBe(1_297_160_000);
+    const c = f.primary!.citation;
+    expect(c.locator).toBe('Capitalisation statement');
+    expect(pageText(c.fileName, c.page!)).toContain('1,297.16');
+    // the as-adjusted column and the ratio rows are not read; the balance sheet gives the same total
+    expect(pre.metrics['totalDebt@3M2026-06'].value).toBe(1_297_160_000);
+    expect(pre.exceptions.some((e) => e.id === 'recalc:totalDebt@3M2026-06')).toBe(false);
+  });
+
+  it("quotes the reader's note when a field it saw a reading for is left unfilled", () => {
+    const rhp = data.docs.find((d) => d.docType === 'RHP')!;
+    expect(pre.exceptions.find((e) => e.id === 'missing:risk.litigation')!.detail).toMatch(/^Not found in any ingested source/);
+    const text = 'Litigation summary table: the rows do not add up to the total; not used';
+    const r = runCase({ ...data, fieldNotes: { ...data.fieldNotes, [rhp.docId]: [...(data.fieldNotes?.[rhp.docId] ?? []), { keys: ['risk.litigation'], text }] } });
+    expect(r.exceptions.find((e) => e.id === 'missing:risk.litigation')!.detail).toBe(
+      `A reading was seen but not used. ${rhp.fileName}: ${text}. Check the page, then enter an analyst value with its source.`,
+    );
+  });
 });
 
 describe('calculations', () => {
