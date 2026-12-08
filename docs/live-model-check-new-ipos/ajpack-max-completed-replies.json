@@ -1,0 +1,1121 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "max",
+ "case": "ajpack",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "ask",
+   "item": "What is the price band of the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**The price band is not legible in the attached pages.** The red herring prospectus leaves it blank: ",
+      "citations": []
+     },
+     {
+      "text": "The Floor Price of the Equity Shares is ₹ [•] and the Cap Price of the Equity Shares is ₹ [•]",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Floor Price of the\nEquity Shares is ₹ [•] and the Cap Price of the Equity Shares is ₹ [•], being the Price. ",
+        "start": 803,
+        "end": 915
+       }
+      ]
+     },
+     {
+      "text": ". The band was to be ",
+      "citations": []
+     },
+     {
+      "text": "advertised in all editions of Financial Express, Jansatta and Mana Telangana at least two Working Days prior to the Bid/ Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Offer Price, Price Band and the minimum Bid Lot size for the Offer will be decided by our Company, in\nconsultation with the BRLM, and advertised in all editions of Financial Express, (a widely circulated English national\ndaily newspaper), all editions of Jansatta (a widely circulated Hindi national daily newspaper, and all editions of\nMana Telangana, (a widely circulated Telugu national daily newspaper, Telugu also being the regional language of\nTelangana, where our Registered Office is located), at least two Working Days prior to the Bid/ Offer Opening Date\nand shall be made available to the Stock Exchange for the purpose of uploading the same on their websites. ",
+        "start": 1234,
+        "end": 1910
+       }
+      ]
+     },
+     {
+      "text": ".\n\n- **Jansatta price band advertisement (23 Nov 2026):** the text of this page is damaged by character recognition errors. It reads ",
+      "citations": []
+     },
+     {
+      "text": "\"PRICE BAND: र75 TO ¥480 PER EQUITY SHARE\". It gives the floor price as \"र।75\" and the cap price as \"र80\"",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "PRICE BAND: र75 TO ¥480 PER EQUITY SHARE OF FACE VALUE OF %0 EAC\nन QIB Portion: Not More than 50.00% of the Net Offer e Individual Investors Portion: Not Less than 35.00% of the Net Offer\n® Non-Institutional Bidders Portion: Not Less than 5.00% of the Net Offer Market Maker Portion: ,50,400 Equity Shares or 5.07% of the Offer\nTHE FLOOR PRICE [र।75) IS 47.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE (र80) IS 8.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.\n",
+        "start": 3228,
+        "end": 3705
+       }
+      ]
+     },
+     {
+      "text": ". The rupee sign and the digit \"1\" seem to be misread or missing, so the band appears to be ₹175 to ₹180 per equity share. That is my reading of damaged text, not a figure I can copy as printed.\n- **Anchor allocation filing:** this supports a cap of ₹180. The company ",
+      "citations": []
+     },
+     {
+      "text": "finalized allocation of 8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. 180 per share",
+      "citations": [
+       {
+        "documentIndex": 10,
+        "citedText": ": Issue details for Anchor allocations of IPO of A J Packaging\nThe Board of the at its meeting held on 30.11.2026, Shareholders in\ncompany Selling\nconsultation with the Book Running Lead Managers to the offer, have finalized allocation of\n8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. 180 per share in\nthe following manner:\nSR Name of Anchor | No. ",
+        "start": 299,
+        "end": 680
+       }
+      ]
+     },
+     {
+      "text": ". The prospectus defines the Cap Price as the level ",
+      "citations": []
+     },
+     {
+      "text": "above which the Offer Price and the Anchor Investor Offer Price will not be finalised",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Cap Price The higher end of the Price Band, subject to any revisions thereto, above\nwhich the Offer Price and the Anchor Investor Offer Price will not be\nfinalised and above which no Bids will be accepted.\n",
+        "start": 294,
+        "end": 500
+       }
+      ]
+     },
+     {
+      "text": ".\n\n**Missing:** a clean copy of the advertisement, such as the English Financial Express edition, is needed to confirm the floor and cap before use. Alternatively, the advertisement says an updated \"Basis for Offer Price\" is on ",
+      "citations": []
+     },
+     {
+      "text": "the website of the BRLM i.e. www.dnafinserv.com",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "Please refer to the website of the BRLM i.e. www.dnafinserv.com for the \"Basis for Offer Price\" updated with the above price band.\n",
+        "start": 3256,
+        "end": 3387
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "**The price band is not legible in the attached pages.** The red herring prospectus leaves it blank: The Floor Price of the Equity Shares is ₹ [•] and the Cap Price of the Equity Shares is ₹ [•]. The band was to be advertised in all editions of Financial Express, Jansatta and Mana Telangana at least two Working Days prior to the Bid/ Offer Opening Date.\n\n- **Jansatta price band advertisement (23 Nov 2026):** the text of this page is damaged by character recognition errors. It reads \"PRICE BAND: र75 TO ¥480 PER EQUITY SHARE\". It gives the floor price as \"र।75\" and the cap price as \"र80\". The rupee sign and the digit \"1\" seem to be misread or missing, so the band appears to be ₹175 to ₹180 per equity share. That is my reading of damaged text, not a figure I can copy as printed.\n- **Anchor allocation filing:** this supports a cap of ₹180. The company finalized allocation of 8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. 180 per share. The prospectus defines the Cap Price as the level above which the Offer Price and the Anchor Investor Offer Price will not be finalised.\n\n**Missing:** a clean copy of the advertisement, such as the English Financial Express edition, is needed to confirm the floor and cap before use. Alternatively, the advertisement says an updated \"Basis for Offer Price\" is on the website of the BRLM i.e. www.dnafinserv.com.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 43918,
+     "outputTokens": 12464
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the minimum bid lot, in equity shares?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**800 Equity Shares**, according to the NSE issue parameters. The red herring prospectus (RHP) does not state the figure.\n\n- Both the pre-anchor (2026-11-23) and post-anchor (2026-11-30) NSE security parameters give the same figure: ",
+      "citations": []
+     },
+     {
+      "text": "Lot Size 800 Equity Shares and in multiples thereof",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "180 per Equity Share\nLot Size 800 Equity Shares and in multiples thereof\nTick size Re.1/-\nSubcategories FI, IC, MF, FII, OTH, CO, IND, and NOH\nSub - Categories applicable for UPI IND (Up to Rs. ",
+        "start": 467,
+        "end": 661
+       },
+       {
+        "documentIndex": 7,
+        "citedText": "180 per Equity Share\nLot Size 800 Equity Shares and in multiples thereof\nTick size Re.1/-\nSubcategories FI, IC, MF, FII, OTH, CO, IND, and NOH\nSub - Categories applicable for UPI IND (Up to Rs. ",
+        "start": 422,
+        "end": 616
+       }
+      ]
+     },
+     {
+      "text": ". These notices rank below the RHP in the source hierarchy.\n- The RHP (v1, 2026-11-18) leaves the lot as a blank placeholder. It says ",
+      "citations": []
+     },
+     {
+      "text": "allocation and allotment of Equity Shares through this Issue will be done in multiples of [●] Equity Shares subject to a minimum allotment of [●] Equity Shares",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Allocation and allotment of Equity Shares through this Issue\nwill be done in multiples of [●] Equity Shares subject to a minimum allotment of [●] Equity Shares to the successful\nBidders.\n",
+        "start": 1662,
+        "end": 1849
+       }
+      ]
+     },
+     {
+      "text": ". It also says ",
+      "citations": []
+     },
+     {
+      "text": "the minimum Bid Lot size for the Offer will be decided by our Company, in consultation with the BRLM, and advertised in all editions of Financial Express, all editions of Jansatta, and all editions of Mana Telangana at least two Working Days prior to the Bid/ Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "The Offer Price, Price Band and the minimum Bid Lot size for the Offer will be decided by our Company, in\nconsultation with the BRLM, and advertised in all editions of Financial Express, (a widely circulated English national\ndaily newspaper), all editions of Jansatta (a widely circulated Hindi national daily newspaper, and all editions of\nMana Telangana, (a widely circulated Telugu national daily newspaper, Telugu also being the regional language of\nTelangana, where our Registered Office is located), at least two Working Days prior to the Bid/ Offer Opening Date\nand shall be made available to the Stock Exchange for the purpose of uploading the same on their websites. ",
+        "start": 1234,
+        "end": 1910
+       }
+      ]
+     },
+     {
+      "text": ". That newspaper advertisement is not attached, so the 800 figure cannot be checked against the issuer's own announcement.\n- One lot is smaller than the minimum application. ",
+      "citations": []
+     },
+     {
+      "text": "For Individual Bidders, the Application must be for a minimum of two lots provided that the minimum application size shall be above Rs.2 lakhs.",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "MAXIMUM AND MINIMUM APPLICATION SIZE\na) For Individual Bidders\nThe Application must be for a minimum of two lots provided that the minimum application size shall be above Rs.2\nlakhs. ",
+        "start": 1053,
+        "end": 1236
+       }
+      ]
+     },
+     {
+      "text": " ",
+      "citations": []
+     },
+     {
+      "text": "For Other Bidders (Non-Institutional Applicants and QIBs), the Application must be for more than two lots",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "b) For Other Bidders (Non-Institutional Applicants and QIBs):\nThe Application must be for more than two lots and in multiples of [●] Equity Shares thereafter. ",
+        "start": 1396,
+        "end": 1555
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "**800 Equity Shares**, according to the NSE issue parameters. The red herring prospectus (RHP) does not state the figure.\n\n- Both the pre-anchor (2026-11-23) and post-anchor (2026-11-30) NSE security parameters give the same figure: Lot Size 800 Equity Shares and in multiples thereof. These notices rank below the RHP in the source hierarchy.\n- The RHP (v1, 2026-11-18) leaves the lot as a blank placeholder. It says allocation and allotment of Equity Shares through this Issue will be done in multiples of [●] Equity Shares subject to a minimum allotment of [●] Equity Shares. It also says the minimum Bid Lot size for the Offer will be decided by our Company, in consultation with the BRLM, and advertised in all editions of Financial Express, all editions of Jansatta, and all editions of Mana Telangana at least two Working Days prior to the Bid/ Offer Opening Date. That newspaper advertisement is not attached, so the 800 figure cannot be checked against the issuer's own announcement.\n- One lot is smaller than the minimum application. For Individual Bidders, the Application must be for a minimum of two lots provided that the minimum application size shall be above Rs.2 lakhs. For Other Bidders (Non-Institutional Applicants and QIBs), the Application must be for more than two lots.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 17130,
+     "outputTokens": 6316
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What were the revenue from operations and the restated profit for the year in fiscal 2026?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "For fiscal 2026 (year ended March 31, 2026), on a restated **standalone** basis:\n\n- **Revenue from operations:** ",
+      "citations": []
+     },
+     {
+      "text": "₹22,303.06 lakhs",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "RESTATED STANDALONE/CONSOLIDATED STATEMENT OF PROFIT & LOSS\n(Amount in Lakhs)\nfor the period for the year for the year for the year\nended ended ended ended\nParticulars Note\n30/06/2026 31/03/2026 31/03/2025 31/03/2024\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nI Revenue from Operations 20 7,886.25 22,303.06 19,345.83 21,003.31\nII Other Income 21 37.85 66.36 48.20 36.86\nIII Total Income (I+II) 7,924.10 22,369.42 19,394.03 21,040.07\nEXPENDITURE\na Cost of Raw Material consumed 22 3,910.00 13,487.70 13,160.93 15,628.99\nb Purchase of stock in trade 23 1,419.13 1,809.68 - -\nb Changes in Inventories of FGs and W-i-P 24 433.59 (208.10) (203.77) (473.71)\nc Employee benefits expense 25 596.03 2,115.14 1,895.24 1,699.83\nd Financial Costs 26 231.18 975.28 918.49 974.27\ne Depreciation and Amortisation 27 149.22 582.72 506.39 375.65\nf Other Expenses 28 699.41 2,502.21 2,394.35 2,316.05\nIV Total Expenditure 7,438.56 21,264.63 18,671.63 20,521.08\nV Profit/ (Loss) before Tax and exceptional Items (III - IV) 485.54 1,104.79 722.40 518.99\nVI Exceptional Items - - - -\nVII Profit/ (Loss) before Tax (V - VI) 485.54 1,104.79 722.40 518.99\nVIII Tax expense:\na Current Tax expense 135.53 269.18 160.77 87.91\nb MAT Credit Entitlement - - - (8.18)\nc Deferred Tax Expense 1.27 44.49 51.66 67.31\n136.80 313.67 212.43 147.04\nIX Profit after Tax and before share of Profit from Associate (VII - VIII) 348.74 791.12 509.97 371.95\nX Share of Profit from Associate NA NA 1.86 6.53\nXI Net Profit after taxes (IX + X) 348.74 791.12 511.83 378.48\nEarnings per share (face value of ₹ 10/- each):\nBasic and Diluted EPS (in ₹) (Post Bonus Issue) 29 4.50 10.20 6.96 5.22\nKEY COMPONENTS OF OUR STATEMENT OF PROFIT AND LOSS BASED ON OUR RESTATED\nFINANCIAL STATEMENTS INCOME\nOur Total Income comprises of Revenue from operations and Other Income.\n",
+        "start": 0,
+        "end": 1833
+       }
+      ]
+     },
+     {
+      "text": "\n- **Restated profit after tax:** ",
+      "citations": []
+     },
+     {
+      "text": "₹791.12 lakhs",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "RESTATED STANDALONE/CONSOLIDATED STATEMENT OF PROFIT & LOSS\n(Amount in Lakhs)\nfor the period for the year for the year for the year\nended ended ended ended\nParticulars Note\n30/06/2026 31/03/2026 31/03/2025 31/03/2024\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nI Revenue from Operations 20 7,886.25 22,303.06 19,345.83 21,003.31\nII Other Income 21 37.85 66.36 48.20 36.86\nIII Total Income (I+II) 7,924.10 22,369.42 19,394.03 21,040.07\nEXPENDITURE\na Cost of Raw Material consumed 22 3,910.00 13,487.70 13,160.93 15,628.99\nb Purchase of stock in trade 23 1,419.13 1,809.68 - -\nb Changes in Inventories of FGs and W-i-P 24 433.59 (208.10) (203.77) (473.71)\nc Employee benefits expense 25 596.03 2,115.14 1,895.24 1,699.83\nd Financial Costs 26 231.18 975.28 918.49 974.27\ne Depreciation and Amortisation 27 149.22 582.72 506.39 375.65\nf Other Expenses 28 699.41 2,502.21 2,394.35 2,316.05\nIV Total Expenditure 7,438.56 21,264.63 18,671.63 20,521.08\nV Profit/ (Loss) before Tax and exceptional Items (III - IV) 485.54 1,104.79 722.40 518.99\nVI Exceptional Items - - - -\nVII Profit/ (Loss) before Tax (V - VI) 485.54 1,104.79 722.40 518.99\nVIII Tax expense:\na Current Tax expense 135.53 269.18 160.77 87.91\nb MAT Credit Entitlement - - - (8.18)\nc Deferred Tax Expense 1.27 44.49 51.66 67.31\n136.80 313.67 212.43 147.04\nIX Profit after Tax and before share of Profit from Associate (VII - VIII) 348.74 791.12 509.97 371.95\nX Share of Profit from Associate NA NA 1.86 6.53\nXI Net Profit after taxes (IX + X) 348.74 791.12 511.83 378.48\nEarnings per share (face value of ₹ 10/- each):\nBasic and Diluted EPS (in ₹) (Post Bonus Issue) 29 4.50 10.20 6.96 5.22\nKEY COMPONENTS OF OUR STATEMENT OF PROFIT AND LOSS BASED ON OUR RESTATED\nFINANCIAL STATEMENTS INCOME\nOur Total Income comprises of Revenue from operations and Other Income.\n",
+        "start": 0,
+        "end": 1833
+       }
+      ]
+     },
+     {
+      "text": "\n\n",
+      "citations": []
+     },
+     {
+      "text": "The restated profit starts from audited profit after tax of ₹804.19 lakhs. It then reflects restatement adjustments of (17.21) for deferred taxes and income taxes and 4.14 for retirement benefits.",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Profit after tax (as per audited financial statements) 804.19 567.86 434.17\nB. Restatement Adjustments\nImpact for deferred taxes and income taxes (17.21) (61.04) (48.96)\nImpact for retirement benefits 4.14 5.01 (1.05)\nImpact for accounting for associate as per equity\nmethod - - (5.68)\nC. Restated profit after tax (A+B) 791.12 511.83 378.48\nReconciliation between total audited equity and total restated equity\n(Amount in Lakhs)\nAs at 31 As at 31 As at 31 As at 31\nMarch, 2026 March, 2025 March, 2024 March, 2023\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nParticulars\nA. ",
+        "start": 351,
+        "end": 936
+       }
+      ]
+     },
+     {
+      "text": "\n\nBoth figures match the key performance indicator tables in the ",
+      "citations": []
+     },
+     {
+      "text": "RHP",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Our key performance indicators for the Quarter ended June 30, 2026, Fiscals 2026, 2025 and 2024 as per Restated\nStandalone/Consolidated Financial Information is as follows:\n(₹ in lakhs)\nJune 30,2026 March 31, 2026 March 31, 2025 March 31, 2024\nKey Financial performance\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nTotal Income 7,924.10 22,369.42 19,394.03 21,040.07\nRevenue from Operations 7,886.25 22,303.06 19,345.83 21,003.21\nEBITDA 865.94 2,662.79 2,147.28 1,868.91\nEBITDA Margin 10.93% 11.90% 11.07% 8.88%\nProfit After Tax 348.74 791.12 511.83 378.48\nPAT Margin 4.42% 3.55% 2.65% 1.80%\nNet Debt 6,811.21 6,715.03 6,619.50 6,736.05\nTotal Equity (Net worth) 4,794.88 4,446.14 3,732.62 2,669.97\nReturn on Equity (ROE) % 29.09%* 17.79% 13.71% 14.18%\nCapital Employed 11,864.15 11,945.83 10,711.33 9,683.35\nReturn on Capital Employed % 24.16%* 17.41% 15.32% 15.42%\nEPS Basic & Diluted\n4.50 10.20 6.96 5.22\n(Rs. ",
+        "start": 838,
+        "end": 1761
+       }
+      ]
+     },
+     {
+      "text": " and the ",
+      "citations": []
+     },
+     {
+      "text": "abridged prospectus",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Summary of Key Performance Indicators\nA list of our Key Performance Indicators for period ended June 30, 2026, Fiscals 2026, 2025 and 2024\nis set out below:\n(₹ in lakhs)\nParticulars June 30, 2026 FY 2025-26 FY 2024-25 FY 2023-24\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nTotal Income 7,924.10 22,369.42 19,394.03 21,040.07\nRevenue from Operations 7,886.25 22,303.06 19,345.83 21,003.21\nEBITDA 865.94 2,662.79 2,147.28 1,868.91\nEBITDA Margin 10.93% 11.90% 11.07% 8.88%\nProfit After Tax 348.74 791.12 511.83 378.48\nPAT Margin 4.42% 3.55% 2.65% 1.80%\nNet Debt 6,811.21 6,715.03 6,619.50 6,736.05\nTotal Equity (Net worth) 4,794.88 4,446.14 3,732.62 2,669.97\nReturn on Equity (ROE) % 29.09%* 17.79% 13.71% 14.18%\nCapital Employed 11,864.15 11,945.83 10,711.33 9,683.35\nReturn on Capital Employed % 24.16%* 17.41% 15.32% 15.42%\nEPS Basic & Diluted (Rs. ",
+        "start": 3,
+        "end": 864
+       }
+      ]
+     },
+     {
+      "text": ".\n\nIf you compare years, note the basis: ",
+      "citations": []
+     },
+     {
+      "text": "fiscal 2026 is presented on a standalone basis, while fiscals 2025 and 2024 are consolidated",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "RESTATED STANDALONE/CONSOLIDATED STATEMENT OF PROFIT & LOSS\n(Amount in Lakhs)\nfor the period for the year for the year for the year\nended ended ended ended\nParticulars Note\n30/06/2026 31/03/2026 31/03/2025 31/03/2024\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nI Revenue from Operations 20 7,886.25 22,303.06 19,345.83 21,003.31\nII Other Income 21 37.85 66.36 48.20 36.86\nIII Total Income (I+II) 7,924.10 22,369.42 19,394.03 21,040.07\nEXPENDITURE\na Cost of Raw Material consumed 22 3,910.00 13,487.70 13,160.93 15,628.99\nb Purchase of stock in trade 23 1,419.13 1,809.68 - -\nb Changes in Inventories of FGs and W-i-P 24 433.59 (208.10) (203.77) (473.71)\nc Employee benefits expense 25 596.03 2,115.14 1,895.24 1,699.83\nd Financial Costs 26 231.18 975.28 918.49 974.27\ne Depreciation and Amortisation 27 149.22 582.72 506.39 375.65\nf Other Expenses 28 699.41 2,502.21 2,394.35 2,316.05\nIV Total Expenditure 7,438.56 21,264.63 18,671.63 20,521.08\nV Profit/ (Loss) before Tax and exceptional Items (III - IV) 485.54 1,104.79 722.40 518.99\nVI Exceptional Items - - - -\nVII Profit/ (Loss) before Tax (V - VI) 485.54 1,104.79 722.40 518.99\nVIII Tax expense:\na Current Tax expense 135.53 269.18 160.77 87.91\nb MAT Credit Entitlement - - - (8.18)\nc Deferred Tax Expense 1.27 44.49 51.66 67.31\n136.80 313.67 212.43 147.04\nIX Profit after Tax and before share of Profit from Associate (VII - VIII) 348.74 791.12 509.97 371.95\nX Share of Profit from Associate NA NA 1.86 6.53\nXI Net Profit after taxes (IX + X) 348.74 791.12 511.83 378.48\nEarnings per share (face value of ₹ 10/- each):\nBasic and Diluted EPS (in ₹) (Post Bonus Issue) 29 4.50 10.20 6.96 5.22\nKEY COMPONENTS OF OUR STATEMENT OF PROFIT AND LOSS BASED ON OUR RESTATED\nFINANCIAL STATEMENTS INCOME\nOur Total Income comprises of Revenue from operations and Other Income.\n",
+        "start": 0,
+        "end": 1833
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "For fiscal 2026 (year ended March 31, 2026), on a restated **standalone** basis:\n\n- **Revenue from operations:** ₹22,303.06 lakhs\n- **Restated profit after tax:** ₹791.12 lakhs\n\nThe restated profit starts from audited profit after tax of ₹804.19 lakhs. It then reflects restatement adjustments of (17.21) for deferred taxes and income taxes and 4.14 for retirement benefits.\n\nBoth figures match the key performance indicator tables in the RHP and the abridged prospectus.\n\nIf you compare years, note the basis: fiscal 2026 is presented on a standalone basis, while fiscals 2025 and 2024 are consolidated.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 36341,
+     "outputTokens": 3854
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "At what price were equity shares allocated to anchor investors?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The anchor investors were allocated at **180/- per equity share**. ",
+      "citations": []
+     },
+     {
+      "text": "Each anchor investor row on the attached page of the anchor allocation filing (Veer Growth Fund, Wealthwave Capital Fund and Orion India Opportunities Fund) shows 180/-. The table total is 8,40,000 shares and 15,12,00,000/-.",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "VEER GROWTH\nFUND 1,10,400 13.14 180/- 1,98,72,000\nWEALTHWAVE\nCAPITAL TRUST\nWEALTHWAVE\nCAPITAL FUND 1,10,400 180/- 1,98,72,000\nORION INDIA\nOPPORTUNITIES\nFUND -SERIES | 80,800 180/- 1.45.,44,000\n8,40,000 15,12,00,000/-\nOut of the total allocation of 8,40,00 Equity Shares to the Anchor investor, 0 (zero) (i.e. ",
+        "start": 0,
+        "end": 309
+       }
+      ]
+     },
+     {
+      "text": "\n\n- **Unit:** ",
+      "citations": []
+     },
+     {
+      "text": "The same page's table for domestic mutual fund and life insurer allocations labels this column \"Bid Price (Rs. per Equity Share)\".",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "0% of the total allocation to Anchor Investors) are allocated to\nLife insurance companies and pension fund, details of which are provided in the table below:\nSR Name of [ No. of Equity | No of Equity Bid Price Total\nNO | Scheme Shares Allocated | Shares (Rs. per Equity | Amount\nallocated as a Share) Allocation\n% of Anchor Rs.)\n",
+        "start": 443,
+        "end": 772
+       }
+      ]
+     },
+     {
+      "text": "\n- **Price band:** 180 is the cap price of the price band. ",
+      "citations": []
+     },
+     {
+      "text": "The floor price is ₹175 and the cap price is ₹180.",
+      "citations": [
+       {
+        "documentIndex": 9,
+        "citedText": "DETAILS OF OFFER FOR SALE, SELLING SHAREHOLDER AND THEIR AVERAGE COST OF ACQUISITION\nNAME OF THE SELLING SHAREHOLDER I} TYPE NUMBER OF EQUITY SHARES OFFERED (UP TO) AMOUNT (Z INLAKHS) WEIGHTED AVERAGE COST OF ACQUISITION PER EQUITY SHARE (IN 3)\"\nMrs. Ranjani Agarwal ares of face value of T10 each aggregating up to T[e] Lakhs 10.08\nPRICE BA\ne QIB Portion: Not More than 50.00% of the Net Offer e Individual Investors Portion: Not Less than 35.00% of the Net Offer\ne Non-Institutional Bidders Portion: Not Less than 15.00% of the Net Offer ® Market Maker Portion: 1,50,400 Equity Shares or 5.01% of the Offer\nTHE FLOOR PRICE (%175) IS 17.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE (3180) IS 18.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.\n",
+        "start": 2465,
+        "end": 3225
+       }
+      ]
+     },
+     {
+      "text": "\n- **RHP:** The RHP does not state the figure. ",
+      "citations": []
+     },
+     {
+      "text": "It says the Anchor Investor Allocation Price will be decided by the Company in consultation with the BRLM during the Anchor Investor Bid/Offer Period.",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Anchor Investor Allocation The price at which Equity Shares will be allocated to the Anchor Investors in\nPrice terms of the Red Herring Prospectus and the Prospectus, which will be\ndecided by our Company in consultation with the Book Running Lead\nManager during the Anchor Investor Bid/Offer Period.\n",
+        "start": 2615,
+        "end": 2915
+       }
+      ]
+     },
+     {
+      "text": " ",
+      "citations": []
+     },
+     {
+      "text": "The BRLM makes the price public before the Bid/Offer Opening Date through intimation to the Stock Exchange.",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The number of\nEquity Shares allocated to Anchor Investors and the price at which the allocation will be made available in\nthe public domain by the Book Running Lead Manager before the Bid/ Offer Opening Date, through\nintimation to the Stock Exchange.\n",
+        "start": 2207,
+        "end": 2458
+       }
+      ]
+     },
+     {
+      "text": "\n\n**Gaps:**\n- Only page 2 of the anchor allocation filing is attached. The anchor table starts on the previous page, so its column headings and any earlier rows are not visible.\n- The sentence under the table prints the total as ",
+      "citations": []
+     },
+     {
+      "text": "\"8,40,00 Equity Shares\"",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "VEER GROWTH\nFUND 1,10,400 13.14 180/- 1,98,72,000\nWEALTHWAVE\nCAPITAL TRUST\nWEALTHWAVE\nCAPITAL FUND 1,10,400 180/- 1,98,72,000\nORION INDIA\nOPPORTUNITIES\nFUND -SERIES | 80,800 180/- 1.45.,44,000\n8,40,000 15,12,00,000/-\nOut of the total allocation of 8,40,00 Equity Shares to the Anchor investor, 0 (zero) (i.e. ",
+        "start": 0,
+        "end": 309
+       }
+      ]
+     },
+     {
+      "text": ", while the table total reads 8,40,000.",
+      "citations": []
+     }
+    ],
+    "text": "The anchor investors were allocated at **180/- per equity share**. Each anchor investor row on the attached page of the anchor allocation filing (Veer Growth Fund, Wealthwave Capital Fund and Orion India Opportunities Fund) shows 180/-. The table total is 8,40,000 shares and 15,12,00,000/-.\n\n- **Unit:** The same page's table for domestic mutual fund and life insurer allocations labels this column \"Bid Price (Rs. per Equity Share)\".\n- **Price band:** 180 is the cap price of the price band. The floor price is ₹175 and the cap price is ₹180.\n- **RHP:** The RHP does not state the figure. It says the Anchor Investor Allocation Price will be decided by the Company in consultation with the BRLM during the Anchor Investor Bid/Offer Period. The BRLM makes the price public before the Bid/Offer Opening Date through intimation to the Stock Exchange.\n\n**Gaps:**\n- Only page 2 of the anchor allocation filing is attached. The anchor table starts on the previous page, so its column headings and any earlier rows are not visible.\n- The sentence under the table prints the total as \"8,40,00 Equity Shares\", while the table total reads 8,40,000.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 40219,
+     "outputTokens": 17130
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the face value of each equity share?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The face value is **₹ 10/- per equity share**, and the attached pages agree on this.\n\n- **Red herring prospectus (Terms of the Offer):** ",
+      "citations": []
+     },
+     {
+      "text": "The face value of each Equity Share is ₹ 10/- and the Offer Price is ₹ [•] per Equity Share.",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Face Value, Offer Price, Floor Price and Price Band\nThe face value of each Equity Share is ₹ 10/- and the Offer Price is ₹ [•] per Equity Share. ",
+        "start": 658,
+        "end": 803
+       }
+      ]
+     },
+     {
+      "text": "\n- **Red herring prospectus (Basis for Offer Price notes):** ",
+      "citations": []
+     },
+     {
+      "text": "The face value of each Equity Share is Rs.10.00.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "(ii) The face value of each Equity Share is Rs.10.00.\n",
+        "start": 2951,
+        "end": 3005
+       }
+      ]
+     },
+     {
+      "text": "\n- **NSE security parameters (post-anchor):** ",
+      "citations": []
+     },
+     {
+      "text": "Face Value Rs.10 per Equity Share",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "National Stock Exchange of India Limited\nSecurity Parameters – A J Packaging Limited (SME IPO)\nSecurity symbol AJPACK\nSeries EQ\nCompany Name A J Packaging Limited\nInitial Public Offer comprising of Fresh issue of up to 27,50,000\nEquity Shares and Offer for sale up to 2,50,000 Equity Shares\nIssue size\n(including Market Maker portion of 1,50,400 Equity Shares and\nAnchor Allocation 8,40,000 Equity Shares)\nFace Value Rs.10 per Equity Share\nPrice Range Rs. ",
+        "start": 0,
+        "end": 456
+       }
+      ]
+     }
+    ],
+    "text": "The face value is **₹ 10/- per equity share**, and the attached pages agree on this.\n\n- **Red herring prospectus (Terms of the Offer):** The face value of each Equity Share is ₹ 10/- and the Offer Price is ₹ [•] per Equity Share.\n- **Red herring prospectus (Basis for Offer Price notes):** The face value of each Equity Share is Rs.10.00.\n- **NSE security parameters (post-anchor):** Face Value Rs.10 per Equity Share",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24895,
+     "outputTokens": 2551
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "Who are the book running lead managers and the registrar to the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**Book Running Lead Manager**\n\nOnly one BRLM is named.\n- The RHP says ",
+      "citations": []
+     },
+     {
+      "text": "the Book Running Lead Manager in this case being D & A Financial Services (P) Limited",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Principal parties involved in the Book Building Process are:\n• Our Company;\n• The Book Running Lead Manager in this case being D & A Financial Services (P) Limited,\n• The Syndicate Member(s) who are intermediaries registered with SEBI / registered as brokers with Exchanges\nand eligible to act as Underwriters. ",
+        "start": 2494,
+        "end": 2805
+       }
+      ]
+     },
+     {
+      "text": ".\n- The abridged prospectus prints it as ",
+      "citations": []
+     },
+     {
+      "text": "D & A Financial Services Private Limited, with contact persons Mr. Priyaranjan/ Ms. Radhika Pushkarna",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "AND E-MAIL\nBOOK RUNNING LEAD MANAGER\nMr. Priyaranjan/ Ms. Radhika Pushkarna Tel. No.: +91 11 41326121\nEmail:smeipo.ajpackaging@dnafinserv.com\nD & A Financial Services Private Limited\nREGISTRAR TO THE OFFER\nMs. Shanti Gopalkrishnan Tel No.",
+        "start": 5256,
+        "end": 5494
+       }
+      ]
+     },
+     {
+      "text": ".\n- The NSE security parameters notice uses a plural heading but lists one entity: ",
+      "citations": []
+     },
+     {
+      "text": "Book Running Lead Managers D & A Financial Service Private Limited",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "5,00,000)\nBook Running Lead Managers D & A Financial Service Private Limited\nSponsor Bank Axis Bank Limited\nRegistrar to Issue Mufg Intime India Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL: https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nBidding Timings on Issue Closure 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)\nAs per SEBI ICDR Regulations, \"The qualified institutional buyers and the non-institutional\ninvestors shall neither withdraw nor lower the size of their bids at any stage\"\nAs per SEBI circular no SEBI/HO/CFD/DIL2/CIR/P/2019/76 dated June 28, 2019 all are requested to\ncomply with the provisions of the aforementioned circular which states as below:\n“Intermediaries shall retain physical application forms submitted by retail individual investors with UPI\nas a payment mechanism, for a period of six months and thereafter forward the same to the issuer/\nRegistrar to Issue. ",
+        "start": 616,
+        "end": 1957
+       }
+      ]
+     },
+     {
+      "text": ". It spells \"Service\" in the singular.\n\n**Registrar to the Offer**\n\nThe two sources give different names.\n- The abridged prospectus (rank 1) names ",
+      "citations": []
+     },
+     {
+      "text": "MUFG Intime Private Limited, contact person Ms. Shanti Gopalkrishnan",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": ": +91 11 41326121\nEmail:smeipo.ajpackaging@dnafinserv.com\nD & A Financial Services Private Limited\nREGISTRAR TO THE OFFER\nMs. Shanti Gopalkrishnan Tel No.: +91 810 811 4949\nEmail: ajpackaging.smeipo@in.mpms.mufg.com\nMUFG Intime Private Limited\nBID / OFFER PROGRAMME\nAnchor Investor Bidding Date^: Bid / Offer Opens on: Bid / Offer Closes on *\nMonday, November 30, 2026 Tuesday, December 01, 2026 Thursday, December 03, 2026\n^The Company may, in consultation with the Book Running Lead Manager, consider participation by Anchor Investors in accordance with the SEBI ICDR Regulations. ",
+        "start": 5340,
+        "end": 5923
+       }
+      ]
+     },
+     {
+      "text": ".\n- The NSE notice (rank 2) names the ",
+      "citations": []
+     },
+     {
+      "text": "Registrar to Issue Mufg Intime India Private Limited",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "5,00,000)\nBook Running Lead Managers D & A Financial Service Private Limited\nSponsor Bank Axis Bank Limited\nRegistrar to Issue Mufg Intime India Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL: https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nBidding Timings on Issue Closure 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)\nAs per SEBI ICDR Regulations, \"The qualified institutional buyers and the non-institutional\ninvestors shall neither withdraw nor lower the size of their bids at any stage\"\nAs per SEBI circular no SEBI/HO/CFD/DIL2/CIR/P/2019/76 dated June 28, 2019 all are requested to\ncomply with the provisions of the aforementioned circular which states as below:\n“Intermediaries shall retain physical application forms submitted by retail individual investors with UPI\nas a payment mechanism, for a period of six months and thereafter forward the same to the issuer/\nRegistrar to Issue. ",
+        "start": 616,
+        "end": 1957
+       }
+      ]
+     },
+     {
+      "text": ".\n\nThe names differ by the word \"India.\" The attached RHP pages do not name the registrar. They only refer to a ",
+      "citations": []
+     },
+     {
+      "text": "Registrar Agreement dated March 02, 2026 between our Company and the Registrar to the Offer",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "2) Registrar Agreement dated March 02, 2026 between our Company and the Registrar to the Offer.\n",
+        "start": 1204,
+        "end": 1300
+       }
+      ]
+     },
+     {
+      "text": ". Under the source hierarchy, the rank-1 abridged prospectus is more authoritative. To confirm the exact name, you would need the RHP page that names the registrar, such as the definitions or general information section.",
+      "citations": []
+     }
+    ],
+    "text": "**Book Running Lead Manager**\n\nOnly one BRLM is named.\n- The RHP says the Book Running Lead Manager in this case being D & A Financial Services (P) Limited.\n- The abridged prospectus prints it as D & A Financial Services Private Limited, with contact persons Mr. Priyaranjan/ Ms. Radhika Pushkarna.\n- The NSE security parameters notice uses a plural heading but lists one entity: Book Running Lead Managers D & A Financial Service Private Limited. It spells \"Service\" in the singular.\n\n**Registrar to the Offer**\n\nThe two sources give different names.\n- The abridged prospectus (rank 1) names MUFG Intime Private Limited, contact person Ms. Shanti Gopalkrishnan.\n- The NSE notice (rank 2) names the Registrar to Issue Mufg Intime India Private Limited.\n\nThe names differ by the word \"India.\" The attached RHP pages do not name the registrar. They only refer to a Registrar Agreement dated March 02, 2026 between our Company and the Registrar to the Offer. Under the source hierarchy, the rank-1 abridged prospectus is more authoritative. To confirm the exact name, you would need the RHP page that names the registrar, such as the definitions or general information section.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 19153,
+     "outputTokens": 6334
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.priceBandHigh",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "180",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "National Stock Exchange of India Limited\nSecurity Parameters – A J Packaging Limited (SME IPO)\nSecurity symbol AJPACK\nSeries EQ\nCompany Name A J Packaging Limited\nInitial Public Offer comprising of Fresh issue of up to 27,50,000\nIssue size Equity Shares and Offer for sale up to 2,50,000 Equity Shares\n(including Market Maker portion of 1,50,400 Equity Shares)\nFace Value Rs.10 per Equity Share\nPrice Range Rs. 175 to Rs. 180 per Equity Share\nLot Size 800 Equity Shares and in multiples thereof\nTick size Re.1/-\nSubcategories FI, IC, MF, FII, OTH, CO, IND, and NOH\nSub - Categories applicable for UPI IND (Up to Rs. ",
+        "start": 0,
+        "end": 616
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_AJPACK.pdf), page 1. This is the upper end of NSE's \"Price Range\" (price band) for the A J Packaging SME IPO. ",
+      "citations": []
+     },
+     {
+      "text": "The S8 Mana Telangana price band ad, page 1, prints the same cap price",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "PRICE BAND: 175 TO I180 PER EQUITY SHARE OF FACE VALUE OF X10 EACH\no QIB Portion: Not More than 50.00% of the Net Offer e Individual Investors Portion: Not Less than 35.00% of the Net Offer\n# Non-Institutional Bidders Portion: Not Less than 15.00% of the Net Offer Market Maker Portion: 1,50,400 Equity Shares or 5.01% of the Offer\nTHE FLOOR PRICE (3175) IS 17.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE (3180) IS 18.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.\n",
+        "start": 3501,
+        "end": 3984
+       }
+      ]
+     },
+     {
+      "text": ". ",
+      "citations": []
+     },
+     {
+      "text": "The RHP (S1, page 320) leaves the Cap Price blank as ₹ [•]",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "The Floor Price of the\nEquity Shares is ₹ [•] and the Cap Price of the Equity Shares is ₹ [•], being the Price. ",
+        "start": 803,
+        "end": 915
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 180\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_AJPACK.pdf), page 1. This is the upper end of NSE's \"Price Range\" (price band) for the A J Packaging SME IPO. The S8 Mana Telangana price band ad, page 1, prints the same cap price. The RHP (S1, page 320) leaves the Cap Price blank as ₹ [•].",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 31615,
+     "outputTokens": 9111
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.lotSize",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "800",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "180 per Equity Share\nLot Size 800 Equity Shares and in multiples thereof\nTick size Re.1/-\nSubcategories FI, IC, MF, FII, OTH, CO, IND, and NOH\nSub - Categories applicable for UPI IND (Up to Rs. ",
+        "start": 422,
+        "end": 616
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Equity Shares\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_AJPACK.pdf), page 1. This is the NSE \"Lot Size\" for the A J Packaging SME IPO, with bids in multiples of it. The RHP pages show the lot only as [●].",
+      "citations": []
+     }
+    ],
+    "text": "value: 800\nunit: Equity Shares\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_AJPACK.pdf), page 1. This is the NSE \"Lot Size\" for the A J Packaging SME IPO, with bids in multiples of it. The RHP pages show the lot only as [●].",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 9563,
+     "outputTokens": 5777
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.faceValue",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "10",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Offer Structure:\nInitial Public Issue of up to 30,00,000 Equity Shares of face value of ₹10 each (the “Equity Shares”) including fresh\nissue of 27,50,000 equity shares of face value of ₹10 each and 2,50,000 equity shares through offer for sale, for cash\nat a price of ₹ [●] per Equity Share (including a Share Premium of ₹ [●] per Equity Share), aggregating up to ₹ [●]\nLakhs (“the Offer”) by the issuer Company (the “Company”).\n",
+        "start": 700,
+        "end": 1129
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per Equity Share\nwhere: S1 Red herring prospectus (RHP.pdf), page 331 – Offer Structure: face value of each Equity Share in the IPO of up to 30,00,000 Equity Shares",
+      "citations": []
+     }
+    ],
+    "text": "value: 10\nunit: ₹ per Equity Share\nwhere: S1 Red herring prospectus (RHP.pdf), page 331 – Offer Structure: face value of each Equity Share in the IPO of up to 30,00,000 Equity Shares",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 30066,
+     "outputTokens": 2541
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.revenue@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "22,303.06",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "A J PACKAGING LIMITED\nCIN: U74999TG1995PLC020965\nANNEXURE - II: RESTATED STANDALONE/CONSOLIDATED STATEMENT OF PROFIT & LOSS\n(Amount in Lakhs)\nfor the period for the year for the year for the year\nended ended ended ended\nParticulars Note\n30/06/2026 31/03/2026 31/03/2025 31/03/2024\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nI Revenue from Operations 20 7,886.25 22,303.06 19,345.83 21,003.21\nII Other Income 21 37.85 66.36 48.20 36.86\nIII Total Income (I+II) 7,924.10 22,369.42 19,394.03 21,040.07\nEXPENDITURE\na Cost of Raw Material consumed 22 3,910.00 13,487.70 13,160.93 15,628.99\nb Purchase of stock in trade 23 1,419.13 1,809.68 - -\nb Changes in Inventories of FGs and W-i-P 24 433.59 (208.10) (203.77) (473.71)\nc Employee benefits expense 25 596.03 2,115.14 1,895.24 1,699.83\nd Financial Costs 26 231.18 975.28 918.49 974.27\ne Depreciation and Amortisation 27 149.22 582.72 506.39 375.65\nf Other Expenses 28 699.41 2,502.21 2,394.35 2,316.05\nIV Total Expenditure 7,438.56 21,264.63 18,671.63 20,521.08\nV Profit/ (Loss) before Tax and exceptional Items (III - IV) 485.54 1,104.79 722.40 518.99\nVI Exceptional Items - - - -\nVII Profit/ (Loss) before Tax (V - VI) 485.54 1,104.79 722.40 518.99\nVIII Tax expense:\na Current Tax expense 135.53 269.18 160.77 87.91\nb MAT Credit Entitlement - - - (8.18)\nc Deferred Tax Expense 1.27 44.49 51.66 67.31\n136.80 313.67 212.43 147.04\nIX Profit after Tax and before share of Profit from Associate (VII - VIII) 348.74 791.12 509.97 371.95\nX Share of Profit from Associate NA NA 1.86 6.53\nXI Net Profit after taxes (IX + X) 348.74 791.12 511.83 378.48\nEarnings per share (face value of ₹ 10/- each):\nBasic and Diluted EPS (in ₹) (Post Bonus Issue) 29 4.50 10.20 6.96 5.22\nNote: The above statement should be read with the Significant Accounting Policies and Notes on Financial Statements appearing in Annexure\nIV to VII respectively\nAs per our Report of even date\nFor Chowdary & Rao For and Behalf of the Board of Directors of\nChartered Accountants A J PACKAGING LIMITED\nFRN 000656S CIN: U74999TG1995PLC020965\nSd/- Sd/- Sd/-\nCA Sunil Kumar Mandava Nitin Agarwal Ajay Agarwal\nPartner Managing Director Whole Time Director\nMembership No. ",
+        "start": 0,
+        "end": 2188
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ lakhs\nwhere: S1 RHP page 209: restated statement of profit and loss (Annexure II), line I \"Revenue from Operations\", year ended 31/03/2026, on a standalone basis (the same figure appears on RHP page 61 and S2 page 6)",
+      "citations": []
+     }
+    ],
+    "text": "value: 22,303.06\nunit: ₹ lakhs\nwhere: S1 RHP page 209: restated statement of profit and loss (Annexure II), line I \"Revenue from Operations\", year ended 31/03/2026, on a standalone basis (the same figure appears on RHP page 61 and S2 page 6)",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 10593,
+     "outputTokens": 3397
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.pat@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "791.12",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Our key performance indicators for the Quarter ended June 30, 2026, Fiscals 2026, 2025 and 2024 as per Restated\nStandalone/Consolidated Financial Information is as follows:\n(₹ in lakhs)\nJune 30,2026 March 31, 2026 March 31, 2025 March 31, 2024\nKey Financial performance\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nTotal Income 7,924.10 22,369.42 19,394.03 21,040.07\nRevenue from Operations 7,886.25 22,303.06 19,345.83 21,003.21\nEBITDA 865.94 2,662.79 2,147.28 1,868.91\nEBITDA Margin 10.93% 11.90% 11.07% 8.88%\nProfit After Tax 348.74 791.12 511.83 378.48\nPAT Margin 4.42% 3.55% 2.65% 1.80%\nNet Debt 6,811.21 6,715.03 6,619.50 6,736.05\nTotal Equity (Net worth) 4,794.88 4,446.14 3,732.62 2,669.97\nReturn on Equity (ROE) % 29.09%* 17.79% 13.71% 14.18%\nCapital Employed 11,864.15 11,945.83 10,711.33 9,683.35\nReturn on Capital Employed % 24.16%* 17.41% 15.32% 15.42%\nEPS Basic & Diluted\n4.50 10.20 6.96 5.22\n(Rs. ",
+        "start": 838,
+        "end": 1761
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ",
+      "citations": []
+     },
+     {
+      "text": "₹ in lakhs",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Our key performance indicators for the Quarter ended June 30, 2026, Fiscals 2026, 2025 and 2024 as per Restated\nStandalone/Consolidated Financial Information is as follows:\n(₹ in lakhs)\nJune 30,2026 March 31, 2026 March 31, 2025 March 31, 2024\nKey Financial performance\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nTotal Income 7,924.10 22,369.42 19,394.03 21,040.07\nRevenue from Operations 7,886.25 22,303.06 19,345.83 21,003.21\nEBITDA 865.94 2,662.79 2,147.28 1,868.91\nEBITDA Margin 10.93% 11.90% 11.07% 8.88%\nProfit After Tax 348.74 791.12 511.83 378.48\nPAT Margin 4.42% 3.55% 2.65% 1.80%\nNet Debt 6,811.21 6,715.03 6,619.50 6,736.05\nTotal Equity (Net worth) 4,794.88 4,446.14 3,732.62 2,669.97\nReturn on Equity (ROE) % 29.09%* 17.79% 13.71% 14.18%\nCapital Employed 11,864.15 11,945.83 10,711.33 9,683.35\nReturn on Capital Employed % 24.16%* 17.41% 15.32% 15.42%\nEPS Basic & Diluted\n4.50 10.20 6.96 5.22\n(Rs. ",
+        "start": 838,
+        "end": 1761
+       }
+      ]
+     },
+     {
+      "text": "\nwhere: S1 Red herring prospectus, page 265 – ",
+      "citations": []
+     },
+     {
+      "text": "Profit After Tax in the key performance indicators table, March 31, 2026 (Standalone) column, i.e. Fiscal 2026",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Our key performance indicators for the Quarter ended June 30, 2026, Fiscals 2026, 2025 and 2024 as per Restated\nStandalone/Consolidated Financial Information is as follows:\n(₹ in lakhs)\nJune 30,2026 March 31, 2026 March 31, 2025 March 31, 2024\nKey Financial performance\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nTotal Income 7,924.10 22,369.42 19,394.03 21,040.07\nRevenue from Operations 7,886.25 22,303.06 19,345.83 21,003.21\nEBITDA 865.94 2,662.79 2,147.28 1,868.91\nEBITDA Margin 10.93% 11.90% 11.07% 8.88%\nProfit After Tax 348.74 791.12 511.83 378.48\nPAT Margin 4.42% 3.55% 2.65% 1.80%\nNet Debt 6,811.21 6,715.03 6,619.50 6,736.05\nTotal Equity (Net worth) 4,794.88 4,446.14 3,732.62 2,669.97\nReturn on Equity (ROE) % 29.09%* 17.79% 13.71% 14.18%\nCapital Employed 11,864.15 11,945.83 10,711.33 9,683.35\nReturn on Capital Employed % 24.16%* 17.41% 15.32% 15.42%\nEPS Basic & Diluted\n4.50 10.20 6.96 5.22\n(Rs. ",
+        "start": 838,
+        "end": 1761
+       }
+      ]
+     }
+    ],
+    "text": "value: 791.12\nunit: ₹ in lakhs\nwhere: S1 Red herring prospectus, page 265 – Profit After Tax in the key performance indicators table, March 31, 2026 (Standalone) column, i.e. Fiscal 2026",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12246,
+     "outputTokens": 3811
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.epsDiluted@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "10.20",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "A J PACKAGING LIMITED\nCIN: U74999TG1995PLC020965\nANNEXURE - II: RESTATED STANDALONE/CONSOLIDATED STATEMENT OF PROFIT & LOSS\n(Amount in Lakhs)\nfor the period for the year for the year for the year\nended ended ended ended\nParticulars Note\n30/06/2026 31/03/2026 31/03/2025 31/03/2024\n(Standalone) (Standalone) (Consolidated) (Consolidated)\nI Revenue from Operations 20 7,886.25 22,303.06 19,345.83 21,003.21\nII Other Income 21 37.85 66.36 48.20 36.86\nIII Total Income (I+II) 7,924.10 22,369.42 19,394.03 21,040.07\nEXPENDITURE\na Cost of Raw Material consumed 22 3,910.00 13,487.70 13,160.93 15,628.99\nb Purchase of stock in trade 23 1,419.13 1,809.68 - -\nb Changes in Inventories of FGs and W-i-P 24 433.59 (208.10) (203.77) (473.71)\nc Employee benefits expense 25 596.03 2,115.14 1,895.24 1,699.83\nd Financial Costs 26 231.18 975.28 918.49 974.27\ne Depreciation and Amortisation 27 149.22 582.72 506.39 375.65\nf Other Expenses 28 699.41 2,502.21 2,394.35 2,316.05\nIV Total Expenditure 7,438.56 21,264.63 18,671.63 20,521.08\nV Profit/ (Loss) before Tax and exceptional Items (III - IV) 485.54 1,104.79 722.40 518.99\nVI Exceptional Items - - - -\nVII Profit/ (Loss) before Tax (V - VI) 485.54 1,104.79 722.40 518.99\nVIII Tax expense:\na Current Tax expense 135.53 269.18 160.77 87.91\nb MAT Credit Entitlement - - - (8.18)\nc Deferred Tax Expense 1.27 44.49 51.66 67.31\n136.80 313.67 212.43 147.04\nIX Profit after Tax and before share of Profit from Associate (VII - VIII) 348.74 791.12 509.97 371.95\nX Share of Profit from Associate NA NA 1.86 6.53\nXI Net Profit after taxes (IX + X) 348.74 791.12 511.83 378.48\nEarnings per share (face value of ₹ 10/- each):\nBasic and Diluted EPS (in ₹) (Post Bonus Issue) 29 4.50 10.20 6.96 5.22\nNote: The above statement should be read with the Significant Accounting Policies and Notes on Financial Statements appearing in Annexure\nIV to VII respectively\nAs per our Report of even date\nFor Chowdary & Rao For and Behalf of the Board of Directors of\nChartered Accountants A J PACKAGING LIMITED\nFRN 000656S CIN: U74999TG1995PLC020965\nSd/- Sd/- Sd/-\nCA Sunil Kumar Mandava Nitin Agarwal Ajay Agarwal\nPartner Managing Director Whole Time Director\nMembership No. ",
+        "start": 0,
+        "end": 2188
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per share\nwhere: S1 Red herring prospectus, page 209: Restated Statement of Profit & Loss, \"Basic and Diluted EPS (Post Bonus Issue)\", year ended 31/03/2026 (Standalone)",
+      "citations": []
+     }
+    ],
+    "text": "value: 10.20\nunit: ₹ per share\nwhere: S1 Red herring prospectus, page 209: Restated Statement of Profit & Loss, \"Basic and Diluted EPS (Post Bonus Issue)\", year ended 31/03/2026 (Standalone)",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 32339,
+     "outputTokens": 3696
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "cap.preIssueShares",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "77,55,245",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "3\nothers [ 27.436 } ; 27436\n| [ 27436 [\nGrand Total (A+B+C) 77,55,245 X 75,05,245 4 75,05,245\n*Subject to completion of the issue and finalization of the Basis of Allotment.\n",
+        "start": 2100,
+        "end": 2274
+       },
+       {
+        "documentIndex": 3,
+        "citedText": "Issued, & Paid-up Share Capital prior to the Issue ¥775.52 lakhs divided into 77,55.245 Equity Shares of ¥10/- each.\n",
+        "start": 14213,
+        "end": 14330
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Equity Shares (of ₹10 each)\nwhere: S6 Price band advertisement, Financial Express 23 Nov 2026, page 2. This is the ",
+      "citations": []
+     },
+     {
+      "text": "issued and paid-up share capital prior to the Issue (₹775.52 lakhs)",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Issued, & Paid-up Share Capital prior to the Issue ¥775.52 lakhs divided into 77,55.245 Equity Shares of ¥10/- each.\n",
+        "start": 14213,
+        "end": 14330
+       }
+      ]
+     },
+     {
+      "text": ". The scanned capital-structure line reads \"77,55.245\", and the shareholding table's Grand Total (A+B+C) shows 77,55,245. The attached RHP pages do not state the total.",
+      "citations": []
+     }
+    ],
+    "text": "value: 77,55,245\nunit: Equity Shares (of ₹10 each)\nwhere: S6 Price band advertisement, Financial Express 23 Nov 2026, page 2. This is the issued and paid-up share capital prior to the Issue (₹775.52 lakhs). The scanned capital-structure line reads \"77,55.245\", and the shareholding table's Grand Total (A+B+C) shows 77,55,245. The attached RHP pages do not state the total.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 30284,
+     "outputTokens": 6858
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "anchor.price",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: 180\nunit: Rs. per share\nwhere: S3 Anchor allocation filing (Company_ANCHOR.pdf), page 1. This is the price at which the 8,40,000 equity shares were allocated to Anchor Investors, labelled \"Anchor Investor offer price\".",
+      "citations": []
+     }
+    ],
+    "text": "value: 180\nunit: Rs. per share\nwhere: S3 Anchor allocation filing (Company_ANCHOR.pdf), page 1. This is the price at which the 8,40,000 equity shares were allocated to Anchor Investors, labelled \"Anchor Investor offer price\".",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 31536,
+     "outputTokens": 4015
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.openDate",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "Tuesday, December 01, 2026",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Offer Program\nEvent Indicative Dates\nBid/ Offer Opening Date Tuesday, December 01, 2026\nBid/ Offer Closing Date Thursday, December 03, 2026\nFinalization of Basis of Allotment with the Designated Stock Friday, December 04, 2026\nExchange(T+1)\nInitiation of Allotment/ Refunds/ Unblocking of Funds from ASBA Monday, December 07, 2026\nAccount or UPI ID linked bank account Id Linked Bank Account*(T+2)\nCredit of Equity Shares to Demat accounts of Allottees(T+2) Monday, December 07, 2026\nCommencement of trading of the Equity Shares on the Stock Tuesday, December 08, 2026\nExchange(T+3)\nThe above time table is indicative and does not constitute any obligation on our Company. ",
+        "start": 1098,
+        "end": 1771
+       }
+      ]
+     },
+     {
+      "text": "\nunit: none\nwhere: S1 RHP, page 334 – Bid/Offer Opening Date in the indicative Offer Program (",
+      "citations": []
+     },
+     {
+      "text": "same date on S1 p. 324, S2 p. 1 and S6 p. 1",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Bid/Offer Programme\nBID/OFFER OPENS ON Tuesday, December 01, 2026(1)\nBID/OFFER CLOSES ON Thursday, December 03, 2026(2)(3)\n(1) Our Company, in consultation with the BRLM, may consider participation by Anchor Investors. ",
+        "start": 2669,
+        "end": 2888
+       },
+       {
+        "documentIndex": 3,
+        "citedText": ": +91 810 811 4949\nEmail: ajpackaging.smeipo@in.mpms.mufg.com\nMUFG Intime Private Limited\nBID / OFFER PROGRAMME\nAnchor Investor Bidding Date^: Bid / Offer Opens on: Bid / Offer Closes on *\nMonday, November 30, 2026 Tuesday, December 01, 2026 Thursday, December 03, 2026\n^The Company may, in consultation with the Book Running Lead Manager, consider participation by Anchor Investors in accordance with the SEBI ICDR Regulations. ",
+        "start": 5494,
+        "end": 5923
+       },
+       {
+        "documentIndex": 5,
+        "citedText": "of Equity Shares of Face Value ¥10/- each (Up to) Amount (Z in Lakhs) (Up to)\nFresh Offer 27.,50,000 4812.50 27,50,000 4950.50\nOffer for Sale 2,50,000 437.50 2,50,000 450.00\nTotal Offer Size 30,00,000 5250.00 30,00,000 5400.00\nPost-Issue Market Capitalization of the Company 1,05,05,245 18384.18 1,05,05,245 18909.44\nANCHOR INVESTOR BIDDING DATE”: MONDAY, NOVEMBER 30, 2026\nBID / OFFER\nBID / OFFER OPENS ON*: TUESDAY, DECEMBER 01, 2026\nPROGRAMME\n**\nBID / OFFER CLOSES ON : THURSDAY, DECEMBER 03, 2026**\nA\nThe Company may, in consultation with the Book Running Lead Manager, consider particip: byAnchor ni rs in accordance with the SEB! ",
+        "start": 3995,
+        "end": 4631
+       }
+      ]
+     },
+     {
+      "text": "); the S1 p. 9 definition prints ",
+      "citations": []
+     },
+     {
+      "text": "November 30, 2026",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Bid/Offer Opening Date Except in relation to any Bids received from the Anchor Investors, the date\non which the Designated Intermediaries shall start accepting Bids being\nNovember 30, 2026, which shall be notified in all editions of Financial\nExpress, an English national daily newspaper, all editions of Jansatta, a Hindi\nnational daily newspaper and all editions of Mana Telangana, Telugu daily\nnewspaper (Telugu being the regional language of Telangana/Hyderabad,\nwhere the registered office of the Company is situated)and in case of any\nrevision, the extended Bid/Issue Opening Date also be widely disseminated\nby notification to the Stock Exchange by issuing a public notice and also by\nindicating the change on the respective websites of the BRLM and at the\nterminals of the Members of the Syndicate and by intimation to the\nDesignated Intermediaries and the Sponsor Bank(s), as required under the\nSEBI ICDR Regulations.\n",
+        "start": 304,
+        "end": 1231
+       }
+      ]
+     },
+     {
+      "text": " instead, ",
+      "citations": []
+     },
+     {
+      "text": "which S2 and S6 give as the Anchor Investor Bidding Date",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": ": +91 810 811 4949\nEmail: ajpackaging.smeipo@in.mpms.mufg.com\nMUFG Intime Private Limited\nBID / OFFER PROGRAMME\nAnchor Investor Bidding Date^: Bid / Offer Opens on: Bid / Offer Closes on *\nMonday, November 30, 2026 Tuesday, December 01, 2026 Thursday, December 03, 2026\n^The Company may, in consultation with the Book Running Lead Manager, consider participation by Anchor Investors in accordance with the SEBI ICDR Regulations. ",
+        "start": 5494,
+        "end": 5923
+       },
+       {
+        "documentIndex": 5,
+        "citedText": "of Equity Shares of Face Value ¥10/- each (Up to) Amount (Z in Lakhs) (Up to)\nFresh Offer 27.,50,000 4812.50 27,50,000 4950.50\nOffer for Sale 2,50,000 437.50 2,50,000 450.00\nTotal Offer Size 30,00,000 5250.00 30,00,000 5400.00\nPost-Issue Market Capitalization of the Company 1,05,05,245 18384.18 1,05,05,245 18909.44\nANCHOR INVESTOR BIDDING DATE”: MONDAY, NOVEMBER 30, 2026\nBID / OFFER\nBID / OFFER OPENS ON*: TUESDAY, DECEMBER 01, 2026\nPROGRAMME\n**\nBID / OFFER CLOSES ON : THURSDAY, DECEMBER 03, 2026**\nA\nThe Company may, in consultation with the Book Running Lead Manager, consider particip: byAnchor ni rs in accordance with the SEB! ",
+        "start": 3995,
+        "end": 4631
+       }
+      ]
+     }
+    ],
+    "text": "value: Tuesday, December 01, 2026\nunit: none\nwhere: S1 RHP, page 334 – Bid/Offer Opening Date in the indicative Offer Program (same date on S1 p. 324, S2 p. 1 and S6 p. 1); the S1 p. 9 definition prints November 30, 2026 instead, which S2 and S6 give as the Anchor Investor Bidding Date",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 33054,
+     "outputTokens": 8425
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "val.peerPeAvg",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: 34.17\nunit: none printed (a P/E ratio, i.e. times)\nwhere: S1 Red herring prospectus, page 105. This is the \"Industry Average – Packaging\" P/E, which ",
+      "citations": []
+     },
+     {
+      "text": "have been calculated based on the PE of the Peer company i.e. Shetron Limited, Kaira Can Company Limited and Rajeswari Cans Limited",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Industry Average PE have been calculated based on the PE of the Peer company i.e. Shetron\nLimited, Kaira Can Company Limited and Rajeswari Cans Limited.\n",
+        "start": 849,
+        "end": 1002
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 34.17\nunit: none printed (a P/E ratio, i.e. times)\nwhere: S1 Red herring prospectus, page 105. This is the \"Industry Average – Packaging\" P/E, which have been calculated based on the PE of the Peer company i.e. Shetron Limited, Kaira Can Company Limited and Rajeswari Cans Limited.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 35038,
+     "outputTokens": 4241
+    }
+   }
+  },
+  {
+   "task": "draft",
+   "item": "Issue structure",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The issue is described as an offer for sale under a red herring prospectus dated 18 Nov 2026. The offer for sale is of 2,50,000 shares, all offered by Mrs. Ranjani Agarwal. She is a promoter and the only selling shareholder listed, and her weighted average cost of acquisition is ₹10.08 per share. The fresh issue is shown as 0 shares, but that figure is proposed and not confirmed. The total offer size is recorded as 30,00,000 shares. This does not reconcile with an offer for sale of 2,50,000 shares and a fresh issue of 0 shares, so the share structure of the offer needs to be confirmed against the RHP.\n\nThe equity shares have a face value of ₹10.00, the price band runs from a floor of ₹175.00 to a cap of ₹180.00, and the minimum bid lot is 800. The offer size is stated as ₹4.38 cr at the floor price and ₹4.50 cr at the cap price. These amounts could not be independently recomputed because the employee reservation and employee discount are not available in the sources. The offer is calculated at 28.56% of post-issue equity shares. This ratio depends on the offer share count, so it should be read subject to the reconciliation point above.\n\nThe bid/offer period opens on 1 Dec 2026 and closes on 3 Dec 2026, and the anchor bidding date is not available in the sources. The non-institutional portion is 15.00% of the net offer and the retail portion is 35.00% of the net offer, while the QIB portion is not available. A market maker reservation of 1,50,400 is specified, but the market maker is not identified in the sources, and the proposed listing is also not available. D & A Financial Service Private Limited is named as book running lead manager and Mufg Intime India Private Limited as registrar to the offer.",
+      "citations": []
+     }
+    ],
+    "text": "The issue is described as an offer for sale under a red herring prospectus dated 18 Nov 2026. The offer for sale is of 2,50,000 shares, all offered by Mrs. Ranjani Agarwal. She is a promoter and the only selling shareholder listed, and her weighted average cost of acquisition is ₹10.08 per share. The fresh issue is shown as 0 shares, but that figure is proposed and not confirmed. The total offer size is recorded as 30,00,000 shares. This does not reconcile with an offer for sale of 2,50,000 shares and a fresh issue of 0 shares, so the share structure of the offer needs to be confirmed against the RHP.\n\nThe equity shares have a face value of ₹10.00, the price band runs from a floor of ₹175.00 to a cap of ₹180.00, and the minimum bid lot is 800. The offer size is stated as ₹4.38 cr at the floor price and ₹4.50 cr at the cap price. These amounts could not be independently recomputed because the employee reservation and employee discount are not available in the sources. The offer is calculated at 28.56% of post-issue equity shares. This ratio depends on the offer share count, so it should be read subject to the reconciliation point above.\n\nThe bid/offer period opens on 1 Dec 2026 and closes on 3 Dec 2026, and the anchor bidding date is not available in the sources. The non-institutional portion is 15.00% of the net offer and the retail portion is 35.00% of the net offer, while the QIB portion is not available. A market maker reservation of 1,50,400 is specified, but the market maker is not identified in the sources, and the proposed listing is also not available. D & A Financial Service Private Limited is named as book running lead manager and Mufg Intime India Private Limited as registrar to the offer.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 903,
+     "outputTokens": 13204
+    }
+   }
+  },
+  {
+   "task": "draft",
+   "item": "Valuation and peer comparison",
+   "reply": {
+    "blocks": [
+     {
+      "text": "On diluted EPS for FY2026, the issue is valued at a P/E of 17.65x at the cap price and 17.16x at the floor price. Neither multiple is stated in the sources. Both are system calculations. The post-issue market capitalisation at the cap price, based on post-issue equity shares, is ₹189.09 cr. This is also a system calculation and is not stated in the sources.\n\nAt the cap price, the system calculations also give a P/B of 4.25x on FY2026 total equity and a price to sales of 0.85x on FY2026 revenue from operations. EV/EBITDA at the cap price for FY2026 is not available because an input needed for the calculation is missing. The company's weighted average RoNW over 3 years is 15.83%.\n\nThe P/E at the cap price of 17.65x compares with a peer group P/E range of 6.59x at the lowest to 69.80x at the highest. The peer group average P/E is not available in the sources, so the P/E at the cap price relative to the peer average is also not available.",
+      "citations": []
+     }
+    ],
+    "text": "On diluted EPS for FY2026, the issue is valued at a P/E of 17.65x at the cap price and 17.16x at the floor price. Neither multiple is stated in the sources. Both are system calculations. The post-issue market capitalisation at the cap price, based on post-issue equity shares, is ₹189.09 cr. This is also a system calculation and is not stated in the sources.\n\nAt the cap price, the system calculations also give a P/B of 4.25x on FY2026 total equity and a price to sales of 0.85x on FY2026 revenue from operations. EV/EBITDA at the cap price for FY2026 is not available because an input needed for the calculation is missing. The company's weighted average RoNW over 3 years is 15.83%.\n\nThe P/E at the cap price of 17.65x compares with a peer group P/E range of 6.59x at the lowest to 69.80x at the highest. The peer group average P/E is not available in the sources, so the P/E at the cap price relative to the peer average is also not available.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 773,
+     "outputTokens": 10368
+    }
+   }
+  }
+ ]
+}

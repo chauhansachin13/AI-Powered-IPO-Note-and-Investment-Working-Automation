@@ -1,0 +1,1254 @@
+{
+ "model": "claude-opus-5-5",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "ask",
+   "item": "What is the price band of the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "Per NSE's pre-anchor security parameters for the IPO, the ",
+      "citations": []
+     },
+     {
+      "text": "Price Range is Rs. 163 to Rs. 172 per Equity Shares",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "10 per equity share\nPrice Range Rs. 163 to Rs. 172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 332,
+        "end": 1385
+       }
+      ]
+     },
+     {
+      "text": ", with a ",
+      "citations": []
+     },
+     {
+      "text": "Face Value of Rs. 10 per equity share",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "Face Value Rs. 10 per equity share\nPrice Range Rs. ",
+        "start": 317,
+        "end": 368
+       }
+      ]
+     },
+     {
+      "text": ". NSE's category table also states that ",
+      "citations": []
+     },
+     {
+      "text": "the numbers are calculated at the Higher end of the price band of Rs. 172/-",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "200,000\nTotal Issue size (1+2+3) 72,76,981 Equity\nShares\nNote: The above numbers are calculated at the Higher end of the price band of Rs. 172/-\nMax Bid quantity (Pre-Anchor)\nCategory Max Quantity (Equity Shares)* Max Value (Rs.",
+        "start": 1061,
+        "end": 1289
+       }
+      ]
+     },
+     {
+      "text": ".\n\n- **The RHP leaves the price band blank.** The RHP ranks highest in the source hierarchy, but it states that ",
+      "citations": []
+     },
+     {
+      "text": "the Floor Price of the Equity Shares is ₹[●] and the Cap Price of the Equity Shares is ₹[●], being the Price Band",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "The Floor Price of the Equity\nShares is ₹[●] and the Cap Price of the Equity Shares is ₹[●], being the Price Band. ",
+        "start": 3713,
+        "end": 3828
+       }
+      ]
+     },
+     {
+      "text": ". It also says that ",
+      "citations": []
+     },
+     {
+      "text": "the Price Band will be decided by our Company in consultation with the BRLM and advertised in all editions of Business Standard at least two working days prior to the Bid / Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Price Band will be decided by our Company in consultation with the BRLM and\nPrice Band advertised in all editions of Business Standard (a widely circulated English national\ndaily newspaper) and all editions of Business Standard (a widely circulated Hindi\nnational daily newspaper, Hindi also being the regional language of Delhi, where our\nRegistered Office is located), at least two working days prior to the Bid / Offer Opening\nDate.\n",
+        "start": 2844,
+        "end": 3284
+       }
+      ]
+     },
+     {
+      "text": ".\n- **The advertisement could not be used to cross-check.** The text of the attached price band advertisement (Business Standard Delhi, Hindi, 23 Nov 2026) is garbled. It reads ",
+      "citations": []
+     },
+     {
+      "text": "\"PRICE BAND: र63 TO र072 PER EQUITY SHARE OF FACE VALUE OF 30 EACH\"",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "OF EQUITY SHARES OFFERED WEIGHTED AVERAGE COST OF ACQUISITION ON FULLY DILUTED BASIS*\nVandana Rubber and Chemicals Private Limited Promoter Selling Shareholder 3,63,000 26.67\nAnju Khanna Other Selling Shareholder 60,000 83.33\nPriyanka Khanna Other Selling Shareholder 60,000 83.33\nPratyush Handa Other Selling Shareholder 30,000 83.33\nRadhika Gupta Promoter Selling Shareholder 2,450 4.4\n*As certified by Statutory and Peer Review Auditor G 8 5 G & Associates, Statutory and Peer reviewed Auditor vide certificate dated October 2, 2026\nPRICE BAND: र63 TO र072 PER EQUITY SHARE OF FACE VALUE OF 30 EACH.\n",
+        "start": 3427,
+        "end": 4030
+       }
+      ]
+     },
+     {
+      "text": ", but the RHP says ",
+      "citations": []
+     },
+     {
+      "text": "the face value of each Equity Share is ₹10",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Face Value, Offer Price, Floor Price and Price Band\nThe face value of each Equity Share is ₹10 and the Offer Price is ₹[●] per Equity Share. ",
+        "start": 3572,
+        "end": 3713
+       }
+      ]
+     },
+     {
+      "text": ". A clean copy of the advertisement is needed to confirm the NSE figures.",
+      "citations": []
+     }
+    ],
+    "text": "Per NSE's pre-anchor security parameters for the IPO, the Price Range is Rs. 163 to Rs. 172 per Equity Shares, with a Face Value of Rs. 10 per equity share. NSE's category table also states that the numbers are calculated at the Higher end of the price band of Rs. 172/-.\n\n- **The RHP leaves the price band blank.** The RHP ranks highest in the source hierarchy, but it states that the Floor Price of the Equity Shares is ₹[●] and the Cap Price of the Equity Shares is ₹[●], being the Price Band. It also says that the Price Band will be decided by our Company in consultation with the BRLM and advertised in all editions of Business Standard at least two working days prior to the Bid / Offer Opening Date.\n- **The advertisement could not be used to cross-check.** The text of the attached price band advertisement (Business Standard Delhi, Hindi, 23 Nov 2026) is garbled. It reads \"PRICE BAND: र63 TO र072 PER EQUITY SHARE OF FACE VALUE OF 30 EACH\", but the RHP says the face value of each Equity Share is ₹10. A clean copy of the advertisement is needed to confirm the NSE figures.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24649,
+     "outputTokens": 7146
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the minimum bid lot, in equity shares?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The minimum bid lot is **87 Equity Shares, and in multiples of 87 Equity Shares thereafter**.\n\n- **NSE notices:** Both the pre-anchor (23 Nov 2026) and post-anchor (30 Nov 2026) versions show ",
+      "citations": []
+     },
+     {
+      "text": "a lot size of minimum 87 Equity shares and in multiples thereof, and a minimum order size of 87 Equity Shares",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba/\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 443,
+        "end": 1434
+       },
+       {
+        "documentIndex": 6,
+        "citedText": "172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 379,
+        "end": 1385
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Price band advertisement (Business Standard, Hindi, 23 Nov 2026):** It states that ",
+      "citations": []
+     },
+     {
+      "text": "bids can be made for a minimum of 87 Equity Shares and in multiples of 87 Equity Shares thereafter",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "BIDS CAN BE MADE FOR A MINIMUM OF 87 EQUITY SHARES OF FACE VALUE OF र40 EACH AND IN MULTIPLES OF 87 EQUITY SHARES THEREAFTER.\n",
+        "start": 4165,
+        "end": 4291
+       }
+      ]
+     },
+     {
+      "text": ". The scanned text of this line prints the face value as \"र40\". This does not match the NSE notice, which gives ",
+      "citations": []
+     },
+     {
+      "text": "Face Value Rs. 10 per equity share",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Face Value Rs. 10 per equity share\nPrice Range Rs. ",
+        "start": 317,
+        "end": 368
+       }
+      ]
+     },
+     {
+      "text": ".\n- **RHP (20 Nov 2026):** It does not give the number. ",
+      "citations": []
+     },
+     {
+      "text": "The Bid Lot is shown as [●] Equity Shares of face value of ₹10 and in multiples of [●] Equity Shares thereafter",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "[●] Equity Shares of face value of ₹10 and in multiples of [●] Equity Shares of face value\nBid Lot\nof ₹10 thereafter\nA minimum of [●] Equity Shares of face value of ₹10 and thereafter in multiples of one\nAllotment Lot\nEquity Share.\n",
+        "start": 2342,
+        "end": 2574
+       }
+      ]
+     },
+     {
+      "text": ". This is because ",
+      "citations": []
+     },
+     {
+      "text": "the minimum Bid Lot size was to be decided by the Company in consultation with the BRLM and advertised at least two Working Days prior to the Bid/Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "The Price Band and the minimum Bid Lot size will be decided by our Company in accordance with the applicable\nlaws and in consultation with the Book Running Lead Manager, and shall be advertised in all editions of Business\nStandard, an English national daily newspaper and all editions of Business Standard, a Hindi national daily newspaper\n( Hindi being the regional language of the state where our Registered Office is located), each with wide circulation, at\nleast two Working Days prior to the Bid/ Offer Opening Date and shall be made available to the Stock Exchange for\nthe purpose of uploading on its website. ",
+        "start": 0,
+        "end": 616
+       }
+      ]
+     },
+     {
+      "text": ". The RHP also states that ",
+      "citations": []
+     },
+     {
+      "text": "in case of revision of Price Band, the Bid Lot shall remain the same",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "In case of revision of Price Band, the Bid Lot shall remain the same.\n",
+        "start": 1991,
+        "end": 2061
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "The minimum bid lot is **87 Equity Shares, and in multiples of 87 Equity Shares thereafter**.\n\n- **NSE notices:** Both the pre-anchor (23 Nov 2026) and post-anchor (30 Nov 2026) versions show a lot size of minimum 87 Equity shares and in multiples thereof, and a minimum order size of 87 Equity Shares.\n- **Price band advertisement (Business Standard, Hindi, 23 Nov 2026):** It states that bids can be made for a minimum of 87 Equity Shares and in multiples of 87 Equity Shares thereafter. The scanned text of this line prints the face value as \"र40\". This does not match the NSE notice, which gives Face Value Rs. 10 per equity share.\n- **RHP (20 Nov 2026):** It does not give the number. The Bid Lot is shown as [●] Equity Shares of face value of ₹10 and in multiples of [●] Equity Shares thereafter. This is because the minimum Bid Lot size was to be decided by the Company in consultation with the BRLM and advertised at least two Working Days prior to the Bid/Offer Opening Date. The RHP also states that in case of revision of Price Band, the Bid Lot shall remain the same.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 21833,
+     "outputTokens": 6918
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What were the revenue from operations and the restated profit for the year in fiscal 2026?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "Both figures are on a restated consolidated basis:\n\n- **Revenue from operations:** ",
+      "citations": []
+     },
+     {
+      "text": "₹12,975.96 lakhs in Fiscal 2026 (consolidated)",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "We have generated the consolidated revenue of ₹4,773.88 lakhs for the period\nended June 30, 2026, ₹12,975.96 lakhs in Fiscal 2026, ₹10,131.56 lakhs in Fiscal 2025 and ₹9,011.25 lakhs in Fiscal\n2024 from operations respectively. ",
+        "start": 3118,
+        "end": 3346
+       }
+      ]
+     },
+     {
+      "text": "\n- **Profit for the year:** ",
+      "citations": []
+     },
+     {
+      "text": "₹2,232.98 lakhs in Fiscal 2026 (consolidated)",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "We have earned a consolidated Profit after Tax of ₹641.66 lakhs for\nthe period ended June 30, 2026, ₹2,232.98 lakhs in Fiscal 2026, ₹2,002.76 lakhs in Fiscal 2025, ₹481.21 lakhs in\nFiscal 2024. ",
+        "start": 3584,
+        "end": 3778
+       }
+      ]
+     },
+     {
+      "text": ". The RHP's profit and loss summary ",
+      "citations": []
+     },
+     {
+      "text": "attributes 2,181.84 of this to owners of the parent and 51.14 to non-controlling interest",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Consolidated Standalone\nFor the\nParticulars\nPeriod Ended Fiscal 2026 Fiscal 2025 Fiscal 2024\nJune 30, 2026\nProfit Before Taxation 822.72 3,115.04 2,819.84 628.60\nAs % of Total Revenue 17.16% 23.56% 26.53% 6.89%\nCurrent Tax 122.58 593.95 605.63 181.20\nDeferred Tax 58.48 221.26 211.46 (36.35)\nEarlier year short/(excess) provision - 66.85 - 2.53\nTotal Tax Expenses 181.06 882.06 817.08 147.38\nAs % of Total Revenue 3.78% 6.67% 7.69% 1.61%\nProfit for the period/year 641.66 2,232.98 2,002.76 481.21\nAs % of Total Revenue 18.80% 18.84% 5.27% 3.13%\nOther Comprehensive Income\nItems that will not be reclassified to profit and\nloss\n- (Loss)/gain on measurement of defined\n(5.82) 10.09 (3.49) (2.73)\nbenefit plans\n- Net (loss) / gain on FVTOCI equity\n19.48 26.14 99.28 7.65\ninstruments\n- Deferred tax credit / (charge) on above (3.44) (9.12) (24.11) (1.24)\nTotal comprehensive income for the\n651.88 2,260.09 2,074.44 484.89\nperiod/year\nProfit for the year attributable to:\nOwners of the parent 627.70 2,181.84 1,966.46 481.21\nNon-controlling interest 13.96 51.14 36.30 -\nOther comprehensive income/(loss)\nattributable to:\nOwners of the parent 9.99 26.50 70.06 3.68\nNon-controlling interest 0.23 0.61 1.62 -\nTotal comprehensive income for the\nperiod/year attributable to:\nOwners of the parent 637.69 2,208.34 2,036.52 484.89\nNon-controlling interest 14.19 51.75 37.92 -\nEarnings per equity share of INR 10/- each\n- Basic 2.75 10.36 10.79 2.99\n- Diluted 2.75 10.36 10.79 2.99\nOur company acquired 6.90 lakhs equity shares representing 64.23% of the equity share capital of the MG Industries\nLimited on October 31, 2024. ",
+        "start": 0,
+        "end": 1612
+       }
+      ]
+     },
+     {
+      "text": ".\n\n",
+      "citations": []
+     },
+     {
+      "text": "Fiscal 2026 is reported in the restated consolidated financials; only Fiscal 2024 is standalone.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "As a result of above transaction, company has reported restated consolidated financials for the period ended June 30,\n2026, fiscal 2026, fiscal 2025 and restated standalone financials for the fiscal 2024.\n",
+        "start": 1882,
+        "end": 2087
+       }
+      ]
+     },
+     {
+      "text": " ",
+      "citations": []
+     },
+     {
+      "text": "The abridged prospectus's summary of restated consolidated financial information shows the same two figures, in lakhs.",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "Summary of Restated Consolidated Financial Information:\nThe details of certain financial information as set out under the SEBI ICDR Regulations for the period ended June 30, 2026 and for the Fiscal 2026, Fiscal 2025, and Fiscal\n2024 as derived from the Restated Financial Information are set forth below:\n(figures in Lakhs except stated otherwise)\nConsolidated Standalone\nParticulars\nFor the Period Ended June 30, 2026 Fiscal 2026 Fiscal 2025 Fiscal 2024\nEquity share capital 2,285.55 1,142.77 342.96 272.03\nNet worth(1) 13,412.24 12,774.55 8,516.42 4,020.21\nRevenue from operations 4,773.88 12,975.96 10,131.56 9,011.25\nEBITDA(2) 1,070.84 3,506.32 3,088.68 1,038.48\nEBITDA Margin (%) (3) 22.43% 27.02% 30.49% 11.52%\nProfit/(Loss) for the year/period 641.66 2,232.98 2,002.76 481.21\nPAT Margin (%) (4) 13.39% 16.89% 18.84% 5.27%\nBasic/Diluted (₹)(5) 2.75 10.36 10.99 2.99\nNet Asset Value per Equity Share of face value of ₹10 58.68 55.89 46.73 24.95\neach(6)\nTotal Borrowings 10,698.04 10,891.01 9,368.40 6,185.69\nLong Term Borrowing 5,499.13 5,123.21 5,750.29 3,513.79\nShort Term Borrowings 5,198.91 5,767.80 3,618.11 2,671.90\nNotes:\n(1) Equity Share Capital plus Other Equity\n(2) EBITDA (Earnings Before interest, tax, depreciation and amortization) is calculated as profit before exceptional items and tax plus finance cost, depreciation and\namortization expenses excluding other income.\n",
+        "start": 739,
+        "end": 2129
+       }
+      ]
+     }
+    ],
+    "text": "Both figures are on a restated consolidated basis:\n\n- **Revenue from operations:** ₹12,975.96 lakhs in Fiscal 2026 (consolidated)\n- **Profit for the year:** ₹2,232.98 lakhs in Fiscal 2026 (consolidated). The RHP's profit and loss summary attributes 2,181.84 of this to owners of the parent and 51.14 to non-controlling interest.\n\nFiscal 2026 is reported in the restated consolidated financials; only Fiscal 2024 is standalone. The abridged prospectus's summary of restated consolidated financial information shows the same two figures, in lakhs.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 23808,
+     "outputTokens": 11042
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "At what price were equity shares allocated to anchor investors?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**Rs. 172.00 per share.**\n\nAccording to the anchor allocation filing (S3), ",
+      "citations": []
+     },
+     {
+      "text": "the Board of Directors, at its meeting held on November 30, 2026, in consultation with Sarthi Capital Advisors Private Limited (the Book Running Lead Manager), finalized allocation of 21,83,090 to Anchor Investors at Anchor Investor offer price Rs. 172.00 per share",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": ": Offer details for Anchor allocations of IPO of Matangi Rubber Limited\nThe Board of Directors of the company at its meeting held on Nov ember 30, 2026, in consultation with Sarthi\nCapital Advisors Private Limited (“Book Running Lead Manager ”) to the offer, have finalized allocation of\n21,83,090 to Anchor Investors at Anchor Investor offer price Rs. 172.00 per share in the following manner:\n|\nNo of Equity\nBid\nNo. ",
+        "start": 426,
+        "end": 844
+       }
+      ]
+     },
+     {
+      "text": ". ",
+      "citations": []
+     },
+     {
+      "text": "The allocation table shows 172.00 against each anchor investor listed, with totals of 21,83,090 shares and Rs. 37,54,91,480",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "of Shares Total\nPrice\nEquity allocated as a Amount\nName of Anchor Investor\nShares 9% of Anchor - 0 Allocated\nquity\nAllocated Investor (Rs.)\nShare)\nPortion\nArrow Emerging Opportunities Fund Limited 436,050 19.97 172.00 | 7,50,00,600\n|\nTiger Strategies Fund-I 4,36,050 Hu 1997 | 172.00 | 7,50,00,600\nNeomile India Opporunity Fund 2,90,700 13.32 172.00 | 5,00,00,400 |\nCraft Emerging Market Fund PCC- Elite Capital Fund 508921 2331 i 172.00 8.75,34412\n| |\nCraft Emerging Market Fund PCC- Arbitrage Strategy\n5,11,369 23.43 172.00 8,79,55,468\nFund\n| |\n21,83,090 100.00 | 37,54,91,480\n|\nNo Mutu al Funds, Life Insurance Companies, or Pension Funds have submitted applications in the Offer.\n",
+        "start": 844,
+        "end": 1528
+       }
+      ]
+     },
+     {
+      "text": ".\n\nPoints to note:\n- **Terminology:** The filing calls this price the \"Anchor Investor offer price,\" but the RHP uses two different terms. ",
+      "citations": []
+     },
+     {
+      "text": "The price at which shares are allocated to anchors is defined as the Anchor Investor Allocation Price.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The price at which Equity Shares will be allocated to the Anchor Investors in terms of\nAnchor Investor\nthe Red Herring Prospectus and the Prospectus, which will be decided by our Company\nAllocation Price\nin consultation with the Book Running Lead Manager.\n",
+        "start": 879,
+        "end": 1135
+       }
+      ]
+     },
+     {
+      "text": " ",
+      "citations": []
+     },
+     {
+      "text": "The Anchor Investor Offer Price is the final price at which shares will be issued and allotted to anchors, equal to or higher than the Offer Price but not higher than the Cap Price.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The date, being one Working Day prior to the Bid/ Offer Opening Date, on which Bids\nAnchor Investor Bid/\nby Anchor Investors shall be submitted, prior to and after which the Book Running\nOffer Period or Anchor\nLead Manager will not accept any Bids from Anchor Investors, and allocation to the\nInvestor Bidding Date\nAnchor Investors shall be completed\nThe final price at which the Equity Shares of face value of ₹10 will be issued and\nallotted to the Anchor Investors in terms of the Red Herring Prospectus and the\nProspectus, which price will be equal to or higher than the Offer Price but not higher\nAnchor Investor Offer\nthan the Cap Price.\n",
+        "start": 1371,
+        "end": 2014
+       }
+      ]
+     },
+     {
+      "text": " ",
+      "citations": []
+     },
+     {
+      "text": "If the Offer Price is greater than the Anchor Investor Allocation Price, anchors pay the difference on the pay-in date specified in the CAN. If the Offer Price is lower, anchors are allotted at the higher price.",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "8) If the Offer Price is greater than the Anchor Investor Allocation Price, the additional amount being the difference\nbetween the Offer Price and the Anchor Investor Allocation Price will be payable by the Anchor Investors on the\nAnchor Investor Pay-in Date specified in the CAN. If the Offer Price is lower than the Anchor Investor Allocation\nPrice, Allotment to successful Anchor Investors will be at the higher price, i.e., the Anchor Investor Offer Price.\n",
+        "start": 2745,
+        "end": 3206
+       }
+      ]
+     },
+     {
+      "text": "\n- **Missing from the attached pages:** The pages do not include the price band or the final Offer Price. ",
+      "citations": []
+     },
+     {
+      "text": "The RHP shows the Offer Price as ₹ [●].",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "THE FACE VALUE OF THE EQUITY SHARES IS ₹10/- EACH AND THE OFFER PRICE OF ₹ [●] IS [●] TIMES OF THE FACE VALUE OF\nTHE EQUITY SHARES.\n",
+        "start": 7905,
+        "end": 8037
+       }
+      ]
+     },
+     {
+      "text": " The Prospectus, which ",
+      "citations": []
+     },
+     {
+      "text": "will contain the Anchor Investor Offer Price",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "The Prospectus will contain\ndetails of the Offer Price, the Anchor Investor Offer Price, offer size, and underwriting arrangements and will\nbe complete in all material respects.\n",
+        "start": 3213,
+        "end": 3391
+       }
+      ]
+     },
+     {
+      "text": ", is also not attached. So these pages do not confirm the final price at which anchor shares will be allotted.",
+      "citations": []
+     }
+    ],
+    "text": "**Rs. 172.00 per share.**\n\nAccording to the anchor allocation filing (S3), the Board of Directors, at its meeting held on November 30, 2026, in consultation with Sarthi Capital Advisors Private Limited (the Book Running Lead Manager), finalized allocation of 21,83,090 to Anchor Investors at Anchor Investor offer price Rs. 172.00 per share. The allocation table shows 172.00 against each anchor investor listed, with totals of 21,83,090 shares and Rs. 37,54,91,480.\n\nPoints to note:\n- **Terminology:** The filing calls this price the \"Anchor Investor offer price,\" but the RHP uses two different terms. The price at which shares are allocated to anchors is defined as the Anchor Investor Allocation Price. The Anchor Investor Offer Price is the final price at which shares will be issued and allotted to anchors, equal to or higher than the Offer Price but not higher than the Cap Price. If the Offer Price is greater than the Anchor Investor Allocation Price, anchors pay the difference on the pay-in date specified in the CAN. If the Offer Price is lower, anchors are allotted at the higher price.\n- **Missing from the attached pages:** The pages do not include the price band or the final Offer Price. The RHP shows the Offer Price as ₹ [●]. The Prospectus, which will contain the Anchor Investor Offer Price, is also not attached. So these pages do not confirm the final price at which anchor shares will be allotted.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 33395,
+     "outputTokens": 12403
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the face value of each equity share?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The face value is **₹10 per equity share**.\n\n- **Terms of the Offer (red herring prospectus):** ",
+      "citations": []
+     },
+     {
+      "text": "The face value of each Equity Share is ₹10 and the Offer Price is ₹[●] per Equity Share.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Face Value, Offer Price, Floor Price and Price Band\nThe face value of each Equity Share is ₹10 and the Offer Price is ₹[●] per Equity Share. ",
+        "start": 3572,
+        "end": 3713
+       }
+      ]
+     },
+     {
+      "text": "\n- **Cover page (red herring prospectus):** ",
+      "citations": []
+     },
+     {
+      "text": "THE FACE VALUE OF THE EQUITY SHARES IS ₹10.00 EACH",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "THE FACE VALUE OF THE EQUITY SHARES IS ₹10.00 EACH AND THE OFFER PRICE IS [●] TIMES THE FACE VALUE OF THE EQUITY\nSHARES. ",
+        "start": 2679,
+        "end": 2800
+       }
+      ]
+     },
+     {
+      "text": "\n- **Capital Structure (red herring prospectus):** ",
+      "citations": []
+     },
+     {
+      "text": "our Company has only one class of Share Capital i.e. Equity Shares of face value of ₹10 each only.",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Class of Shares\nAs on date, our Company has only one class of Share Capital i.e. Equity Shares of face value of ₹10 each only. ",
+        "start": 2564,
+        "end": 2691
+       }
+      ]
+     },
+     {
+      "text": "\n- **NSE post-anchor security parameters:** ",
+      "citations": []
+     },
+     {
+      "text": "Face Value Rs. 10 per equity share",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "National Stock Exchange of India Limited\nSecurity Parameters – Matangi Rubber Limited - EQ (Mainboard) IPO\nSecurity symbol MATANGI\nSeries EQ\nCompany Name Matangi Rubber Limited\nIssue size Initial Public Offering comprising of Fresh Issue up to 57,61,831\nEquity shares and Offer for Sale upto 15,15,150 Equity Shares\n(Including Anchor Allocation portion of 21,83,090 Equity Shares)\nFace Value Rs. 10 per equity share\nPrice Range Rs. ",
+        "start": 0,
+        "end": 432
+       }
+      ]
+     },
+     {
+      "text": "\n\n**Caveat:** The text of the Hindi Business Standard price band advertisement (23 Nov 2026) gives the face value three different ways:\n- ",
+      "citations": []
+     },
+     {
+      "text": "FACE VALUE OF 0.00 EACH",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "No: 09 42709020; E-mail: cs@matangirubber.com; Website: www.matangirubber.com; Contact Person: Vijay Kumar Sharma, Company Secretary and Compliance Officer\nINITIAL PUBLIC OFFERING OF UP TO 72,76,984 EQUITY SHARES OF FACE VALUE OF 0.00 EACH (“EQUITY SHARES\") OF OUR COMPANY FOR CASHAT A PRICE OF र [¢] PER EQUITY SHARE (INCLUDING A SHARE PREMIUM OF X[#] PER EQUITY SHARE) (“OFFER PRICE”) AGGREGATING UP TO [¢] LAKHS (THE “OFFER\") COMPRISING\nAFRESH ISSUE OF UP TO 57,64,83 EQUITY SHARES OF FACE VALUE OF % 0.00 EACH AGGREGATING UP TO [] LAKHS BY OUR COMPANY (THE “FRESH ISSUE”) AND AN OFFER FOR SALE OF UP TO 45,5,50 EQUITY SHARES OF FACE VALUE OF र0.00 EACH AGGREGATING UP TOY [#] LAKHS COMPRISING UP TO 43,63,000 EQUITY\nSHARES OF FACE VALUE X 0.00 EACH AGGREGATING UP TO [#] LAKHS BY VANDANA RUBBER AND CHEMICALS PRIVATE LIMITED, UP TO 60,000 EQUITY SHARES OF FACE VALUE 40.00 EACH AGGREGATING UP TO [¢] LAKHS BY ANJU KHANNA, UP TO 60,000 EQUITY SHARES OF FACE VALUE 0.00 EACH AGGREGATING UP TO\nर [न] LAKHS BY PRIYANKA KHANNA, UP TO 30,000 EQUITY SHARES OF FACE VALUE X 0.00 EACH AGGREGATING UP TO [¢] LAKHS BY PRATYUSH HANDA AND UP TO 2,50 EQUITY SHARES OF FACE VALUE 0.00 EACH AGGREGATING UP TO र [¢] LAKHS BY RADHIKA GUPTA (TOGETHER THE “SELLING SHAREHOLDERS”) (THE\n“OFFER FOR SALE”) AND TOGETHER WITH THE FRESH ISSUE, THE “OFFER”. ",
+        "start": 1954,
+        "end": 3289
+       }
+      ]
+     },
+     {
+      "text": "\n- ",
+      "citations": []
+     },
+     {
+      "text": "FACE VALUE OF 30 EACH",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "OF EQUITY SHARES OFFERED WEIGHTED AVERAGE COST OF ACQUISITION ON FULLY DILUTED BASIS*\nVandana Rubber and Chemicals Private Limited Promoter Selling Shareholder 3,63,000 26.67\nAnju Khanna Other Selling Shareholder 60,000 83.33\nPriyanka Khanna Other Selling Shareholder 60,000 83.33\nPratyush Handa Other Selling Shareholder 30,000 83.33\nRadhika Gupta Promoter Selling Shareholder 2,450 4.4\n*As certified by Statutory and Peer Review Auditor G 8 5 G & Associates, Statutory and Peer reviewed Auditor vide certificate dated October 2, 2026\nPRICE BAND: र63 TO र072 PER EQUITY SHARE OF FACE VALUE OF 30 EACH.\n",
+        "start": 3427,
+        "end": 4030
+       }
+      ]
+     },
+     {
+      "text": "\n- ",
+      "citations": []
+     },
+     {
+      "text": "FACE VALUE OF र40 EACH",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "BIDS CAN BE MADE FOR A MINIMUM OF 87 EQUITY SHARES OF FACE VALUE OF र40 EACH AND IN MULTIPLES OF 87 EQUITY SHARES THEREAFTER.\n",
+        "start": 4165,
+        "end": 4291
+       }
+      ]
+     },
+     {
+      "text": "\n\nBecause the page contradicts itself, this looks like a text-extraction error rather than a different face value. The red herring prospectus is the most authoritative source, and it states ₹10.",
+      "citations": []
+     }
+    ],
+    "text": "The face value is **₹10 per equity share**.\n\n- **Terms of the Offer (red herring prospectus):** The face value of each Equity Share is ₹10 and the Offer Price is ₹[●] per Equity Share.\n- **Cover page (red herring prospectus):** THE FACE VALUE OF THE EQUITY SHARES IS ₹10.00 EACH\n- **Capital Structure (red herring prospectus):** our Company has only one class of Share Capital i.e. Equity Shares of face value of ₹10 each only.\n- **NSE post-anchor security parameters:** Face Value Rs. 10 per equity share\n\n**Caveat:** The text of the Hindi Business Standard price band advertisement (23 Nov 2026) gives the face value three different ways:\n- FACE VALUE OF 0.00 EACH\n- FACE VALUE OF 30 EACH\n- FACE VALUE OF र40 EACH\n\nBecause the page contradicts itself, this looks like a text-extraction error rather than a different face value. The red herring prospectus is the most authoritative source, and it states ₹10.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 25944,
+     "outputTokens": 6240
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "Who are the book running lead managers and the registrar to the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "Only one book running lead manager is named in the attached pages, along with one registrar:\n\n- **Book Running Lead Manager:** ",
+      "citations": []
+     },
+     {
+      "text": "The Book Running Lead Manager in this case being Sarthi Capital Advisors Private Limited",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Principal parties involved in the Book Building Process are:\n Our Company;\n The Book Running Lead Manager in this case being Sarthi Capital Advisors Private Limited,\n The Syndicate Member(s) who are intermediaries registered with SEBI / registered as brokers with BSE or NSE\nand eligible to act as Underwriters. ",
+        "start": 390,
+        "end": 705
+       }
+      ]
+     },
+     {
+      "text": ". The RHP cover lists the contact as ",
+      "citations": []
+     },
+     {
+      "text": "Email Id: ipo@sarthiwm.in Pankaj Chaurasia Tel No.: +91 22 2652 8671/ 72 Sarthi Capital Advisors Private Limited",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "BOOK RUNNING LEAD MANAGER\nBook Running Lead Manager to the Offer Contact Person Email and Telephone\nEmail Id: ipo@sarthiwm.in\nPankaj Chaurasia\nTel No.: +91 22 2652 8671/ 72\nSarthi Capital Advisors Private Limited\nREGISTRAR TO THE OFFER\nRegistrar to the Offer Contact Person Email and Telephone\nEmail: ipo@bigshareonline.com\nBabu Rapheal\nTel No.",
+        "start": 515,
+        "end": 859
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Registrar to the Offer:** ",
+      "citations": []
+     },
+     {
+      "text": "Bigshare Services Private Limited having office at Pinnacle Business Park, Office no S6-2 ,6th floor, Mahakali Caves Road, Next to Ahura Centre, Andheri East, Mumbai - 400093.",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Registrar to the Offer , in this case being Bigshare Services Private Limited having\nRegistrar /Registrar to the\noffice at Pinnacle Business Park, Office no S6-2 ,6th floor, Mahakali Caves Road, Next\nOffer\nto Ahura Centre, Andheri East, Mumbai - 400093.\n",
+        "start": 3607,
+        "end": 3861
+       }
+      ]
+     },
+     {
+      "text": " The contact is ",
+      "citations": []
+     },
+     {
+      "text": "Email: ipo@bigshareonline.com Babu Rapheal Tel No.: 022 - 6263 8200 Bigshare Services Private Limited",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": ": +91 22 2652 8671/ 72\nSarthi Capital Advisors Private Limited\nREGISTRAR TO THE OFFER\nRegistrar to the Offer Contact Person Email and Telephone\nEmail: ipo@bigshareonline.com\nBabu Rapheal\nTel No.: 022 - 6263 8200\nBigshare Services Private Limited\nOFFER PERIOD\nANCHOR PORTION OFFER OPENS/CLOSES ON* Monday, November 30, 2026\nBID/OFFER OPENS ON Tuesday, December 01, 2026\nBID/OFFER CLOSES ON** Thursday, December 03, 2026\n*Our Company may in consultation with the BRLM, consider participation by Anchor Investors in accordance with the SEBI ICDR Regulations. ",
+        "start": 665,
+        "end": 1221
+       }
+      ]
+     },
+     {
+      "text": ".\n\nThe NSE security parameters (pre-anchor) agree. Under the plural heading, they list only one name: ",
+      "citations": []
+     },
+     {
+      "text": "Book Running Lead Managers Sarthi Capital Advisors Private Limited Sponsor Bank HDFC Bank Limited Registrar to Issue Bigshare Services Private Limited",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 379,
+        "end": 1385
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "Only one book running lead manager is named in the attached pages, along with one registrar:\n\n- **Book Running Lead Manager:** The Book Running Lead Manager in this case being Sarthi Capital Advisors Private Limited. The RHP cover lists the contact as Email Id: ipo@sarthiwm.in Pankaj Chaurasia Tel No.: +91 22 2652 8671/ 72 Sarthi Capital Advisors Private Limited.\n- **Registrar to the Offer:** Bigshare Services Private Limited having office at Pinnacle Business Park, Office no S6-2 ,6th floor, Mahakali Caves Road, Next to Ahura Centre, Andheri East, Mumbai - 400093. The contact is Email: ipo@bigshareonline.com Babu Rapheal Tel No.: 022 - 6263 8200 Bigshare Services Private Limited.\n\nThe NSE security parameters (pre-anchor) agree. Under the plural heading, they list only one name: Book Running Lead Managers Sarthi Capital Advisors Private Limited Sponsor Bank HDFC Bank Limited Registrar to Issue Bigshare Services Private Limited.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 17081,
+     "outputTokens": 4298
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.priceBandHigh",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "172",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "10 per equity share\nPrice Range Rs. 163 to Rs. 172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 332,
+        "end": 1385
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_MATANGI.pdf), page 1. This is the upper end of the NSE \"Price Range\" for the Matangi Rubber IPO. The RHP gives only ",
+      "citations": []
+     },
+     {
+      "text": "the maximum price (Cap Price) of ₹[●]",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Price Band of a minimum price (Floor Price) of ₹[●] and the maximum price (Cap\nPrice) of ₹[●].\n",
+        "start": 2749,
+        "end": 2844
+       }
+      ]
+     },
+     {
+      "text": ", and the S7 ad's scanned text (",
+      "citations": []
+     },
+     {
+      "text": "र63 TO र072",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "OF EQUITY SHARES OFFERED WEIGHTED AVERAGE COST OF ACQUISITION ON FULLY DILUTED BASIS*\nVandana Rubber and Chemicals Private Limited Promoter Selling Shareholder 3,63,000 26.67\nAnju Khanna Other Selling Shareholder 60,000 83.33\nPriyanka Khanna Other Selling Shareholder 60,000 83.33\nPratyush Handa Other Selling Shareholder 30,000 83.33\nRadhika Gupta Promoter Selling Shareholder 2,450 4.4\n*As certified by Statutory and Peer Review Auditor G 8 5 G & Associates, Statutory and Peer reviewed Auditor vide certificate dated October 2, 2026\nPRICE BAND: र63 TO र072 PER EQUITY SHARE OF FACE VALUE OF 30 EACH.\n",
+        "start": 3427,
+        "end": 4030
+       }
+      ]
+     },
+     {
+      "text": ") is OCR-garbled.",
+      "citations": []
+     }
+    ],
+    "text": "value: 172\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (PREANCHOR_PARAMETERS_MATANGI.pdf), page 1. This is the upper end of the NSE \"Price Range\" for the Matangi Rubber IPO. The RHP gives only the maximum price (Cap Price) of ₹[●], and the S7 ad's scanned text (र63 TO र072) is OCR-garbled.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 14861,
+     "outputTokens": 8094
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.lotSize",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "87",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "172 per Equity Shares\nDiscount NA\nLot size Minimum 87 Equity shares and in multiples thereof\nMinimum Order Size 87 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH\nSub - Categories applicable for UPI IND (upto Rs 5 Lakhs)\nBook Running Lead Managers Sarthi Capital Advisors Private Limited\nSponsor Bank HDFC Bank Limited\nRegistrar to Issue Bigshare Services Private Limited\nImportant Web Links\nE-forms link: https://ipoforms.nseindia.com/issueforms/html/index.jsp\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecogn\nas Payment Option isedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 01-Dec-2026 to 03-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 03-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 03-Dec-2026 (upto 5:00 P.M.)",
+        "start": 379,
+        "end": 1385
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Equity shares\nwhere: S4 (NSE pre-anchor issue parameters), page 1. This is the \"Lot size\" and minimum order size for the Matangi Rubber IPO, with bids in multiples of it. The RHP (S1, page 437) still prints the Bid Lot as ",
+      "citations": []
+     },
+     {
+      "text": "[●]",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "[●] Equity Shares of face value of ₹10 and in multiples of [●] Equity Shares of face value\nBid Lot\nof ₹10 thereafter\nA minimum of [●] Equity Shares of face value of ₹10 and thereafter in multiples of one\nAllotment Lot\nEquity Share.\n",
+        "start": 2342,
+        "end": 2574
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 87\nunit: Equity shares\nwhere: S4 (NSE pre-anchor issue parameters), page 1. This is the \"Lot size\" and minimum order size for the Matangi Rubber IPO, with bids in multiples of it. The RHP (S1, page 437) still prints the Bid Lot as [●].",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 9631,
+     "outputTokens": 3529
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.faceValue",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "10",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Class of Shares\nAs on date, our Company has only one class of Share Capital i.e. Equity Shares of face value of ₹10 each only. ",
+        "start": 2564,
+        "end": 2691
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per share\nwhere: S1 RHP, page 96 (Capital Structure, printed p. 92): face value of each Equity Share, the Company's only class of share capital",
+      "citations": []
+     }
+    ],
+    "text": "value: 10\nunit: ₹ per share\nwhere: S1 RHP, page 96 (Capital Structure, printed p. 92): face value of each Equity Share, the Company's only class of share capital",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 16513,
+     "outputTokens": 2552
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.revenue@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "12,975.96",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Summary of Restated Consolidated Financial Information:\nThe details of certain financial information as set out under the SEBI ICDR Regulations for the period ended June 30, 2026 and for the Fiscal 2026, Fiscal 2025, and Fiscal\n2024 as derived from the Restated Financial Information are set forth below:\n(figures in Lakhs except stated otherwise)\nConsolidated Standalone\nParticulars\nFor the Period Ended June 30, 2026 Fiscal 2026 Fiscal 2025 Fiscal 2024\nEquity share capital 2,285.55 1,142.77 342.96 272.03\nNet worth(1) 13,412.24 12,774.55 8,516.42 4,020.21\nRevenue from operations 4,773.88 12,975.96 10,131.56 9,011.25\nEBITDA(2) 1,070.84 3,506.32 3,088.68 1,038.48\nEBITDA Margin (%) (3) 22.43% 27.02% 30.49% 11.52%\nProfit/(Loss) for the year/period 641.66 2,232.98 2,002.76 481.21\nPAT Margin (%) (4) 13.39% 16.89% 18.84% 5.27%\nBasic/Diluted (₹)(5) 2.75 10.36 10.99 2.99\nNet Asset Value per Equity Share of face value of ₹10 58.68 55.89 46.73 24.95\neach(6)\nTotal Borrowings 10,698.04 10,891.01 9,368.40 6,185.69\nLong Term Borrowing 5,499.13 5,123.21 5,750.29 3,513.79\nShort Term Borrowings 5,198.91 5,767.80 3,618.11 2,671.90\nNotes:\n(1) Equity Share Capital plus Other Equity\n(2) EBITDA (Earnings Before interest, tax, depreciation and amortization) is calculated as profit before exceptional items and tax plus finance cost, depreciation and\namortization expenses excluding other income.\n",
+        "start": 739,
+        "end": 2129
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ",
+      "citations": []
+     },
+     {
+      "text": "₹ in Lakhs",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Summary of Key Performance Indicators\nThe details of KPIs for period ended June 30, 2026 and for the financial years ended March 31, 2026, March 31, 2025, and March 31, 2024, are set forth below:\n₹ in Lakhs\nConsolidated Standalone\nParticulars\nFor the Period Ended June 30, 2026 Fiscal 2026 Fiscal 2025 Fiscal 2024\nRevenue from Operations 4,773.88 12,975.96 10,131.56 9,011.25\nTotal Income 4,793.06 13,222.37 10,630.26 9,126.13\nEBITDA1 1,070.84 3,506.32 3,088.68 1,038.48\nEBIT2 1,067.13 3,707.44 3,278.62 987.37\nEBT3 822.72 3,115.04 2,819.84 628.60\nPAT4 641.66 2,232.98 2,002.76 481.21\nEBITDA Margin5 22.43% 27.02% 30.49% 11.52%\nEBIT Margin6 22.26% 28.04% 30.84% 10.82%\nEBT Margin7 17.16% 23.56% 26.53% 6.89%\nPAT Margin8 13.39% 16.89% 18.84% 5.27%\nDebt / Equity9 0.80 0.85 1.10 1.54\nReturn on Equity10 4.90% 20.98% 31.95% 14.33%\nReturn on Capital Employed11 4.34% 15.41% 18.22% 9.65%\n1. ",
+        "start": 2982,
+        "end": 3868
+       }
+      ]
+     },
+     {
+      "text": "\nwhere: S2 Abridged prospectus, page 6. This is Matangi Rubber Limited's restated consolidated revenue from operations for Fiscal 2026, from the Summary of Restated Consolidated Financial Information; the KPI table on the same page shows the same figure.",
+      "citations": []
+     }
+    ],
+    "text": "value: 12,975.96\nunit: ₹ in Lakhs\nwhere: S2 Abridged prospectus, page 6. This is Matangi Rubber Limited's restated consolidated revenue from operations for Fiscal 2026, from the Summary of Restated Consolidated Financial Information; the KPI table on the same page shows the same figure.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12473,
+     "outputTokens": 5264
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.pat@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "2,232.98",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "For more\ninformation, kindly refer “Restated Consolidated Financial Information” on page 287\nMatangi Rubber Limited\nCIN: U74999DL2004PLC127108\n(All amounts in Indian Rupees Lakhs, unless otherwise stated)\nConsolidated Statement of Profit and Loss\nFor the period For the year For the year For the year\nParticulars ended ended ended ended\n30-Jun-26 31-Mar-26 31-Mar-25 31-Mar-24\nINCOME\nRevenue from operations 4,773.88 12,975.96 10,807.42 11,959.44\nOther income 19.18 246.41 1,174.63 122.39\nTOTAL INCOME 4,793.06 13,222.37 11,982.05 12,081.83\nEXPENSES\nCost of Goods Sold 2,048.70 4,980.95 3,902.79 6,269.74\nEmployee benefits expense 772.64 2,275.00 1,955.00 1,960.83\nFinance cost 244.41 592.40 578.12 494.38\nDepreciation and amortisation\n22.89 45.29 444.31 331.64\nexpense\nOther expenses 881.70 2,213.69 2,541.24 1,913.20\nTOTAL EXPENSES 3,970.34 10,107.33 9,421.46 10,969.79\nProfit before exceptional item and\n822.72 3,115.04 2,560.59 1,112.04\ntax\nExceptional item Nil Nil Nil Nil\nPrior period expenses Nil Nil Nil Nil\nProfit before tax 822.72 3,115.04 2,560.59 1,112.04\nTax expense\nCurrent tax 122.58 593.95 605.63 331.21\nDeferred tax charge / (credit) 58.48 221.26 188.77 8.55\nAdjustment of tax relating to earlier\nNil 66.85 (15.59) (15.44)\nyears\nProfit for the period/year after tax 641.67 2,232.98 1,781.78 787.71\nPage | 73",
+        "start": 678,
+        "end": 2002
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ",
+      "citations": []
+     },
+     {
+      "text": "₹ lakhs",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "For more\ninformation, kindly refer “Restated Consolidated Financial Information” on page 287\nMatangi Rubber Limited\nCIN: U74999DL2004PLC127108\n(All amounts in Indian Rupees Lakhs, unless otherwise stated)\nConsolidated Statement of Profit and Loss\nFor the period For the year For the year For the year\nParticulars ended ended ended ended\n30-Jun-26 31-Mar-26 31-Mar-25 31-Mar-24\nINCOME\nRevenue from operations 4,773.88 12,975.96 10,807.42 11,959.44\nOther income 19.18 246.41 1,174.63 122.39\nTOTAL INCOME 4,793.06 13,222.37 11,982.05 12,081.83\nEXPENSES\nCost of Goods Sold 2,048.70 4,980.95 3,902.79 6,269.74\nEmployee benefits expense 772.64 2,275.00 1,955.00 1,960.83\nFinance cost 244.41 592.40 578.12 494.38\nDepreciation and amortisation\n22.89 45.29 444.31 331.64\nexpense\nOther expenses 881.70 2,213.69 2,541.24 1,913.20\nTOTAL EXPENSES 3,970.34 10,107.33 9,421.46 10,969.79\nProfit before exceptional item and\n822.72 3,115.04 2,560.59 1,112.04\ntax\nExceptional item Nil Nil Nil Nil\nPrior period expenses Nil Nil Nil Nil\nProfit before tax 822.72 3,115.04 2,560.59 1,112.04\nTax expense\nCurrent tax 122.58 593.95 605.63 331.21\nDeferred tax charge / (credit) 58.48 221.26 188.77 8.55\nAdjustment of tax relating to earlier\nNil 66.85 (15.59) (15.44)\nyears\nProfit for the period/year after tax 641.67 2,232.98 1,781.78 787.71\nPage | 73",
+        "start": 678,
+        "end": 2002
+       }
+      ]
+     },
+     {
+      "text": "\nwhere: S1 Red herring prospectus, page 77. This is the consolidated \"Profit for the period/year after tax\" for the year ended 31-Mar-26. ",
+      "citations": []
+     },
+     {
+      "text": "S2 abridged prospectus page 6 (Summary of Restated Consolidated Financial Information) prints the same figure for Fiscal 2026",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Summary of Restated Consolidated Financial Information:\nThe details of certain financial information as set out under the SEBI ICDR Regulations for the period ended June 30, 2026 and for the Fiscal 2026, Fiscal 2025, and Fiscal\n2024 as derived from the Restated Financial Information are set forth below:\n(figures in Lakhs except stated otherwise)\nConsolidated Standalone\nParticulars\nFor the Period Ended June 30, 2026 Fiscal 2026 Fiscal 2025 Fiscal 2024\nEquity share capital 2,285.55 1,142.77 342.96 272.03\nNet worth(1) 13,412.24 12,774.55 8,516.42 4,020.21\nRevenue from operations 4,773.88 12,975.96 10,131.56 9,011.25\nEBITDA(2) 1,070.84 3,506.32 3,088.68 1,038.48\nEBITDA Margin (%) (3) 22.43% 27.02% 30.49% 11.52%\nProfit/(Loss) for the year/period 641.66 2,232.98 2,002.76 481.21\nPAT Margin (%) (4) 13.39% 16.89% 18.84% 5.27%\nBasic/Diluted (₹)(5) 2.75 10.36 10.99 2.99\nNet Asset Value per Equity Share of face value of ₹10 58.68 55.89 46.73 24.95\neach(6)\nTotal Borrowings 10,698.04 10,891.01 9,368.40 6,185.69\nLong Term Borrowing 5,499.13 5,123.21 5,750.29 3,513.79\nShort Term Borrowings 5,198.91 5,767.80 3,618.11 2,671.90\nNotes:\n(1) Equity Share Capital plus Other Equity\n(2) EBITDA (Earnings Before interest, tax, depreciation and amortization) is calculated as profit before exceptional items and tax plus finance cost, depreciation and\namortization expenses excluding other income.\n",
+        "start": 739,
+        "end": 2129
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 2,232.98\nunit: ₹ lakhs\nwhere: S1 Red herring prospectus, page 77. This is the consolidated \"Profit for the period/year after tax\" for the year ended 31-Mar-26. S2 abridged prospectus page 6 (Summary of Restated Consolidated Financial Information) prints the same figure for Fiscal 2026.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 10734,
+     "outputTokens": 6507
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.epsDiluted@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "10.36",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Basic & Diluted Earnings per share (EPS):\nEPS Basic/\nYear/Month ended Weight\nDiluted(₹)\nMarch 31, 2024 (Standalone) 2.99 1\nMarch 31, 2025 (Consolidated) 10.79 2\nMarch 31, 2026 (Consolidated) 10.36 3\nWeighted Average 9.27\nFor the Period ended June 30, 2026* (Consolidated) 2.75\n*Not Annualised\nNote:\n1. ",
+        "start": 3,
+        "end": 305
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per share\nwhere: S1 Red herring prospectus, page 134. This is the consolidated Basic/Diluted EPS for the year ended March 31, 2026.",
+      "citations": []
+     }
+    ],
+    "text": "value: 10.36\nunit: ₹ per share\nwhere: S1 Red herring prospectus, page 134. This is the consolidated Basic/Diluted EPS for the year ended March 31, 2026.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 18481,
+     "outputTokens": 3687
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "cap.preIssueShares",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: NOT FOUND\nunit: none\nwhere: No attached page states the company's total pre-issue share count. S1 RHP p. 107 gives only the promoters' holding: ",
+      "citations": []
+     },
+     {
+      "text": "1,85,37,474 Equity Shares, or 81.11% of pre-Issue paid-up capital",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "As on the date of this Red Herring Prospectus, our Promoters hold 1,85,37,474 Equity Shares which constitutes\n81.11% of the pre-Issue issued, subscribed and paid-up Equity Share Capital of our Company. ",
+        "start": 1563,
+        "end": 1765
+       }
+      ]
+     },
+     {
+      "text": ", and getting the total from this would need a calculation. The 29,38,031 on that page is an older pre-bonus figure: ",
+      "citations": []
+     },
+     {
+      "text": "it is the total of that page's shareholder table, which lists Mohit Gupta at 3,82,500, while he holds 32,04,288 after the 2025 and 2026 bonus issues",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Name of the Shareholder Shares held of face equity share\nvalue of ₹10 each capital\n1) Radhika Gupta 16,43,500 55.94\n2) Manju Gupta 4,57,500 15.57\n3) Vandana Rubber and Chemicals Private Limited 4,54,531 15.47\n4) Mohit Gupta 3,82,500 13.02\nTotal 29,38,031 100.00\n3. ",
+        "start": 45,
+        "end": 310
+       },
+       {
+        "documentIndex": 1,
+        "citedText": "of value Acquisitio Pre-issue Post- issue\nAllotmen of Shares Shares\nEquity per n / shareholdin shareholdin\nt*/ Transactio Pledge Pledge\nShares Share Transfer g % g %\nTransfer ns d d\n(₹) price (₹)\n(Share\n(8)\nSwap)\nJuly Bonus Issue\n10,68,096 10 NA (9) 4.67 3.73 - -\n28,2025\nMay 08, Bonus Issue\n16,02,144 10 NA (10) 7.01 5.60\n2026\nTotal 32,04,288 - - - 14.02 11.20 - -\n*All the Equity shares held by our promoter were fully paid up as on respective dates of acquisition of such Equity\nShares.\n",
+        "start": 44,
+        "end": 534
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: NOT FOUND\nunit: none\nwhere: No attached page states the company's total pre-issue share count. S1 RHP p. 107 gives only the promoters' holding: 1,85,37,474 Equity Shares, or 81.11% of pre-Issue paid-up capital, and getting the total from this would need a calculation. The 29,38,031 on that page is an older pre-bonus figure: it is the total of that page's shareholder table, which lists Mohit Gupta at 3,82,500, while he holds 32,04,288 after the 2025 and 2026 bonus issues.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 17606,
+     "outputTokens": 10445
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "anchor.price",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "172.00",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": ": Offer details for Anchor allocations of IPO of Matangi Rubber Limited\nThe Board of Directors of the company at its meeting held on Nov ember 30, 2026, in consultation with Sarthi\nCapital Advisors Private Limited (“Book Running Lead Manager ”) to the offer, have finalized allocation of\n21,83,090 to Anchor Investors at Anchor Investor offer price Rs. 172.00 per share in the following manner:\n|\nNo of Equity\nBid\nNo. ",
+        "start": 426,
+        "end": 844
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Rs. per share\nwhere: S3 Anchor allocation filing, page 1. This is ",
+      "citations": []
+     },
+     {
+      "text": "the price at which the allocation of 21,83,090 equity shares to Anchor Investors was finalised on November 30, 2026; the filing calls it the \"Anchor Investor offer price\"",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": ": Offer details for Anchor allocations of IPO of Matangi Rubber Limited\nThe Board of Directors of the company at its meeting held on Nov ember 30, 2026, in consultation with Sarthi\nCapital Advisors Private Limited (“Book Running Lead Manager ”) to the offer, have finalized allocation of\n21,83,090 to Anchor Investors at Anchor Investor offer price Rs. ",
+        "start": 426,
+        "end": 779
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 172.00\nunit: Rs. per share\nwhere: S3 Anchor allocation filing, page 1. This is the price at which the allocation of 21,83,090 equity shares to Anchor Investors was finalised on November 30, 2026; the filing calls it the \"Anchor Investor offer price\".",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 9826,
+     "outputTokens": 6242
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.openDate",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: December 01, 2026\nunit: none\nwhere: S1, page 10 – ",
+      "citations": []
+     },
+     {
+      "text": "Bid/ Offer Opening Date, the date the Designated Intermediaries start accepting Bids (other than from Anchor Investors)",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "In case of any revision, the extended Bid/ Offer\nClosing Date shall be widely disseminated by notification to the Stock Exchanges, and\nalso be notified on the websites of the BRLM and at the terminals of the Syndicate\nMembers, if any and communicated to the Designated Intermediaries and the Sponsor\nBank, which shall also be notified in an advertisement in same newspapers in which\nthe Bid/ Offer Opening Date was published, as required under the SEBI ICDR\nRegulations\nExcept in relation to Anchor Investors, the date on which the Designated Intermediaries\nshall start accepting Bids, being December 01, 2026, which shall be published in all\neditions of Business Standard (a widely circulated English national daily newspaper)\nBid/ Offer Opening Date\nand all editions of Business Standard (a widely circulated Hindi national daily\nnewspaper, Hindi also being the regional language of Delhi, where our Registered\nOffice is located).\n",
+        "start": 3055,
+        "end": 3988
+       }
+      ]
+     },
+     {
+      "text": ". The lower-ranked S7 price band ad ",
+      "citations": []
+     },
+     {
+      "text": "prints \"TUESDAY, DECEMBER 04, 2026\"",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Offer For Sale 5,5,50 2,469.69 5,5,50 2,606.06\nTotal Offer Size 72,76,98 ,86.48 72,76,98 2,56.4\nPost-Offer Market Capitalization of our Company 2,86,7,28 46,646.7 2,86,7,28 49,22.72\nANCHOR PORTION OFFER OPENS/CLOSES ON* MONDAY, NOVEMBER 30, 2026\nSERS BID/OFFER OPENS ON TUESDAY, DECEMBER 04, 2026\nBID/OFFER CLOSES ON** THURSDAY, DECEMBER 03, 2026\n*Our Company may in consultation with the BRLM, consider participation by Anchor Investors in accordance with the SEBI ICDR Regulations. ",
+        "start": 5203,
+        "end": 5687
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: December 01, 2026\nunit: none\nwhere: S1, page 10 – Bid/ Offer Opening Date, the date the Designated Intermediaries start accepting Bids (other than from Anchor Investors). The lower-ranked S7 price band ad prints \"TUESDAY, DECEMBER 04, 2026\".",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 16379,
+     "outputTokens": 7047
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "val.peerPeAvg",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "23.53",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Industry Peer Group P/E Ratio:\nParticulars P/E Ratio\nHighest 42.72\nLowest 9.33\nIndustry Composite 23.53\n1. ",
+        "start": 1359,
+        "end": 1466
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ",
+      "citations": []
+     },
+     {
+      "text": "times",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "CAP PRICE) IS 6.60 TIMES AS COMPARED TO THE AVERAGE INDUSTRY PEER GROUP P/E RATIO OF 23.53 TIMES FOR FISCAL 2026.\n",
+        "start": 4477,
+        "end": 4591
+       }
+      ]
+     },
+     {
+      "text": "\nwhere: S1 RHP, page 134 (printed page 130), \"Industry Composite\" line of the Industry Peer Group P/E Ratio table. This figure ",
+      "citations": []
+     },
+     {
+      "text": "has been calculated as the arithmetic average P/E of the industry peer set",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The\nindustry composite has been calculated as the arithmetic average P/E of the industry peer set disclosed in this\nsection.\n",
+        "start": 1571,
+        "end": 1696
+       }
+      ]
+     },
+     {
+      "text": " and is ",
+      "citations": []
+     },
+     {
+      "text": "based on the financial year ended March 31, 2026",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The industry P/E ratio mentioned above is based on the financial year ended March 31, 2026. ",
+        "start": 1699,
+        "end": 1791
+       }
+      ]
+     },
+     {
+      "text": ". The S7 price band advertisement, page 1, gives the same figure as the ",
+      "citations": []
+     },
+     {
+      "text": "average industry peer group P/E ratio of 23.53 times for Fiscal 2026",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "CAP PRICE) IS 6.60 TIMES AS COMPARED TO THE AVERAGE INDUSTRY PEER GROUP P/E RATIO OF 23.53 TIMES FOR FISCAL 2026.\n",
+        "start": 4477,
+        "end": 4591
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 23.53\nunit: times\nwhere: S1 RHP, page 134 (printed page 130), \"Industry Composite\" line of the Industry Peer Group P/E Ratio table. This figure has been calculated as the arithmetic average P/E of the industry peer set and is based on the financial year ended March 31, 2026. The S7 price band advertisement, page 1, gives the same figure as the average industry peer group P/E ratio of 23.53 times for Fiscal 2026.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 23125,
+     "outputTokens": 6604
+    }
+   }
+  },
+  {
+   "task": "draft",
+   "item": "Issue structure",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The offer, as set out in the red herring prospectus dated 20 Nov 2026, combines a fresh issue with an offer for sale, and the shares are proposed to be listed on BSE and NSE. The total offer size is 72,76,981 shares, including a fresh issue of 57,61,831 shares. The number of shares in the offer for sale is not available. The offer sizes at the floor price and at the cap price are not available in the sources. They also could not be computed, because the employee reservation and employee discount used in that calculation are not available. The offer as a percentage of post-issue equity shares has not been computed either, because an input to that calculation is missing.\n\nThe shares have a face value of ₹10.00, and the price band has a floor of ₹163.00 and a cap of ₹172.00. The minimum bid lot is 87 shares. The bid/offer period opens on 1 Dec 2026 and closes on 3 Dec 2026, and the anchor bidding date is not available. Of the net offer, the qualified institutional buyer portion is 50.00%, the non-institutional portion is 15.00% and the retail portion is 35.00%. Sarthi Capital Advisors Private Limited is the book running lead manager, and Bigshare Services Private Limited is the registrar to the offer.\n\nThe promoter selling shareholders are Vandana Rubber and Chemicals Private Limited and Radhika Gupta, with weighted average costs of acquisition of ₹26.67 per share and ₹1.47 per share respectively. Anju Khanna, Priyanka Khanna and Pratyush Handa are categorised as other selling shareholders, each with a weighted average cost of acquisition of ₹83.33 per share. The number of shares offered by each selling shareholder is not available.",
+      "citations": []
+     }
+    ],
+    "text": "The offer, as set out in the red herring prospectus dated 20 Nov 2026, combines a fresh issue with an offer for sale, and the shares are proposed to be listed on BSE and NSE. The total offer size is 72,76,981 shares, including a fresh issue of 57,61,831 shares. The number of shares in the offer for sale is not available. The offer sizes at the floor price and at the cap price are not available in the sources. They also could not be computed, because the employee reservation and employee discount used in that calculation are not available. The offer as a percentage of post-issue equity shares has not been computed either, because an input to that calculation is missing.\n\nThe shares have a face value of ₹10.00, and the price band has a floor of ₹163.00 and a cap of ₹172.00. The minimum bid lot is 87 shares. The bid/offer period opens on 1 Dec 2026 and closes on 3 Dec 2026, and the anchor bidding date is not available. Of the net offer, the qualified institutional buyer portion is 50.00%, the non-institutional portion is 15.00% and the retail portion is 35.00%. Sarthi Capital Advisors Private Limited is the book running lead manager, and Bigshare Services Private Limited is the registrar to the offer.\n\nThe promoter selling shareholders are Vandana Rubber and Chemicals Private Limited and Radhika Gupta, with weighted average costs of acquisition of ₹26.67 per share and ₹1.47 per share respectively. Anju Khanna, Priyanka Khanna and Pratyush Handa are categorised as other selling shareholders, each with a weighted average cost of acquisition of ₹83.33 per share. The number of shares offered by each selling shareholder is not available.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 948,
+     "outputTokens": 17396
+    }
+   }
+  }
+ ]
+}

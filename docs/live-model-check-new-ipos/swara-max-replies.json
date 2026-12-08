@@ -1,0 +1,592 @@
+{
+ "model": "claude-opus-5-5",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "ask",
+   "item": "What is the price band of the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**The price band is ₹105 to ₹111 per Equity Share.** This comes from the price band advertisement (S7, Naidunia, 27 Nov 2026), which ",
+      "citations": []
+     },
+     {
+      "text": "sets the price band at ₹105 to ₹111 per Equity Share of face value ₹2 each",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "PRICE BAND: 3105 TO 111 PER EQUITY SHARE BEARING FACE VALUE OF X2 EACH.\n",
+        "start": 4884,
+        "end": 4956
+       }
+      ]
+     },
+     {
+      "text": ".\n\n- **The RHP does not give the band:** ",
+      "citations": []
+     },
+     {
+      "text": "the RHP shows the Floor Price and Cap Price only as ₹ [●]",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Price Band The price band of a minimum price of ₹ [●] per Equity Share (Floor Price) and the maximum\nprice of ₹ [●] per Equity Share (Cap Price) including any revisions thereof.\n",
+        "start": 2807,
+        "end": 2985
+       }
+      ]
+     },
+     {
+      "text": ". This is because ",
+      "citations": []
+     },
+     {
+      "text": "the Price Band was to be decided by the Company in consultation with the BRLMs and published at least two Working Days before the Bid/Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "The Price Band and the minimum Bid Lot will be decided by our Company in consultation with the BRLMs, and\npublished by our Company in all editions of The Financial Express (a widely circulated English national daily\nnewspaper), and all editions of Jansatta (a widely circulated Hindi daily newspaper, Hindi being the regional\nlanguage of Madhya Pradesh, where our Registered and Corporate Office is located), at least two Working Days\nprior to the Bid/Offer Opening Date, and shall be made available to the Stock Exchanges for the purpose of\nuploading the same on their websites. ",
+        "start": 2844,
+        "end": 3424
+       }
+      ]
+     },
+     {
+      "text": ".\n- **How to read the advertisement text:** the extracted text shows the rupee sign as \"3\", so ",
+      "citations": []
+     },
+     {
+      "text": "the floor appears as \"3105\"",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "PRICE BAND: 3105 TO 111 PER EQUITY SHARE BEARING FACE VALUE OF X2 EACH.\n",
+        "start": 4884,
+        "end": 4956
+       }
+      ]
+     },
+     {
+      "text": ". ",
+      "citations": []
+     },
+     {
+      "text": "The face value appears the same way, as \"32 EACH\"",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "BIDS CAN BE MADE FOR A MINIMUM OF 135 EQUITY SHARES OF FACE VALUE OF 32 EACH\nAND IN MULTIPLES OF 135 EQUITY SHARES OF FACE VALUE OF 2 EACH THEREAFTER.\n",
+        "start": 5099,
+        "end": 5250
+       }
+      ]
+     },
+     {
+      "text": ", while ",
+      "citations": []
+     },
+     {
+      "text": "the RHP gives the face value as ₹ 2 each",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Face Value, Offer Price and Price Band\nThe face value of each Equity Share is ₹ 2 each and the Offer Price at the lower end of the Price Band is ₹ [●] per\nEquity Share and at the higher end of the Price Band is ₹ [●] per Equity Share. ",
+        "start": 2550,
+        "end": 2785
+       }
+      ]
+     },
+     {
+      "text": ". ",
+      "citations": []
+     },
+     {
+      "text": "The advertisement also states that the Floor Price is 52.50 times and the Cap Price is 55.50 times the face value of the Equity Shares.",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "THE FLOOR PRICE IS 52.50 TIMES OF THE FACE VALUE OF THE EQUITY SHARES AND\nTHE CAP PRICE IS 55.50 TIMES OF THE FACE VALUE OF THE EQUITY SHARES.\n",
+        "start": 4956,
+        "end": 5099
+       }
+      ]
+     },
+     {
+      "text": " Please check the original page if you need the printed symbol confirmed.\n- **Bid lot:** ",
+      "citations": []
+     },
+     {
+      "text": "bids can be made for a minimum of 135 Equity Shares and in multiples of 135 Equity Shares after that",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "BIDS CAN BE MADE FOR A MINIMUM OF 135 EQUITY SHARES OF FACE VALUE OF 32 EACH\nAND IN MULTIPLES OF 135 EQUITY SHARES OF FACE VALUE OF 2 EACH THEREAFTER.\n",
+        "start": 5099,
+        "end": 5250
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "**The price band is ₹105 to ₹111 per Equity Share.** This comes from the price band advertisement (S7, Naidunia, 27 Nov 2026), which sets the price band at ₹105 to ₹111 per Equity Share of face value ₹2 each.\n\n- **The RHP does not give the band:** the RHP shows the Floor Price and Cap Price only as ₹ [●]. This is because the Price Band was to be decided by the Company in consultation with the BRLMs and published at least two Working Days before the Bid/Offer Opening Date.\n- **How to read the advertisement text:** the extracted text shows the rupee sign as \"3\", so the floor appears as \"3105\". The face value appears the same way, as \"32 EACH\", while the RHP gives the face value as ₹ 2 each. The advertisement also states that the Floor Price is 52.50 times and the Cap Price is 55.50 times the face value of the Equity Shares. Please check the original page if you need the printed symbol confirmed.\n- **Bid lot:** bids can be made for a minimum of 135 Equity Shares and in multiples of 135 Equity Shares after that.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24886,
+     "outputTokens": 11617
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the minimum bid lot, in equity shares?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**135 Equity Shares.** The NSE security parameters notice (post-anchor version, dated 2026-12-01) gives a ",
+      "citations": []
+     },
+     {
+      "text": "lot size of 135 Equity shares and in multiples thereof, with a Minimum Order Size of 135 Equity Shares",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "10/- per equity share is being offered to Eligible Employees\nLot size 135 Equity shares and in multiples thereof\nMinimum Order Size 135 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH and EMP\nSub - Categories applicable for UPI IND and EMP (upto 5 Lakhs)\nBook Running Lead Managers JM Financial Limited and Avendus Capital Private Limited\nSponsor Bank HDFC Bank Limited and Kotak Mahindra Bank Limited\nRegistrar to Issue MUFG Intime India Private Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba/\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 02-Dec-2026 to 04-Dec-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 04-Dec-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 04-Dec-2026 (upto 5:00 P.M.)",
+        "start": 565,
+        "end": 1639
+       }
+      ]
+     },
+     {
+      "text": ".\n\n- **The RHP does not state the number.** Its offer structure table shows ",
+      "citations": []
+     },
+     {
+      "text": "Bid Lot [●] Equity Shares and in multiples of [●] Equity Shares thereafter",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "For Non-Institutional\nInvestors applying under\ntwo-thirds of the Non-\nInstitutional Portion (with\napplication size of more\nthan ₹1,000,000.00) such\nnumber of Equity Shares\nin multiples of [●] Equity\nShares of face value of ₹\n2 each not exceeding the\nsize of the Net Offer,\n(excluding the QIB\nPortion) subject to limits\napplicable to the Bidder\nMode of Allotment Compulsory in dematerialized form\nBid Lot [●] Equity Shares and in multiples of [●] Equity Shares thereafter\nAllotment Lot [●] Equity Shares of [●] Equity Shares of For NIIs allotment shall [●] Equity Shares of\nface value of ₹ [●] face value of ₹ [●] each, not be less than the face value of ₹ [●]\neach, and in multiples and in multiples of one minimum non- each, and in multiples\nof one Equity Share of Equity Share of face institutional application of one Equity Share of\nface value of ₹ [●] each value of ₹ [●] each size face value of ₹ [●] each\nthereafter thereafter thereafter\nTrading Lot One Equity Share\nWho can Eligible Employees Public financial Resident Indian Resident Indian\napply(3)(4)(5)(6) institutions as specified individuals, Eligible individuals, Eligible\nin Section 2(72) of the NRIs, HUFs (in the name NRIs and HUFs (in the\nCompanies Act, of the karta), companies, name of the karta)\nscheduled commercial corporate bodies,\nbanks, multilateral and scientific institutions,\n520",
+        "start": 1724,
+        "end": 3082
+       }
+      ]
+     },
+     {
+      "text": ". It also says ",
+      "citations": []
+     },
+     {
+      "text": "the Price Band and minimum Bid Lot will be decided by our Company in consultation with the Book Running Lead Managers, and will be advertised in all editions of The Financial Express",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "The Price Band and minimum Bid Lot will be decided by our Company in consultation with the Book\nRunning Lead Managers, and will be advertised in all editions of The Financial Express (a widely circulated\nEnglish national daily newspaper) and all editions of Jansatta (a widely circulated Hindi national daily newspaper,\nHindi also being the regional language of Madhya Pradesh, where our Registered and Corporate Office is located),\nat least two Working Days prior to the Bid/Offer Opening Date and shall be made available to the Stock Exchanges\nfor the purposes of uploading on their respective websites. ",
+        "start": 1052,
+        "end": 1658
+       }
+      ]
+     },
+     {
+      "text": " and Jansatta ",
+      "citations": []
+     },
+     {
+      "text": "at least two Working Days prior to the Bid/Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "The Price Band and minimum Bid Lot will be decided by our Company in consultation with the Book\nRunning Lead Managers, and will be advertised in all editions of The Financial Express (a widely circulated\nEnglish national daily newspaper) and all editions of Jansatta (a widely circulated Hindi national daily newspaper,\nHindi also being the regional language of Madhya Pradesh, where our Registered and Corporate Office is located),\nat least two Working Days prior to the Bid/Offer Opening Date and shall be made available to the Stock Exchanges\nfor the purposes of uploading on their respective websites. ",
+        "start": 1052,
+        "end": 1658
+       }
+      ]
+     },
+     {
+      "text": ". That advertisement is not among the attached pages, so the 135-share figure comes only from the exchange notice.\n- **By category:** in the NSE table, the minimum application is ",
+      "citations": []
+     },
+     {
+      "text": "135 Equity Shares for Retail and Eligible Employee bidders",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "38,03,571 Equity\n2(B) 200001 to\nShares\n1000000\nLakhs)\nSuch number of Equity\nNot less than Shares in multiples of 135\n3 Retail 2,66,25,000 Equity 135 Equity Shares Equity Shares so that the Yes\nShares Bid Amount does not\nexceed Rs. 200,000\nSuch number of Equity\nShares in multiples of 135\nEligible Up to 131,578\n4 135 Equity Shares Equity Shares so that the Yes\nEmployee Equity Shares\nBid Amount does not\nexceed Rs. ",
+        "start": 924,
+        "end": 1339
+       }
+      ]
+     },
+     {
+      "text": ". For QIBs and NIBs, the minimum is ",
+      "citations": []
+     },
+     {
+      "text": "such number of Equity Shares in multiples of 135 Equity Shares such that the Bid Amount exceeds Rs. 200,000",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "Maximum Application Size\nCategory for the main Application Size allowed\ncategory (Yes / No)\nNot more than Such number of Such number of Equity\n1,52,14,285 Equity Shares in Shares in multiples of 135\nEquity Shares multiples of 135 Equity Shares not exceeding\n1 QIB (excluding Equity Shares such the size of the Net Offer, No\nAnchor portion of that the Bid Amount (excluding the Anchor\n2,15,87,837 exceeds Rs. portion) subject to\nEquity shares) 200,000 applicable limits.\nNot less than Such number of\nNIB\n2 1,14,10,715 Equity Shares in Such number of Equity\n(Total)\nEquity Shares multiples of 135 Shares in multiples of 135\nNIB (Above 76,07,144 Equity Equity Shares such Equity Shares not exceeding\n2(A)\n10 Lakhs) Shares that the Bid Amount the size of the Net Offer\nNo\nNIB exceeds Rs. (excluding the QIB Portion),\n(Between 200,000 subject to applicable limits.\n",
+        "start": 64,
+        "end": 924
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "**135 Equity Shares.** The NSE security parameters notice (post-anchor version, dated 2026-12-01) gives a lot size of 135 Equity shares and in multiples thereof, with a Minimum Order Size of 135 Equity Shares.\n\n- **The RHP does not state the number.** Its offer structure table shows Bid Lot [●] Equity Shares and in multiples of [●] Equity Shares thereafter. It also says the Price Band and minimum Bid Lot will be decided by our Company in consultation with the Book Running Lead Managers, and will be advertised in all editions of The Financial Express and Jansatta at least two Working Days prior to the Bid/Offer Opening Date. That advertisement is not among the attached pages, so the 135-share figure comes only from the exchange notice.\n- **By category:** in the NSE table, the minimum application is 135 Equity Shares for Retail and Eligible Employee bidders. For QIBs and NIBs, the minimum is such number of Equity Shares in multiples of 135 Equity Shares such that the Bid Amount exceeds Rs. 200,000.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 18875,
+     "outputTokens": 7730
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What were the revenue from operations and the restated profit for the year in fiscal 2026?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**Fiscal 2026 (year ended March 31, 2026), per the RHP:**\n\n- **Revenue from operations: ₹11,639.00 million.** ",
+      "citations": []
+     },
+     {
+      "text": "Revenue from operations increased by 23.43% from ₹9,429.76 million in Fiscal 2025 to ₹11,639.00 million in Fiscal 2026",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "Revenue from operations increased by 23.43% from ₹9,429.76 million in Fiscal 2025 to ₹11,639.00 million in\nFiscal 2026, primarily due to an increase in sales of products from ₹9,333.77 million in Fiscal 2025 to ₹11,532.97\nmillion in Fiscal 2026. ",
+        "start": 1409,
+        "end": 1655
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Restated profit for the year: ₹955.89 million.** ",
+      "citations": []
+     },
+     {
+      "text": "Our restated profit for the year after tax increased by 18.49% from ₹806.73 million in Fiscal 2025 to ₹955.89 million in Fiscal 2026.",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Restated Profit for the year\nAs a result of the foregoing, our restated profit for the year after tax increased by 18.49% from ₹806.73 million\nin Fiscal 2025 to ₹955.89 million in Fiscal 2026.\n",
+        "start": 614,
+        "end": 807
+       }
+      ]
+     },
+     {
+      "text": "\n\nThe same figures appear in ",
+      "citations": []
+     },
+     {
+      "text": "the KPI table for the Financial Years ended March 31, 2026, March 31, 2025 and March 31, 2024",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Details of our KPIs as of and for the three months ended June 30, 2026 and for the Financial Years ended\nMarch 31, 2026, March 31, 2025 and March 31, 2024 are set forth below:\nMeasures Unit For the three Fiscal 2026 Fiscal 2025 Fiscal 2024\nmonths\nended June\n30, 2026\nFinancial Measures\nGAAP Measures\nRevenue from operations(1) ₹ millions 3,228.84 11,639.00 9,429.76 7,499.60\nProfit for the year / period (2) ₹ millions 166.07 955.89 806.73 939.71\nNon-GAAP Measures\nGross Margin(3) ₹ millions 912.53 3,568.35 3,228.19 2,422.30\nGross Margin percentage(4) % 28.26% 30.66% 34.23% 32.30%\nEBITDA(5) ₹ millions 425.01 1,927.70 1,627.19 1,535.89\nEBITDA Margin(6) % 12.69% 15.90% 16.96% 20.03%\nProfit for the year / period margin(7) % 5.14% 8.21% 8.56% 12.53%\nReturn on capital employed(8) % 2.67%* 16.19% 18.75% 27.65%\nNet Debt(9) ₹ millions 4,385.72 4,387.89 3,447.83 2,599.99\nNet Working Capital Days(10) Days 55 69 86 69\nOperational Measures\nNumber of units of disposable Units in 605.44 2,032.69 1,492.43 1,236.71\nconsumer hygiene products millions\nproduced(11)\nNumber of employees (as of year / Units 792 775 571 504\nperiod end)(12)\nNumber of manufacturing lines (as Units 20 20 15 12\nof year / period end) (13)\nCapacity Utilisation (14) % 66.01% 64.89% 55.36% 63.74%\nNotes:\nOur Company acquired the entire shareholding in Solis Hygiene Private Limited on December 30, 2025, since this acquisition has been\naccounted for as a common control business combination, the Restated Consolidated Financial Information for the three months ended June\n30, 2026 and for the Fiscals 2026, 2025 and 2024 has been prepared as if Solis Hygiene Private Limited had been consolidated from the\nbeginning of the earliest period presented i.e., April 1, 2023. ",
+        "start": 1833,
+        "end": 3571
+       }
+      ]
+     },
+     {
+      "text": ". In that table, ",
+      "citations": []
+     },
+     {
+      "text": "profit for the year/period is the restated profit for the year/period",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Profit for the year/period is the restated profit for the year/period\n3. ",
+        "start": 4127,
+        "end": 4200
+       }
+      ]
+     },
+     {
+      "text": ".\n\n**Comparability note:** KAEHPL's ",
+      "citations": []
+     },
+     {
+      "text": "results of operations are included in our Restated Consolidated Statement of Profit and Loss only from the date of completion of the acquisition i.e., from December 25, 2025 through March 31, 2026 for Fiscal 2026",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Further, while the assets and liabilities of KAEHPL are included in our Restated\nConsolidated Statement of assets and liabilities as of March 31, 2026, the results of operations are included in our Restated Consolidated\nStatement of Profit and Loss only from the date of completion of the acquisition i.e., from December 25, 2025 through March 31, 2026 for\nFiscal 2026.\n",
+        "start": 3571,
+        "end": 3941
+       }
+      ]
+     },
+     {
+      "text": ". In contrast, Solis Hygiene was acquired on December 30, 2025 in a common control combination, so the restated financials are ",
+      "citations": []
+     },
+     {
+      "text": "prepared as if Solis Hygiene Private Limited had been consolidated from the beginning of the earliest period presented i.e., April 1, 2023",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Details of our KPIs as of and for the three months ended June 30, 2026 and for the Financial Years ended\nMarch 31, 2026, March 31, 2025 and March 31, 2024 are set forth below:\nMeasures Unit For the three Fiscal 2026 Fiscal 2025 Fiscal 2024\nmonths\nended June\n30, 2026\nFinancial Measures\nGAAP Measures\nRevenue from operations(1) ₹ millions 3,228.84 11,639.00 9,429.76 7,499.60\nProfit for the year / period (2) ₹ millions 166.07 955.89 806.73 939.71\nNon-GAAP Measures\nGross Margin(3) ₹ millions 912.53 3,568.35 3,228.19 2,422.30\nGross Margin percentage(4) % 28.26% 30.66% 34.23% 32.30%\nEBITDA(5) ₹ millions 425.01 1,927.70 1,627.19 1,535.89\nEBITDA Margin(6) % 12.69% 15.90% 16.96% 20.03%\nProfit for the year / period margin(7) % 5.14% 8.21% 8.56% 12.53%\nReturn on capital employed(8) % 2.67%* 16.19% 18.75% 27.65%\nNet Debt(9) ₹ millions 4,385.72 4,387.89 3,447.83 2,599.99\nNet Working Capital Days(10) Days 55 69 86 69\nOperational Measures\nNumber of units of disposable Units in 605.44 2,032.69 1,492.43 1,236.71\nconsumer hygiene products millions\nproduced(11)\nNumber of employees (as of year / Units 792 775 571 504\nperiod end)(12)\nNumber of manufacturing lines (as Units 20 20 15 12\nof year / period end) (13)\nCapacity Utilisation (14) % 66.01% 64.89% 55.36% 63.74%\nNotes:\nOur Company acquired the entire shareholding in Solis Hygiene Private Limited on December 30, 2025, since this acquisition has been\naccounted for as a common control business combination, the Restated Consolidated Financial Information for the three months ended June\n30, 2026 and for the Fiscals 2026, 2025 and 2024 has been prepared as if Solis Hygiene Private Limited had been consolidated from the\nbeginning of the earliest period presented i.e., April 1, 2023. ",
+        "start": 1833,
+        "end": 3571
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "**Fiscal 2026 (year ended March 31, 2026), per the RHP:**\n\n- **Revenue from operations: ₹11,639.00 million.** Revenue from operations increased by 23.43% from ₹9,429.76 million in Fiscal 2025 to ₹11,639.00 million in Fiscal 2026.\n- **Restated profit for the year: ₹955.89 million.** Our restated profit for the year after tax increased by 18.49% from ₹806.73 million in Fiscal 2025 to ₹955.89 million in Fiscal 2026.\n\nThe same figures appear in the KPI table for the Financial Years ended March 31, 2026, March 31, 2025 and March 31, 2024. In that table, profit for the year/period is the restated profit for the year/period.\n\n**Comparability note:** KAEHPL's results of operations are included in our Restated Consolidated Statement of Profit and Loss only from the date of completion of the acquisition i.e., from December 25, 2025 through March 31, 2026 for Fiscal 2026. In contrast, Solis Hygiene was acquired on December 30, 2025 in a common control combination, so the restated financials are prepared as if Solis Hygiene Private Limited had been consolidated from the beginning of the earliest period presented i.e., April 1, 2023.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 26809,
+     "outputTokens": 5448
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "At what price were equity shares allocated to anchor investors?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**Answer:** Equity shares were allocated to anchor investors at 111.00 per Equity Share. ",
+      "citations": []
+     },
+     {
+      "text": "The anchor allocation filing shows a Bid price / Anchor Investor Allocation Price of 111.00 per Equity Share on every allocation row on the attached page. That covers rows 9 to 13 of the full anchor list and all 11 mutual fund schemes.",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "THE WEALTH COMPANY MUTUAL FUND - THE 315,351 1.46% 111.00 35,003,961.0\n9. WEALTH COMPANY MULTI ASSET ALLOCATION\nFUND\nTHE WEALTH COMPANY MUTUAL FUND - THE 135,131 0.63% 111.00 14,999,541.0\n10.\nWEALTH COMPANY SMALLCAP FUND\nICICI PRUDENTIAL RETIREMENT FUND-HYBRID 1,169,370 5.42% 111.00 129,800,070.0\n11.\nAGGRESSIVE PLAN\n12. ICICI PRUDENTIAL ELSS - TAX SAVER FUND 1,933,740 8.96% 111.00 214,645,140.0\n13. iSIF EQUITY LONG-SHORT FUND 494,775 2.29% 111.00 54,920,025.0\nTotal 2,15,87,837 100.00% 2,39,62,49,907\nOut of the total allocation of 2,15,87,837 Equity Shares to the Anchor Investors, 1,75,40,132 Equity Shares (i.e., 81.25%\nof the total allocation to Anchor Investors) were allocated to 6 domestic mutual funds, which have applied through a\ntotal of 11 schemes. ",
+        "start": 0,
+        "end": 765
+       },
+       {
+        "documentIndex": 5,
+        "citedText": "of Equity No of Bid price / Total Amount\nShares Equity Anchor Allocated at the Anchor\nallocated shares Investor Investor Allocation Price\nAllocated Allocation on Application ( )\nas a% of Price\nAnchor ( per\nInvestor Equity\nPortion Share)\n1. SBI MULTICAP FUND 8,095,005 37.50% 111.00 898,545,555.00\nSUNDARAM MUTUAL FUND A/C SUNDARAM 2,023,785 9.37% 111.00 224,640,135.00\n2.\nSMALL CAP FUND\nEDELWIESS TRUSTEESHIP CO LTD A/C- 630,585 2.92% 111.00 69,994,935.00\n3. EDELWEISS MUTUAL FUND A/C EDELWEISS\nEQUITY SAVINGS FUND\nEDELWIESS TRUSTEESHIP CO LTD A/C- 1,393,200 6.45% 111.00 154,645,200.00\n4. EDELWEISS MUTUAL FUND A/C EDELWEISS\nRECENTLY LISTED IPO FUND\n5. BAJAJ FINSERV LARGE & MID CAP FUND 899,505 4.17% 111.00 99,845,055.00\n6. BAJAJ FINSERV CONSUMPTION FUND 449,685 2.08% 111.00 49,915,035.00\nTHE WEALTH COMPANY MUTUAL FUND - THE 315,351 1.46% 111.00 35,003,961.00\n7. WEALTH COMPANY MULTI ASSET\nALLOCATION FUND\nTHE WEALTH COMPANY MUTUAL FUND - THE 135,131 0.63% 111.00 14,999,541.00\n8.\nWEALTH COMPANY SMALLCAP FUND\nICICI PRUDENTIAL RETIREMENT FUND-HYBRID 1,169,370 5.42% 111.00 129,800,070.00\n9.\nAGGRESSIVE PLAN\n10. ICICI PRUDENTIAL ELSS - TAX SAVER FUND 1,933,740 8.96% 111.00 214,645,140.00\n11. iSIF EQUITY LONG-SHORT FUND 494,775 2.29% 111.00 54,920,025.00\nTotal 17,540,132 81.25% 1,946,954,652.00\nSwara Baby Products Ltd. CIN: U36999MP2016PLC068986\n(formerly known as Swara Baby Products Pvt. ",
+        "start": 880,
+        "end": 2277
+       }
+      ]
+     },
+     {
+      "text": "\n\n- **Size of the anchor allocation:** ",
+      "citations": []
+     },
+     {
+      "text": "2,15,87,837 Equity Shares were allocated to Anchor Investors in total. Of these, 1,75,40,132 Equity Shares (i.e., 81.25% of the total allocation to Anchor Investors) went to 6 domestic mutual funds through 11 schemes. The total amount is printed as 2,39,62,49,907",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "ICICI PRUDENTIAL ELSS - TAX SAVER FUND 1,933,740 8.96% 111.00 214,645,140.0\n13. iSIF EQUITY LONG-SHORT FUND 494,775 2.29% 111.00 54,920,025.0\nTotal 2,15,87,837 100.00% 2,39,62,49,907\nOut of the total allocation of 2,15,87,837 Equity Shares to the Anchor Investors, 1,75,40,132 Equity Shares (i.e., 81.25%\nof the total allocation to Anchor Investors) were allocated to 6 domestic mutual funds, which have applied through a\ntotal of 11 schemes. ",
+        "start": 322,
+        "end": 765
+       }
+      ]
+     },
+     {
+      "text": ", but no unit is shown on the attached page.\n- **Allocation price vs. final price:** ",
+      "citations": []
+     },
+     {
+      "text": "The RHP says the Anchor Investor Allocation Price is decided by the Company in consultation with the BRLMs on the Anchor Investor Bid/Offer Date",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The Anchor Investor Allocation Price shall be decided by our\nCompany in consultation with the BRLMs on the Anchor Investor Bid/Offer Date\nAnchor Investor Application The application form used by an Anchor Investor to make a Bid in the Anchor Investor\nForm Portion and which will be considered as an application for Allotment in terms of the\nrequirements specified under the SEBI ICDR Regulations and this Red Herring Prospectus\nand the Prospectus\nAnchor Investor Bid/Offer The day, being one Working Day prior to the Bid/ Offer Opening Date, on which Bids by\nDate Anchor Investors shall be submitted, prior to and after which the Book Running Lead\nManagers will not accept any Bids from the Anchor Investors, and allocation to the Anchor\nInvestors shall be completed\nAnchor Investor Offer Price The final price at which the Equity Shares will be Allotted to the Anchor Investors in terms\nof this Red Herring Prospectus and the Prospectus which will be a price equal to or higher\nthan the Offer Price but not higher than the Cap Price. ",
+        "start": 428,
+        "end": 1463
+       }
+      ]
+     },
+     {
+      "text": ", which is ",
+      "citations": []
+     },
+     {
+      "text": "Tuesday, December 1, 2026",
+      "citations": [
+       {
+        "documentIndex": 9,
+        "citedText": ": INM000011021\nBID/ OFFER PROGRAMME\nTUESDAY, BID/ OFFER OPENS ON WEDNESDAY, BID/ OFFER CLOSES ON FRIDAY, DECEMBER 4,\nANCHOR INVESTOR BID/OFFER DATE DECEMBER 1, DECEMBER 2, 2026 2026#\n2026\n# UPI mandate end time and date shall be at 5:00 p.m. on the Bid/Offer Closing Date.",
+        "start": 13581,
+        "end": 13853
+       }
+      ]
+     },
+     {
+      "text": ".\n  - ",
+      "citations": []
+     },
+     {
+      "text": "Shares are finally Allotted to Anchor Investors at the Anchor Investor Offer Price. That price will be equal to or higher than the Offer Price but not higher than the Cap Price.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The Anchor Investor Allocation Price shall be decided by our\nCompany in consultation with the BRLMs on the Anchor Investor Bid/Offer Date\nAnchor Investor Application The application form used by an Anchor Investor to make a Bid in the Anchor Investor\nForm Portion and which will be considered as an application for Allotment in terms of the\nrequirements specified under the SEBI ICDR Regulations and this Red Herring Prospectus\nand the Prospectus\nAnchor Investor Bid/Offer The day, being one Working Day prior to the Bid/ Offer Opening Date, on which Bids by\nDate Anchor Investors shall be submitted, prior to and after which the Book Running Lead\nManagers will not accept any Bids from the Anchor Investors, and allocation to the Anchor\nInvestors shall be completed\nAnchor Investor Offer Price The final price at which the Equity Shares will be Allotted to the Anchor Investors in terms\nof this Red Herring Prospectus and the Prospectus which will be a price equal to or higher\nthan the Offer Price but not higher than the Cap Price. ",
+        "start": 428,
+        "end": 1463
+       }
+      ]
+     },
+     {
+      "text": "\n  - ",
+      "citations": []
+     },
+     {
+      "text": "Any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price is payable by the pay-in date indicated in the CAN.",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "(4)\nFull Bid Amount shall be payable by the Anchor Investors at the time of submission of the Anchor Investor Application Forms provided\nthat any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price shall be payable by the Anchor\nInvestor pay-in date as indicated in the CAN. ",
+        "start": 3489,
+        "end": 3804
+       }
+      ]
+     },
+     {
+      "text": "\n- **Not on these pages:**\n  - The currency symbol in the price column header is blank in the extracted text.\n  - The full anchor list on the attached page starts at row 9, and the earlier rows are not attached. So the price for anchor investors other than the mutual fund schemes cannot be read directly.\n  - The price band and the final Offer Price are not on the attached pages.",
+      "citations": []
+     }
+    ],
+    "text": "**Answer:** Equity shares were allocated to anchor investors at 111.00 per Equity Share. The anchor allocation filing shows a Bid price / Anchor Investor Allocation Price of 111.00 per Equity Share on every allocation row on the attached page. That covers rows 9 to 13 of the full anchor list and all 11 mutual fund schemes.\n\n- **Size of the anchor allocation:** 2,15,87,837 Equity Shares were allocated to Anchor Investors in total. Of these, 1,75,40,132 Equity Shares (i.e., 81.25% of the total allocation to Anchor Investors) went to 6 domestic mutual funds through 11 schemes. The total amount is printed as 2,39,62,49,907, but no unit is shown on the attached page.\n- **Allocation price vs. final price:** The RHP says the Anchor Investor Allocation Price is decided by the Company in consultation with the BRLMs on the Anchor Investor Bid/Offer Date, which is Tuesday, December 1, 2026.\n  - Shares are finally Allotted to Anchor Investors at the Anchor Investor Offer Price. That price will be equal to or higher than the Offer Price but not higher than the Cap Price.\n  - Any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price is payable by the pay-in date indicated in the CAN.\n- **Not on these pages:**\n  - The currency symbol in the price column header is blank in the extracted text.\n  - The full anchor list on the attached page starts at row 9, and the earlier rows are not attached. So the price for anchor investors other than the mutual fund schemes cannot be read directly.\n  - The price band and the final Offer Price are not on the attached pages.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 37378,
+     "outputTokens": 19609
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the face value of each equity share?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "**The face value is ₹ 2 per Equity Share.** The RHP (S1) states that ",
+      "citations": []
+     },
+     {
+      "text": "the face value of each Equity Share is ₹ 2 each",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Face Value, Offer Price and Price Band\nThe face value of each Equity Share is ₹ 2 each and the Offer Price at the lower end of the Price Band is ₹ [●] per\nEquity Share and at the higher end of the Price Band is ₹ [●] per Equity Share. ",
+        "start": 2550,
+        "end": 2785
+       }
+      ]
+     },
+     {
+      "text": ".\n\n- **Background:** ",
+      "citations": []
+     },
+     {
+      "text": "Under a Board resolution and a special resolution passed by the Shareholders in extraordinary general meeting, each dated January 14, 2026, the Company sub-divided its equity shares of face value of ₹10 each to Equity Shares of face value of ₹2 each",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Enterprises*\nDecember 30, Preferential cum Allotment of 531,928 equity shares to Udit 7,092,200 36,642,712 366,427,120.00 10.00 150.00 Other than\n2025 Private Placement Alok Birla, 265,964 equity shares to Chandni cash(2)\nBirla, 265,964 equity shares to Sangita Birla,\n401,606 equity shares to Pratiik Kammble\nand 5,626,738 equity shares to Brainbees\nSolutions Limited\nPursuant to a Board resolution and a special resolution passed by the Shareholders in extraordinary general meeting each dated January 14, 2026, our Company has sub-divided its equity shares\nof face value of ₹10 each to Equity Shares of face value of ₹2 each. ",
+        "start": 925,
+        "end": 1554
+       }
+      ]
+     },
+     {
+      "text": ". As a result, ",
+      "citations": []
+     },
+     {
+      "text": "the issued, subscribed, and paid-up equity share capital was sub-divided from 36,642,712 equity shares of face value of ₹10 each to 183,213,560 Equity Shares of face value of ₹2 each",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Accordingly, the issued, subscribed, and paid-up equity share capital\nof our Company was sub-divided from 36,642,712 equity shares of face value of ₹10 each to 183,213,560 Equity Shares of face value of ₹2 each\nJanuary 19, Bonus Issue in the Allotment of 46,771,595 Equity Shares to 61,071,187 244,284,747 488,569,494 2.00 N.A. ",
+        "start": 1791,
+        "end": 2119
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Other documents agree:**\n  - The price band advertisement (S6) states that ",
+      "citations": []
+     },
+     {
+      "text": "the face value of the Equity Shares is 2 each and the Offer Price is 52.50 times the face value at the Floor Price and 55.50 times the face value at the Cap Price",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "span days\n(“Primary Issuance”) are as follows:\ni\nThe Price Band Floor Price and the Offer Price will be determined by our Company in consultation with the BRLMs, on the basis of assessment of market demand for the\nEquity Shares offered in the Offer through the Book Building Process and on the basis of the qualitative and quantitative factors as described below, The face value of the\nEquity Shares is ¥ 2 each and the Offer Price Is 52.50 times the face value at the Floor Price and 55.50 times the face value at the Cap Price. ",
+        "start": 3544,
+        "end": 4074
+       }
+      ]
+     },
+     {
+      "text": ". In the extracted text the currency symbol appears as \"¥\".\n  - The anchor allocation filing (S3) refers to ",
+      "citations": []
+     },
+     {
+      "text": "equity shares of face value of 2 each",
+      "citations": [
+       {
+        "documentIndex": 9,
+        "citedText": "December 01, 2026\nTo,\nGeneral Manager Vice President\nDepartment of Listing Operations MSD - Non-Continuous Markets Group\nBSE Limited, National Stock Exchange of India Limited,\nP J Towers, Dalal Street, Exchange Plaza, Bandra Kurla Complex\nMumbai - 400001, Bandra (East), Mumbai - 400051\nMaharashtra, India Maharashtra, India\nSub: Initial public offering of equity shares of face value of 2 each (the Equity Shares and such offering,\nthe Offer) of Swara Baby Products Limited (\"Company\")\nDear Sir / Madam,\nThe Board of Directors of the Company at its meeting held on December 01, 2026, in consultation with the book\nrunning lead managers to the Offer, namely, JM Financial Limited and Avendus Capital Private Limited (together,\nBook Running Lead Managers), have finalized allocation of 2,15,87,837 Equity Shares, to Anchor Investors at\nAnchor Investor Allocation Price of 111 per Equity Share (including share premium of 109 per Equity Share) in the\nfollowing manner:\nSr. No. ",
+        "start": 0,
+        "end": 981
+       }
+      ]
+     },
+     {
+      "text": ". No currency symbol appears in its extracted text.\n- **Placeholders in the RHP:** In the bid-terms table on RHP page 525, ",
+      "citations": []
+     },
+     {
+      "text": "some cells read \"face value of ₹ 2 each\" while others still show \"face value of ₹ [●] each\"",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Particulars Eligible Employees QIBs(1) NIIs RIIs\nMinimum Bid [●] Equity Shares of Such number of Equity For NIIs applying under [●] Equity Shares of\nface value of ₹ 2 each Shares in multiples of one-third of the Non- face value of ₹ [●] each\n[●] Equity Shares of Institutional Portion (with\nface value of ₹ [●] each, application size of more\nsuch that the Bid than ₹200,000.00 and up\nAmount exceeds ₹ to ₹1,000,000.00) such\n200,000.00 number of Equity Shares\nin multiples of [●] Equity\nShares of face value of ₹\n[●] each, such that the Bid\nAmount exceeds ₹\n200,000.00. ",
+        "start": 0,
+        "end": 569
+       }
+      ]
+     },
+     {
+      "text": ". These are unfilled placeholders, not a different figure.",
+      "citations": []
+     }
+    ],
+    "text": "**The face value is ₹ 2 per Equity Share.** The RHP (S1) states that the face value of each Equity Share is ₹ 2 each.\n\n- **Background:** Under a Board resolution and a special resolution passed by the Shareholders in extraordinary general meeting, each dated January 14, 2026, the Company sub-divided its equity shares of face value of ₹10 each to Equity Shares of face value of ₹2 each. As a result, the issued, subscribed, and paid-up equity share capital was sub-divided from 36,642,712 equity shares of face value of ₹10 each to 183,213,560 Equity Shares of face value of ₹2 each.\n- **Other documents agree:**\n  - The price band advertisement (S6) states that the face value of the Equity Shares is 2 each and the Offer Price is 52.50 times the face value at the Floor Price and 55.50 times the face value at the Cap Price. In the extracted text the currency symbol appears as \"¥\".\n  - The anchor allocation filing (S3) refers to equity shares of face value of 2 each. No currency symbol appears in its extracted text.\n- **Placeholders in the RHP:** In the bid-terms table on RHP page 525, some cells read \"face value of ₹ 2 each\" while others still show \"face value of ₹ [●] each\". These are unfilled placeholders, not a different figure.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 28505,
+     "outputTokens": 9279
+    }
+   }
+  }
+ ]
+}
