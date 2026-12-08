@@ -19,9 +19,9 @@ Each entry has the expected value, the file and page, and an *evidence* string t
 
 A value counts as correct only if it equals the gold value exactly (money in rupees, percentages as percent numbers, dates as ISO dates). A second check confirms that the value cites the page the source hierarchy should use. When the same figure is printed in several documents, the gold entry lists the accepted alternatives.
 
-The gold set also records one known OCR misread. The Jansatta (Hindi) advertisement prints an average peer P/E of 81.62, and OCR reads it as 84.62. The page image confirms 81.62. The test expects that reading to be set aside as a misread, because the RHP, read from its text layer, states 81.62. It must not become a conflict, and it must not be used.
+The gold set also records one known OCR misread. The Jansatta (Hindi) advertisement prints an average peer P/E of 81.62, and OCR reads it as 8.62 (84.62 before the OCR change in section 11). The page image confirms 81.62. The test expects that reading to be set aside as a misread, because the RHP, read from its text layer, states 81.62. It must not become a conflict, and it must not be used.
 
-The Kannada edition (Vishwavani) is read with Kannada and English OCR; the advertisement in it is printed in English. It prints the same P/E at the cap and floor (78.83 and 74.89, checked on the page image). Its OCR readings of these two figures have a higher confidence than those of the Financial Express edition, so the two values now cite the Vishwavani page, and their gold entries list it as an accepted alternative.
+The Kannada edition (Vishwavani) is read with Kannada and English OCR; the advertisement in it is printed in English. It prints the same P/E at the cap and floor (78.83 and 74.89), the same offer size at the cap and floor and the same market capitalisation at the cap, all checked on the page image. Where its OCR reading of one of these figures has a higher confidence than the Financial Express reading, the value cites the Vishwavani page, so the gold entries of these five values list it as an accepted alternative.
 
 **Result: 102/102 values read correctly, 102/102 citing the expected page.**
 
@@ -60,7 +60,7 @@ The Mainboard template has 16 applicable sections. A section counts as filled wh
 There is no measured baseline from the bank's desk, so the gain is an estimate with stated assumptions. The report prints the assumptions, and they can be changed on the command line.
 
 - **Done by hand:** finding, entering and noting the page of each value (2 minutes × 323); building and checking each calculation (2 minutes × 129); reading a policy clause and recording the check (6 minutes × 13); drafting each note section (15 minutes × 16). About 20 hours.
-- **With VeriIPO:** the measured machine time (6.2 minutes including OCR in the run in the report, with other apps running on the laptop), plus people working through each open exception (4 minutes × 16), approving each section (3 minutes × 16) and spot-checking 10% of the values against the page (1 minute × 33). About 2.5 hours.
+- **With VeriIPO:** the measured machine time (6.1 minutes including OCR in the run in the report, with other apps running on the laptop), plus people working through each open exception (4 minutes × 16), approving each section (3 minutes × 16) and spot-checking 10% of the values against the page (1 minute × 33). About 2.5 hours.
 
 Estimated gain: about 87%. If the manual times were half of those assumed, the gain would still be about 75%. Writing the recommendation is the analyst's work in both cases, so it is not counted.
 
@@ -88,9 +88,19 @@ The first run found a defect in VeriIPO, not in the model. Asked for the upper e
 
 A second full run in between lost its report when its last request hit a dropped connection, because the script stopped at any connection error as if the address were wrong. It now stops only if the first request fails that way; later failures are recorded, and the report and the replies are always written. All the runs, with the lost one and three debugging requests, cost about US$5 at list prices.
 
+**Effort max, 8 December 2026.** The runs above use the app's setting: adaptive thinking at effort medium. `npm run eval:ai -- --effort max` sends the same 18 requests with the model thinking as much as it chooses to (`--effort` takes low, medium, high, xhigh or max; medium is the default, as in the app). This run also used the reference case as rebuilt with the OCR change of section 11. [Report](live-model-check-max.md), [replies](live-model-check-max-replies.json).
+
+| Run | Effort | Ask | Find | Draft | Output tokens, thinking included | Time | Cost at list prices |
+|---|---|---|---|---|---|---|---|
+| After the fixes, 7 December | medium | 5/6, and the sixth lost to a dropped connection | 10/10 | 2/2 | 6,980 | 502 s | US$1.31 |
+| The six questions again, 7 December | medium | 6/6 | - | - | 3,180 | 33 s | US$0.64 |
+| Effort max, 8 December | max | 6/6 | 10/10 | 2/2 | 1,09,672 | 922 s | US$3.54 |
+
+At effort max the model wrote about 16 times as many output tokens, most of them thinking, and the run cost about 2.7 times as much, for the same score: every answer was already right at medium. These 18 requests are too easy to show what more thinking adds; that would need harder questions, such as ones whose answer is spread over several pages or has to be worked out from several tables. So the app keeps effort medium. The run took US$3.55 off the API credit balance, in line with the list-price estimate.
+
 ## 8. IPOs not used to build the engine
 
-The gold set above comes from the case the engine was built on, so it cannot show how VeriIPO does on a new IPO. Three more IPOs were used for that, in two rounds:
+The gold set above comes from the case the engine was built on, so it cannot show how VeriIPO does on a new IPO. Six more IPOs were used for that, in three rounds of gold values (A, B and D; round C checked tables):
 
 1. Collect the public documents and write the gold values by hand from the pages, before running anything (`data/gold/<case>.json`, with file, page and evidence for each value, as for Tonbo).
 2. Run `npm run holdout` once and keep that report unchanged (`docs/holdout/*-first-run.md`, read-only).
@@ -104,6 +114,9 @@ Every gold value ends as correct, wrong (presented as reliable, or flagged low-c
 | A | Crystal Crop Protection | Mainboard | 79 | 37 correct (46.8%), 4 wrong, 2 disagree, 38 missing | 78 correct (98.7%), 1 missing |
 | A | EAAA India Alternatives | Mainboard | 68 | 27 correct (39.7%), 2 wrong, 4 disagree, 35 missing | 68 correct (100%) |
 | B | Maxwell Engineering Solutions | SME | 68 | 29 correct (42.6%), 1 wrong, 1 disagree, 37 missing | 67 correct (98.5%), 1 missing; 68 (100%) after round C |
+| D | Foodlink F&B Holdings (India) | Mainboard | 71 | 62 correct (87.3%), 1 wrong, 8 missing | 71 correct (100%) |
+| D | Mahanadi Coalfields | Mainboard | 76 | 45 correct (59.2%), 3 wrong, 6 disagree, 22 missing | 75 correct (98.7%), 1 missing |
+| D | Watrana Rentals | SME | 72 | 17 correct (23.6%), 1 wrong, 1 disagree, 53 missing | 71 correct (98.6%), 1 missing |
 
 What the first runs showed: the extractors found the standard SEBI sections, but wording and layout differ more between issuers than the Tonbo case suggested. Examples: rating text in a different place, a table split across pages with no header on the second page, a combined "Basic/ Diluted EPS" row, a total row garbled by OCR, an SME issue with a market maker portion and no OFS, and dates written "March 31,2026". Most failures were missing values, which the engine reports as exceptions. Seven values were wrong on a first run; none is wrong after the fixes.
 
@@ -111,7 +124,16 @@ Round B is the better test of the round-A fixes: Maxwell was run after them and 
 
 Round C covered what the gold values cannot: tables. A table with the right totals and the wrong rows passes every automatic check, so each of the 20 tables of the four cases (selling shareholders, use of fresh issue proceeds, listed peers, anchor allocations, risk factors) was compared row by row with its page before any change. On that first reading 8 were right, 4 wrong while presented as reliable (a Tonbo cost of acquisition matched to the wrong seller, peer figures under the wrong headings for Crystal and EAAA, and EAAA's anchor names and categories), 7 missing and 1 with the wrong status. After general fixes 18 are right, Maxwell's anchor table (read from a scan, every row checked by arithmetic) is marked for a person to confirm 3 of its 9 names, and Crystal's scanned anchor table is still not stated because the rows that read add up to only 46,15,177 of the 49,98,708 shares. The same rounds brought Maxwell's anchor investor count, its last missing gold value, to 68 of 68. Two inconsistencies inside the documents are shown as exceptions and not corrected: one printed P/E in EAAA's peer table, and Maxwell's industry P/E, which matches none of the peers its RHP lists on the next page.
 
-Reports: [round A first run](holdout/round-a-first-run.md), [round A after fixes](holdout/round-a-after-fixes.md), [round B first run](holdout/round-b-first-run.md), [round B after fixes](holdout/round-b-after-fixes.md), [round C tables, first reading](holdout/round-c-tables-first-run.md), [round C tables, after fixes](holdout/round-c-tables-after-fixes.md).
+Round D, on 8 December 2026, repeated the test after all the fixes above, on three IPOs not used to build the engine: Foodlink F&B Holdings (India) and Mahanadi Coalfields (Mainboard) and Watrana Rentals (SME). Their 219 gold values were written from the pages before the first run. The first run found 124 (56.6%), with 5 values wrong while presented as reliable, 7 left as disagreements between sources and 83 missing. One price-dependent value was also wrong: Foodlink's cover prints "Fresh Issue of up to [●] Equity Shares", and the reader stated zero new shares. So the earlier fixes carried over only in part (Foodlink 87.3%, Watrana 23.6%). What failed, and the general rule now in the code:
+
+- **Document layout.** Watrana's prospectus heads its contents page "Table of Content" and writes its section titles as "SECTION - III INTRODUCTION". No section was found, so every reader that looks inside a section found nothing (11 of its 58 prospectus values). Both forms are now read. Its cover table wraps each cell over several lines ("Fresh Issue of up to" / "49,02,000 Equity Shares"), which is now read down the column, and it leaves the post-issue share count blank, which is now the pre-issue count plus the fresh issue when the document states both.
+- **Financial statements.** An Indian GAAP balance sheet that closes each side with a bare "Total" or "T O T A L": the totals that are equal on both sides in every period are total assets and total equity and liabilities, and total equity is share capital plus reserves where no line prints it. Also: an Ind AS sub-heading printed on the line of its first item ("Financial Liabilities Borrowings"); a label that wraps over several lines between two lines of figures ("Cash flows from" ... "operating activities"), which split one table into two; column headings read as one run over several columns ("September 30, 2026 September 30, 2025"); dates written "30.09.2026"; KPI labels that carry their definition ("EBITDA Margin as a percentage of Total Income"); and "Total Non-Current Assets", which is no longer taken for total assets.
+- **Issue details.** Allocation percentages under Regulation 6(2) (not less than 75% to QIBs, not more than 15% and 10% to the others); a rating agency named only by the prefix of its rating ("IND BBB+/Stable" is India Ratings and Research); the registrar's name, which a cover-table column could carry into the lead managers; the market maker named in an SME prospectus; two more wordings of the anchor bidding date; the industry P/E under "Industry Peer Group P/E ratio"; and the promoters' shareholding total under a numbered heading, skipping a share build-up table with no percentage column.
+- **Scanned advertisements and letters.** The OCR change in section 11, and rules for what OCR still gets wrong: the rupee sign read as a digit ("3181 TO 3191" for ₹181 to ₹191, repaired only when the floor and cap then equal the multiples of the face value printed in the same advertisement), a space read after a separator ("6,23,50, 956"), bars read between the figures of a total row, and two more wordings of the P/E and market capitalisation sentences. Where the same advertisement is read in several newspapers, a reading that differs by one digit from a figure that two or more other newspapers read the same way is set aside as a misread, with the reason shown. Readings further apart stay a disagreement for the reviewer.
+
+After the fixes the three cases score 217 of 219 (99.1%): Foodlink 71 of 71, Mahanadi Coalfields 75 of 76 and Watrana 71 of 72, with none wrong, no disagreement left and no price-dependent value wrong. The two missing values are anchor investor counts on scanned allocation letters. On Mahanadi Coalfields' letter, 31 rows could be checked by arithmetic and they add up to 9,25,22,357 of the 16,87,68,255 shares allocated, so the engine states neither the table nor the count and quotes that in the exception; Watrana's allocation table, on page 2 of its scanned letter, is not read at all. With all the fixes in, Tonbo is still at 102/102 and the three earlier cases at 214 of 215, so across the six IPOs not used to build the engine the score is 431 of 434 (99.3%), none wrong. As in rounds A and B, the after-fix score shows the fixes work on these documents; the first run (56.6%) is the estimate for the next new IPO.
+
+Reports: [round A first run](holdout/round-a-first-run.md), [round A after fixes](holdout/round-a-after-fixes.md), [round B first run](holdout/round-b-first-run.md), [round B after fixes](holdout/round-b-after-fixes.md), [round C tables, first reading](holdout/round-c-tables-first-run.md), [round C tables, after fixes](holdout/round-c-tables-after-fixes.md), [round D first run](holdout/round-d-first-run.md), [round D after fixes](holdout/round-d-after-fixes.md).
 
 ## 9. The case built again in the browser
 
@@ -137,9 +159,29 @@ When a reader sees a value but does not use it (a total row it cannot read, an a
 
 Three price band advertisements in regional papers were registered but not read: Tonbo's in Vishwavani (Kannada), EAAA's in Navshakti (Marathi) and Maxwell's in Financial Express Gujarati. No OCR data for these languages was bundled, so their scanned pages were not read at all. The page images show that all three print the advertisement in English under the paper's own masthead (so does Jansatta, the Hindi edition). Kannada OCR data (1.9 MB) is now bundled, and the Kannada edition is read with Kannada and English OCR. A regional edition with no data for its language is now read with English OCR; text in the regional script is still not read. Vishwavani gives 19 readings, Navshakti 15 and Financial Express Gujarati 3 (OCR read its rupee signs as "X", and its P/E sentence uses a wording the reader does not know yet; these values are read from other documents). Every figure and date agrees with the other sources and was checked on its page. No value changed and no exception was added; the values gain one more agreeing source, and the scores did not move.
 
+## 11. OCR reading accuracy
+
+Scanned pages (anchor allocation letters, newspaper advertisements, the policy extract) are read by Tesseract. Until round D, Tesseract.js ran with its default page segmentation, which reads a whole page as one uniform block of text. On a letter or an advertisement, table rules and column gaps then end up inside the text lines, and figures are misread ("7,85,304" as "7.85304", "9.24%" as "924%") or dropped.
+
+To measure it, every figure on six scanned pages from four IPOs was written down by hand from the page image: Crystal's and Foodlink's anchor allocation letters, both pages of Watrana's, Foodlink's price band advertisement and Mahanadi Coalfields' advertisement in Financial Express. That is 241 figures. Each page segmentation mode was scored on how many of them it read exactly.
+
+| Tesseract page segmentation mode | Figures read exactly | Time for the six pages |
+|---|---|---|
+| 6, one uniform block of text (the library default, used until round D) | 183 of 241 (75.9%) | 28 s |
+| 3, automatic page layout | 217 (90.0%) | 27 s |
+| **4, one column of text of variable sizes (used now)** | **222 (92.1%)** | 27 s |
+| 11, sparse text | 225 (93.4%) | 29 s |
+| 3 and 4 with the page rendered at 4,500 pixels wide instead of 2,600 | 219 and 221 | 35 s |
+
+Mode 11 read three more figures, but it breaks sentences into pieces, and the readers of anchor letters and advertisements work on sentences (the allocation date and price in a letter, the P/E and market capitalisation in an advertisement). So mode 4 is used, in the browser and on the command line alike (`src/engine/ocr/settings.ts`). A higher resolution did not help.
+
+Two faults in how OCR words become lines were fixed at the same time. Tesseract sometimes reads part of a line a second time as a line of its own (the descenders of "Capital market exposure" came back as "P P P p", and were merged into the text as "CapitalP market"); a word lying mostly inside a larger word of another line is now dropped. And words whose boxes touch ("of" ending where "net" starts) were joined without a space; the space now goes just before the next word.
+
+The 241 figures were also used to choose the mode, so 92.1% is measured on the pages it was chosen on. The end-to-end measure is the gold values: every case was parsed again with mode 4, Tonbo stayed at 102/102, and the six cases of section 8 are at 431 of 434.
+
 ## What is not measured here
 
-- More IPOs. Four cases (three Mainboard, one SME) are a small sample, and the three new ones scored under half on their first run (section 8). A new issuer's layout can still break a pattern. Such a field mostly shows up as missing, with an exception; on the first runs, 7 of 215 values were wrong.
-- OCR on other scans. The OCR readings here are checked against the page images, and readings below 0.9 confidence that disagree with a stronger source are set aside. Poorer scans will give more "low confidence" exceptions.
+- More IPOs. Seven cases (five Mainboard, two SME) are a small sample, and on their first runs the six not used to build the engine found between 23.6% and 87.3% of their hand-checked values (56.6% for the last three, run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern. Such a field mostly shows up as missing, with an exception; on the first runs, 12 of 434 values were wrong.
+- OCR on other scans. The OCR readings here are checked against the page images, and readings below 0.9 confidence that disagree with a stronger source are set aside. The page segmentation mode was chosen on six scanned pages (section 11). Poorer scans will give more "low confidence" exceptions.
 - The time estimate is not a measured study.
-- The optional language model features beyond 18 requests on one case (section 7). The checks catch a quote that is not on its page and a figure, scale or date that is not in the quote; they cannot tell whether an answer is complete, and a model can cite differently from one run to the next.
+- The optional language model features beyond the same 18 requests on one case, run at effort medium and at effort max (section 7). The checks catch a quote that is not on its page and a figure, scale or date that is not in the quote; they cannot tell whether an answer is complete, and a model can cite differently from one run to the next.

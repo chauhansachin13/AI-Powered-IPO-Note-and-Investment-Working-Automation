@@ -1,0 +1,980 @@
+{
+ "model": "claude-opus-5-5",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "ask",
+   "item": "What is the price band of the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The price band is ",
+      "citations": []
+     },
+     {
+      "text": "Rs. 665 to Rs. 700 per Equity Share",
+      "citations": [
+       {
+        "documentIndex": 10,
+        "citedText": "2 per Equity Share\nPrice Range Rs. 665 to Rs. 700 per Equity Share\nDiscount Rs. ",
+        "start": 366,
+        "end": 446
+       }
+      ]
+     },
+     {
+      "text": ", according to NSE's pre-anchor security parameters dated 12 Oct 2026. The figure comes from the exchange notice and the newspaper advertisement. The RHP itself leaves it blank.\n\n- **Employee discount (NSE notice):** There is a ",
+      "citations": []
+     },
+     {
+      "text": "Discount Rs. 65 per Equity Share offered to Eligible Employees",
+      "citations": [
+       {
+        "documentIndex": 10,
+        "citedText": "700 per Equity Share\nDiscount Rs. 65 per Equity Share offered to Eligible Employees\nLot size 21 Equity shares and in multiples thereof\nMinimum Order Size 21 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH and EMP\nSub - Categories applicable for UPI IND and EMP (upto 5 Lakhs)\nBook Running Lead Managers JM Financial Limited and IIFL Capital Services Limited\nSponsor Bank Axis Bank Limited and HDFC Bank Limited\nRegistrar to Issue KFin Technologies Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 15-Oct-2026 to 19-Oct-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 19-Oct-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 19-Oct-2026 (upto 5:00 P.M.)",
+        "start": 412,
+        "end": 1486
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Price band advertisement (Financial Express and Vishwavani, 12 Oct 2026):** Both editions give the P/E ratios ",
+      "citations": []
+     },
+     {
+      "text": "in relation to the Price Band of 665.00 to 700.00 per Equity Share",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Basic and Diluted Earnings per share for the three months ended June 30, 2026 have not been annualised convertible securities Shares issued under stock scheme and issuance of Shares to bonus\n(excluding Equity an employee option Equity pursuant a issue)\n(b) Price/Eaming (“P/E”) ratio in relation to the Price Band of ¥ 665.00 to 7 700.00 per Equity Share at face value of 72 each: during the 18 months preceding the date of the Red Herring Prospectus, where such issuance is equal to or more than 5% of the fully diluted paid-up share\ncapital of the Company in a single transaction or multiple transactions combined together over a span of rolling 30 days (“Primary Issuances”)\n3 = PIE at the Floor Price (no, of times) PIE at the Cap Price (no. ",
+        "start": 11634,
+        "end": 12380
+       },
+       {
+        "documentIndex": 5,
+        "citedText": "Basic and Diluted Eamings per share for the three months ended June 30, 2026 have not been annualised convertible securities Shares issued under stock scheme and issuance of Shares to bonus\n(excluding Equity an employee option Equity pursuant a issue)\n(0) Price/Earning (“P/E”) ratio in relation to the Price Band of X 665.00 to X 700.00 per Equity Share at face value of 32 each: during the 18 months preceding the date of the Red Herring Prospectus, where such issuance is equal to or more than 5% of the fully diluted paid-up share\ncapital of the Company in a single transaction or multiple transactions combined together over a span of rolling 30 days (“Primary Issuances”)\nPIE at the Floor Price (no. ",
+        "start": 11719,
+        "end": 12425
+       }
+      ]
+     },
+     {
+      "text": ". The rupee symbol is garbled in the scanned text.\n- **RHP dated 10 Oct 2026 (rank 1):** ",
+      "citations": []
+     },
+     {
+      "text": "The face value of each Equity Share is ₹2 and the Offer Price at the lower end of Price Band is ₹[●] per Equity Share and at the higher end of the Price Band is ₹[●] per Equity Share.",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Face Value, Offer Price, Floor Price and Price Band\nThe face value of each Equity Share is ₹2 and the Offer Price at the lower end of Price Band is ₹[●] per Equity\nShare and at the higher end of the Price Band is ₹[●] per Equity Share. ",
+        "start": 2827,
+        "end": 3063
+       }
+      ]
+     },
+     {
+      "text": " The RHP states that the ",
+      "citations": []
+     },
+     {
+      "text": "Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running Lead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running\nLead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date, in all\neditions of Financial Express (a widely circulated English national daily newspaper), all editions of Jansatta (a\nwidely circulated Hindi national daily newspaper) and Bengaluru edition of Vishwavani (a widely circulated\nKannada daily newspaper, Kannada being the regional language of Karnataka, India, where our Registered Office\nis located) and shall be made available to the Stock Exchanges for the purpose of uploading on their respective\nwebsites. ",
+        "start": 3121,
+        "end": 3793
+       }
+      ]
+     },
+     {
+      "text": " in these newspapers.\n\nNone of the attached pages shows a different band.",
+      "citations": []
+     }
+    ],
+    "text": "The price band is Rs. 665 to Rs. 700 per Equity Share, according to NSE's pre-anchor security parameters dated 12 Oct 2026. The figure comes from the exchange notice and the newspaper advertisement. The RHP itself leaves it blank.\n\n- **Employee discount (NSE notice):** There is a Discount Rs. 65 per Equity Share offered to Eligible Employees.\n- **Price band advertisement (Financial Express and Vishwavani, 12 Oct 2026):** Both editions give the P/E ratios in relation to the Price Band of 665.00 to 700.00 per Equity Share. The rupee symbol is garbled in the scanned text.\n- **RHP dated 10 Oct 2026 (rank 1):** The face value of each Equity Share is ₹2 and the Offer Price at the lower end of Price Band is ₹[●] per Equity Share and at the higher end of the Price Band is ₹[●] per Equity Share. The RHP states that the Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running Lead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date in these newspapers.\n\nNone of the attached pages shows a different band.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 32351,
+     "outputTokens": 10603
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the minimum bid lot, in equity shares?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The minimum bid lot is **21 Equity Shares**. This figure comes from the NSE issue information, not the RHP.\n\n- **NSE notices:** Both the pre-anchor (2026-10-12) and post-anchor (2026-10-14) versions state ",
+      "citations": []
+     },
+     {
+      "text": "Lot size 21 Equity shares and in multiples thereof Minimum Order Size 21 Equity Shares",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "65 per Equity Share offered to Eligible Employees\nLot size 21 Equity shares and in multiples thereof\nMinimum Order Size 21 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH and EMP\nSub - Categories applicable for UPI IND and EMP (upto 5 Lakhs)\nBook Running Lead Managers JM Financial Limited and IIFL Capital Services Limited\nSponsor Bank Axis Bank Limited and HDFC Bank Limited\nRegistrar to Issue KFin Technologies Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 15-Oct-2026 to 19-Oct-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 19-Oct-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 19-Oct-2026 (upto 5:00 P.M.)",
+        "start": 446,
+        "end": 1486
+       },
+       {
+        "documentIndex": 6,
+        "citedText": "65 per Equity Share offered to Eligible Employees\nLot size 21 Equity shares and in multiples thereof\nMinimum Order Size 21 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH and EMP\nSub - Categories applicable for UPI IND and EMP (upto 5 Lakhs)\nBook Running Lead Managers JM Financial Limited and IIFL Capital Services Limited\nSponsor Bank Axis Bank Limited and HDFC Bank Limited\nRegistrar to Issue KFin Technologies Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 15-Oct-2026 to 19-Oct-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 19-Oct-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 19-Oct-2026 (upto 5:00 P.M.)",
+        "start": 504,
+        "end": 1544
+       }
+      ]
+     },
+     {
+      "text": ".\n- **RHP:** The RHP ranks higher, but it leaves the number blank. Its Offer Structure table shows ",
+      "citations": []
+     },
+     {
+      "text": "Bid Lot [●] Equity Shares of face value of ₹2 each and in multiples of [●] Equity Shares of face value of ₹2 each thereafter",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Minimum Bid [●] Equity Shares of Such number of Such number of [●] Equity Shares of\nface value of ₹2 each Equity Shares of face Equity Shares of face face value ₹2 each\n(3) value of ₹2 each and value ₹2 each and in\nin multiples of [●] multiples of [●]\nEquity Shares of face Equity Shares of face\nvalue of ₹2 each so value ₹2 each so that\nthat the Bid Amount the Bid Amount\nexceeds ₹0.20 million exceeds ₹0.20 million\nMaximum Bid Such number of Such number of Such number of Such number of\nEquity Shares of face Equity Shares of face Equity Shares of face Equity Shares of face\nvalue of ₹2 each in value ₹2 each in value of ₹2 each in value of ₹2 each in\nmultiples of [●] multiples of [●] multiples of [●] multiples of [●]\nEquity Shares of face Equity Shares of face Equity Shares of face Equity Shares of face\nvalue ₹2 each so that value of ₹2 each so value of ₹2 each so value ₹2 each so that\nthe maximum Bid that the Bid does not that the Bid does not the Bid Amount does\nAmount by each exceed the size of the exceed the size of the not exceed ₹0.20\nEligible Employee in Net Offer, excluding Net Offer (excluding million\nthis portion does not the Anchor Portion, the QIB Portion),\nexceed ₹0.50 million subject to applicable subject to applicable\nlimits to each Bidder limits to each Bidder\nMode of Allotment Compulsorily in dematerialised form\nBid Lot [●] Equity Shares of face value of ₹2 each and in multiples of [●] Equity Shares of face value of\n₹2 each thereafter\nAllotment Lot A minimum of [●] Equity Shares of face value of ₹2 each and thereafter in multiples of one Equity\nShare of face value of ₹2 each for QIBs and RIBs. ",
+        "start": 329,
+        "end": 1962
+       }
+      ]
+     },
+     {
+      "text": ". It also states that ",
+      "citations": []
+     },
+     {
+      "text": "the Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running Lead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "The Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running\nLead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date, in all\neditions of Financial Express (a widely circulated English national daily newspaper), all editions of Jansatta (a\nwidely circulated Hindi national daily newspaper) and Bengaluru edition of Vishwavani (a widely circulated\nKannada daily newspaper, Kannada being the regional language of Karnataka, India, where our Registered Office\nis located) and shall be made available to the Stock Exchanges for the purpose of uploading on their respective\nwebsites. ",
+        "start": 3121,
+        "end": 3793
+       }
+      ]
+     },
+     {
+      "text": ".\n\nThe price band newspaper advertisement is not among the attached pages, so I can't check the 21-share figure against it.",
+      "citations": []
+     }
+    ],
+    "text": "The minimum bid lot is **21 Equity Shares**. This figure comes from the NSE issue information, not the RHP.\n\n- **NSE notices:** Both the pre-anchor (2026-10-12) and post-anchor (2026-10-14) versions state Lot size 21 Equity shares and in multiples thereof Minimum Order Size 21 Equity Shares.\n- **RHP:** The RHP ranks higher, but it leaves the number blank. Its Offer Structure table shows Bid Lot [●] Equity Shares of face value of ₹2 each and in multiples of [●] Equity Shares of face value of ₹2 each thereafter. It also states that the Price Band and the minimum Bid Lot will be decided by our Company, in consultation with the Book Running Lead Managers, and will be advertised, at least two Working Days prior to the Bid/ Offer Opening Date.\n\nThe price band newspaper advertisement is not among the attached pages, so I can't check the 21-share figure against it.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 17491,
+     "outputTokens": 3047
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What were the revenue from operations and the restated profit for the year in fiscal 2026?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "For **Fiscal 2026 (year ended March 31, 2026)**, the RHP reports:\n\n- **Revenue from operations:** ",
+      "citations": []
+     },
+     {
+      "text": "₹3,626.48 million",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The table below sets forth certain financial information for the three months ended June 30, 2026 and Fiscals\n2026, 2025 and 2024, respectively:\nParticulars Unit As of/ For the three months As of/ For the year ended March 31,\nended June 30,\n2026 2026 2025 2024\nRevenue from ₹ million 360.08 3,626.48 4,690.80 4,281.89\nOperations(1)\nRevenue % NA (22.69) 9.55 342.22\nGrowth(2)\nGross Profit(3) ₹ million 135.78 1,851.26 2,644.69 2,082.60\nGross Profit % 37.71 51.05 56.38 48.64\nMargin (4)\nEBITDA(5) ₹ million (130.37) 1,046.18 1,390.64 1,123.24\nEBITDA % (36.21) 28.85 29.65 26.23\nMargin(6)\nPAT(7) ₹ million (177.37) 508.80 727.57 685.43\nPAT Margin(8) % (47.52) 13.75 15.34 15.87\nROCE %(9) % (4.31)* 14.54 27.41 67.76\nROE %(10) % (3.25)* 9.75 20.20 52.72\nNet Tangible Times 1.48* 14.62 19.16 89.45\nFixed Asset\nTurnover (x)(11)\nWorking Capital No of Days Refer Note 1# 517 280 152\nDays(12)\n* Not Annualized for the period ended June 30, 2026.\n",
+        "start": 533,
+        "end": 1470
+       }
+      ]
+     },
+     {
+      "text": "\n- **Restated profit for the year:** ",
+      "citations": []
+     },
+     {
+      "text": "₹508.80 million, compared with ₹727.57 million in Fiscal 2025",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Restated profit for the year\nFor the reasons discussed above, our profit for the year was ₹ 508.80 million in Fiscal 2026 as compared to ₹\n727.57 million in Fiscal 2025.\n",
+        "start": 0,
+        "end": 170
+       }
+      ]
+     },
+     {
+      "text": "\n\nBoth figures are on a restated consolidated basis. ",
+      "citations": []
+     },
+     {
+      "text": "Revenue from Operations means the Revenue from Operations for the year / period as appears in the Restated Consolidated Financial Statements",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Notes:\n1) Revenue from Operations means the Revenue from Operations for the year / period as appears in the Restated Consolidated Financial\nStatements.\n",
+        "start": 2225,
+        "end": 2377
+       }
+      ]
+     },
+     {
+      "text": ", and ",
+      "citations": []
+     },
+     {
+      "text": "PAT is Restated Profit for the year, net of tax as per Restated Consolidated Financial Statements",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "7) PAT is Restated Profit for the year, net of tax as per Restated Consolidated Financial Statements.\n",
+        "start": 3108,
+        "end": 3210
+       }
+      ]
+     },
+     {
+      "text": ".\n\nThe same tables also have a separate column for the three months ended June 30, 2026. That column is not Fiscal 2026. It shows ",
+      "citations": []
+     },
+     {
+      "text": "revenue from operations of ₹360.08 million and restated profit of ₹(177.37) million",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Particulars Three months ended Fiscal\nJune 30,\n2026 2026 2025 2024\n(₹ million, unless otherwise stated)\nProfit before exceptional items (I) (237.48) 699.59 1,000.41 949.55\nOther income (II) 13.16 72.91 53.10 37.07\nFinance costs (III) 36.36 106.16 177.42 76.81\nDepreciation and amortization expense (IV) 83.91 313.35 265.91 133.95\nEBITDA (V = I-II+III+IV) (130.37) 1,046.18 1,390.64 1,123.24\nRevenue from operations (VI) 360.08 3,626.48 4,690.80 4,281.89\nEBITDA Margin (%) (VII) = (V/VI) (36.21) 28.85 29.65 26.23\nReconciliation for Restated Profit for the Year to Profit After Tax Margin (PAT Margin)\nThe table below reconciles restated profit for the year to PAT Margin:\nParticulars Three months ended Fiscal\nJune 30,\n2026 2026 2025 2024\n(₹ million, unless otherwise stated)\nRestated profit for the year (I) (177.37) 508.80 727.57 685.43\nTotal Income (II) 373.24 3,699.39 4,743.90 4,318.96\nPAT Margin (%) (III = I/II) (47.52) 13.75 15.34 15.87\nReconciliation for Total Borrowings to Net Debt and Net Debt to EBITDA\nThe table below reconciles total borrowings to Net Debt and Net Debt to EBITDA.\n",
+        "start": 412,
+        "end": 1508
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "For **Fiscal 2026 (year ended March 31, 2026)**, the RHP reports:\n\n- **Revenue from operations:** ₹3,626.48 million\n- **Restated profit for the year:** ₹508.80 million, compared with ₹727.57 million in Fiscal 2025\n\nBoth figures are on a restated consolidated basis. Revenue from Operations means the Revenue from Operations for the year / period as appears in the Restated Consolidated Financial Statements, and PAT is Restated Profit for the year, net of tax as per Restated Consolidated Financial Statements.\n\nThe same tables also have a separate column for the three months ended June 30, 2026. That column is not Fiscal 2026. It shows revenue from operations of ₹360.08 million and restated profit of ₹(177.37) million.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24368,
+     "outputTokens": 5235
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "At what price were equity shares allocated to anchor investors?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "Anchor Investors were allocated shares at an **Anchor Investor Allocation Price of ₹700.00/- per Equity Share**.\n\n- **Allocation:** ",
+      "citations": []
+     },
+     {
+      "text": "The Board, at its meeting held on October 14, 2026, in consultation with JM Financial Limited and IIFL Capital Services Limited (the BRLMs), finalized the allocation of 36,48,013 Equity Shares in aggregate to Anchor Investors at the Anchor Investor Allocation Price of ₹700.00/- per Equity Share (including share premium of ₹ 698.00/- per Equity Share).",
+      "citations": [
+       {
+        "documentIndex": 6,
+        "citedText": "Dear Sir/ Madam,\nThe Board of Directors of our Company at their meeting held on October 14, 2026, in consultation with JM Financial\nLimited and IIFL Capital Services Limited (formerly known as IIFL Securities Limited) (collectively, the “BRLMs”),\nhas finalized the allocation of 36,48,013 Equity Shares in aggregate, to Anchor Investors at the Anchor Investor\nAllocation Price of ₹700.00/- per Equity Share (including share premium of ₹ 698.00/- per Equity Share) in the\nfollowing manner:\nBid Price /\nNo. ",
+        "start": 486,
+        "end": 991
+       }
+      ]
+     },
+     {
+      "text": "\n- **Total:** ",
+      "citations": []
+     },
+     {
+      "text": "The allocation table totals 36,48,013 Equity Shares (100.00%), with a total amount of ₹2,55,36,09,100.00 allocated at the Anchor Investor Allocation Price.",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "of Equity\nAnchor Total Amount\nShares Allocated\nS. No. of Equity Investor Allocated at the\nName of the Anchor Investor as a % of\nNo. Shares allocated Allocation Anchor Investor\nAnchor Investor\nPrice (₹ per Allocation Price (₹)\nPortion\nEquity Share)\nAXIS MAX LIFE INSURANCE\nLIMITED A/C -\n39. ",
+        "start": 64,
+        "end": 354
+       },
+       {
+        "documentIndex": 1,
+        "citedText": "71,461 1.96% 700.00 5,00,22,700.00\n- ALLIANZ INDIA EQUITY\nTOTAL 36,48,013 100.00% 2,55,36,09,100.00\nOut of the total allocation of 36,48,013 Equity Shares to the Anchor Investors, 21,05,565 Equity Shares (i.e. ",
+        "start": 773,
+        "end": 983
+       }
+      ]
+     },
+     {
+      "text": "\n- **Allocation price vs. final price:** The allocation price is not necessarily the final price. The RHP defines the Anchor Investor Offer Price as ",
+      "citations": []
+     },
+     {
+      "text": "the final price at which the Equity Shares of face value of ₹2 each will be Allotted to Anchor Investors, which price will be equal to or higher than the Offer Price but not higher than the Cap Price",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "Term Description\nCommittee Corporate Governance – Board Committees – Risk Management Committee” on page 312\nSelling Shareholder(s) Collectively, Promoter Selling Shareholders, Promoter Group Selling Shareholder, Investor\nSelling Shareholders and Other Selling Shareholders\nSenior Management Senior management of our Company in terms of Regulation 2(1)(bbbb) of the SEBI ICDR\nRegulations, and as disclosed in “Our Management – Key Managerial Personnel and Senior\nManagement - Senior Management” on page 315\nShareholder(s) The holders of equity shares of our Company, from time to time\nShareholders’ Agreement Subscription and restated shareholders’ agreement dated February 6, 2025 entered into\nbetween our Company, HBL Engineering Limited, our Promoters, CEAQ Singapore, CEAQ\nIndia, Timothy Guy Mitchell, Serial Innovations Employee Stock Option Trust, Artiman\nPartners LLC, Artiman Ventures Select 2014 L.P., Artiman Ventures Select 2014 Principals\nFund L.P., Amit Dilip Shah (as registered owner for Amit Shah Family Trust as the beneficial\nowner), Ramesh Radhakrishnan, Meghaa Karnani (as registered owner for Palita Associates\nas the beneficial owner), SSV Advisory Services LLP, Vinimaya Advisory LLP,\nTiruvidaimarudhur Srivatsan Sivashankar and Meera Sivashankar, Neville Manuel Fernandes\nand Mellita Fernandes, Nitin Agarwal (HUF), Anand Ladsariya, Shereen Bhan, Florintree\nFlowtech LLP, Yali Deeptech Fund I, Tenacity Ventures Fund – I, Export-Import Bank of\nIndia, Pranav Parikh, Paramjit Singh, Tonbo Imaging Inc and UAB Tonbo Imaging as\namended by the amendment and waiver agreement dated December 20, 2025 read with the\nletter dated August 4, 2026 issued by our Company to the parties to the Shareholders’\nAgreement and the deeds of adherence each dated September 25, 2026 entered into by Akash\nManek Bhanshali, Samruddhi Investments, HDFC Life Insurance Company Limited,\nMalabar India Fund Limited, SBI Emergent India Fund, SBI Optimal Equity Fund,\nSusquehanna Asia Technology Pty Limited, Valuequest Founders Conviction LVF, 360 ONE\nMulti-Stage Defence and Space Fund and Amansa Investments Ltd.\nStakeholders’ Relationship The stakeholders’ relationship committee of our Board, as described in “Our Management –\nCommittee Corporate Governance – Board Committees – Stakeholders’ Relationship Committee” on\npage 311\nStatutory Auditor The statutory auditors of our Company, namely, Kalyanasundaram & Associates, Chartered\nAccountants\nSubsidiaries The subsidiaries of our Company, being Tonbo LLC and Tonbo Systems Pty Ltd. For further\ndetails, see section titled “History and Certain Corporate Matters – Subsidiaries and joint\nventures – Our Subsidiaries” on page 297\nOffer Related Terms\nTerm Description\nAbridged Prospectus The memorandum dated October 10, 2026 containing such salient features of a prospectus\nas may be specified by the SEBI in this behalf\nAcknowledgement Slip The slip or document issued by the relevant Designated Intermediary(ies) to the Bidder as\nproof of registration of the Bid cum Application Form\nAllot / Allotment / Allotted Unless the context otherwise requires, the allotment of the Equity Shares of face value of\n₹2 each pursuant to the transfer of the Offered Shares pursuant to the Offer for Sale to\nsuccessful Bidders\nAllotment Advice The note or advice or intimation of Allotment sent to each successful Bidder who has been\nor is to be Allotted the Equity Shares of face value of ₹2 each after approval of the Basis\nof Allotment by the Designated Stock Exchange\nAllottee(s) A successful Bidder to whom the Equity Shares of face value of ₹ 2 each are Allotted\nAnchor Investor(s) A Qualified Institutional Buyer, applying under the Anchor Investor Portion in accordance\nwith the requirements specified in the SEBI ICDR Regulations and this Red Herring\nProspectus, and who has Bid for an amount of at least ₹100.00 million\nAnchor Investor Allocation The price at which Equity Shares of face value of ₹2 each will be allocated to Anchor\nPrice Investors according to the terms of this Red Herring Prospectus and the Prospectus, which\nwill be decided by our Company, in consultation with the Book Running Lead Managers\nAnchor Investor Application The form used by an Anchor Investor to make a Bid in the Anchor Investor Portion in\nForm accordance with the requirements specified under the SEBI ICDR Regulations and which\nwill be considered as an application for Allotment in terms of this Red Herring Prospectus\nand the Prospectus\nAnchor Investor Bidding The date being Wednesday, October 14, 2026, being one Working Day prior to the Bid/\nDate Offer Opening Date on which Bids by Anchor Investors shall be submitted, prior to and\nafter which Book Running Lead Managers will not accept any Bids from Anchor Investors,\nand allocation to Anchor Investors shall be completed\nAnchor Investor Offer Price The final price at which the Equity Shares of face value of ₹2 each will be Allotted to\nAnchor Investors in terms of this Red Herring Prospectus and the Prospectus, which price\nwill be equal to or higher than the Offer Price but not higher than the Cap Price\n3",
+        "start": 0,
+        "end": 5099
+       }
+      ]
+     },
+     {
+      "text": ". ",
+      "citations": []
+     },
+     {
+      "text": "Any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price shall be payable by the Anchor Investor Pay-in Date as indicated in the CAN.",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Full Bid Amount shall be payable by the Anchor Investors at the time of submission of the Anchor Investor Application Forms provided\nthat any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price shall be payable by the Anchor\nInvestor Pay-in Date as indicated in the CAN.\n",
+        "start": 2771,
+        "end": 3082
+       }
+      ]
+     },
+     {
+      "text": "\n- **Missing:** The attached pages do not state the final Offer Price or the Anchor Investor Offer Price.",
+      "citations": []
+     }
+    ],
+    "text": "Anchor Investors were allocated shares at an **Anchor Investor Allocation Price of ₹700.00/- per Equity Share**.\n\n- **Allocation:** The Board, at its meeting held on October 14, 2026, in consultation with JM Financial Limited and IIFL Capital Services Limited (the BRLMs), finalized the allocation of 36,48,013 Equity Shares in aggregate to Anchor Investors at the Anchor Investor Allocation Price of ₹700.00/- per Equity Share (including share premium of ₹ 698.00/- per Equity Share).\n- **Total:** The allocation table totals 36,48,013 Equity Shares (100.00%), with a total amount of ₹2,55,36,09,100.00 allocated at the Anchor Investor Allocation Price.\n- **Allocation price vs. final price:** The allocation price is not necessarily the final price. The RHP defines the Anchor Investor Offer Price as the final price at which the Equity Shares of face value of ₹2 each will be Allotted to Anchor Investors, which price will be equal to or higher than the Offer Price but not higher than the Cap Price. Any difference between the Anchor Investor Allocation Price and the Anchor Investor Offer Price shall be payable by the Anchor Investor Pay-in Date as indicated in the CAN.\n- **Missing:** The attached pages do not state the final Offer Price or the Anchor Investor Offer Price.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 30889,
+     "outputTokens": 10340
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the face value of each equity share?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The face value of each Equity Share is **₹2**.\n\n- **Red herring prospectus (S1, rank 1):** The Offer Structure states that ",
+      "citations": []
+     },
+     {
+      "text": "the face value of each Equity Share is ₹2 each",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "The\nface value of each Equity Share is ₹2 each. ",
+        "start": 632,
+        "end": 680
+       }
+      ]
+     },
+     {
+      "text": ". The Terms of the Offer repeat that ",
+      "citations": []
+     },
+     {
+      "text": "the face value of each Equity Share is ₹2",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "Face Value, Offer Price, Floor Price and Price Band\nThe face value of each Equity Share is ₹2 and the Offer Price at the lower end of Price Band is ₹[●] per Equity\nShare and at the higher end of the Price Band is ₹[●] per Equity Share. ",
+        "start": 2827,
+        "end": 3063
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Anchor allocation filing (S3):** This filing gives the same figure. It refers to the ",
+      "citations": []
+     },
+     {
+      "text": "initial public offering of equity shares of face value of ₹ 2 each",
+      "citations": [
+       {
+        "documentIndex": 8,
+        "citedText": "Tower, Dalal Street ‘Exchange Plaza’, Bandra-Kurla Complex\nMumbai 400 001 Bandra (East), Mumbai 400 051\nRe: Initial public offering of equity shares of face value of ₹ 2 each (“Equity Shares”) of Tonbo Imaging India\nLimited (the “Company”, and such initial public offering, the “Offer”).\n",
+        "start": 198,
+        "end": 486
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Earlier face value:** The RHP's table of shareholders holding 1% or more ",
+      "citations": []
+     },
+     {
+      "text": "as of two years prior to the date of this Red Herring Prospectus",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Set forth below are details of Shareholders holding 1% or more of the issued, subscribed and paid-up share capital\nof our Company as of two years prior to the date of this Red Herring Prospectus:\nSr. Name of the Shareholder Pre-Offer\nNo. Number of Percentage of Number of Percentage of\nequity shares of equity share preference equity share\nface value of capital (%) shares capital on a\n₹10 each fully diluted\nbasis (%)^\n1. ",
+        "start": 345,
+        "end": 768
+       }
+      ]
+     },
+     {
+      "text": " uses equity shares of face value of ₹10 each. EPS figures ",
+      "citations": []
+     },
+     {
+      "text": "have been adjusted for the effects of bonus issue, share split, and share buyback",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Basic and Diluted Earnings per share have been adjusted for the effects of bonus issue, share split, and share buyback\nv. Weighted average is calculated as Aggregate of financial year-wise weighted EPS divided by the aggregate of weights i.e. ",
+        "start": 2560,
+        "end": 2803
+       }
+      ]
+     },
+     {
+      "text": ". The attached pages do not give the date or ratio of the change from ₹10 to ₹2.\n- **Extraction note on the price band ad (S6):** In places the extracted text reads \"",
+      "citations": []
+     },
+     {
+      "text": "FACE VALUE OF 32 EACH",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "Ltd Investor Selling Shareholder Up to 4,155,096 Equity Shares of face value of 32 each aggregating to X[e] million 0.27\nTimothy Guy Mitchell Investor Selling Shareholder Up to 208,700 Equity Shares of face value of 2 each aggregating to [e] million Negligible\nArtiman Partners LLC Investor Selling Shareholder Up to 197,350 Equity Shares of face value of 32 each to Te] million 147.19\naggregating\n[\nAmit Dilip Shah* Investor Selling Shareholder Up to 84,600 Equity Shares of face value of ¥2 each aggregating to [e] million 172.73\ni\nRamesh Radhakrishnan Investor Selling Shareholder to 80,000 Equity Shares of face value of 2 each aggregating to ¥[e] million 147.15\nME\n1455S | by way of their certificate dated October 10, 2026\nd Selling Shareholders” and “Other Regulatory and Statutory Disclosures ~ Authonty for the Offer” on pages 125 and 458, of the RHP, respectively\nPRICE BAND: 665.00 TO 700.00 PER EQUITY SHARE BEARING FACE VALUE OF 32 EACH.\n",
+        "start": 4494,
+        "end": 5445
+       }
+      ]
+     },
+     {
+      "text": "\", while elsewhere the same ad reads \"FACE VALUE OF ¥2 EACH\". This looks like a misread rupee sign, so the RHP figure of ₹2 should be used.",
+      "citations": []
+     }
+    ],
+    "text": "The face value of each Equity Share is **₹2**.\n\n- **Red herring prospectus (S1, rank 1):** The Offer Structure states that the face value of each Equity Share is ₹2 each. The Terms of the Offer repeat that the face value of each Equity Share is ₹2.\n- **Anchor allocation filing (S3):** This filing gives the same figure. It refers to the initial public offering of equity shares of face value of ₹ 2 each.\n- **Earlier face value:** The RHP's table of shareholders holding 1% or more as of two years prior to the date of this Red Herring Prospectus uses equity shares of face value of ₹10 each. EPS figures have been adjusted for the effects of bonus issue, share split, and share buyback. The attached pages do not give the date or ratio of the change from ₹10 to ₹2.\n- **Extraction note on the price band ad (S6):** In places the extracted text reads \"FACE VALUE OF 32 EACH\", while elsewhere the same ad reads \"FACE VALUE OF ¥2 EACH\". This looks like a misread rupee sign, so the RHP figure of ₹2 should be used.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24388,
+     "outputTokens": 6841
+    }
+   }
+  },
+  {
+   "task": "ask",
+   "item": "What is the long-term credit rating of the company and its outlook?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The long-term rating is **BBB+/Stable** from Crisil Ratings Limited: BBB+ is the rating and Stable is the outlook. ",
+      "citations": []
+     },
+     {
+      "text": "As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable and a short term rating of A2 by Crisil Ratings Limited.",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable and a\nshort term rating of A2 by Crisil Ratings Limited. ",
+        "start": 2678,
+        "end": 2839
+       }
+      ]
+     },
+     {
+      "text": " The RHP is v1, dated 2026-10-10.\n\n- **What is rated:** The rating applies to the company's banking facilities, not the IPO. ",
+      "citations": []
+     },
+     {
+      "text": "As the Offer is an offer for sale of Equity Shares, credit rating is not required for the Offer.",
+      "citations": [
+       {
+        "documentIndex": 4,
+        "citedText": "Credit rating\nAs the Offer is an offer for sale of Equity Shares, credit rating is not required for the Offer.\n",
+        "start": 510,
+        "end": 621
+       }
+      ]
+     },
+     {
+      "text": "\n- **Downgrade risk:** The company states that ",
+      "citations": []
+     },
+     {
+      "text": "a downgrade in credit ratings or poor credit rating in the future could lead to an inability to attract customers, increase in borrowing costs, and will give the right to our lenders to review the facilities availed by us under our financing arrangements",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "A downgrade in credit ratings or poor credit rating in the future\ncould lead to an inability to attract customers, increase in borrowing costs, and will give the right to our lenders\nto review the facilities availed by us under our financing arrangements and adversely affect our access to capital\nand debt markets, which could in turn adversely affect our interest margins, our business, results of operations,\nfinancial condition and cash flows.\n",
+        "start": 2839,
+        "end": 3287
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Not in the attached pages:** when the rating was assigned or last reaffirmed, the amount of facilities rated, and Crisil's rationale.",
+      "citations": []
+     }
+    ],
+    "text": "The long-term rating is **BBB+/Stable** from Crisil Ratings Limited: BBB+ is the rating and Stable is the outlook. As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable and a short term rating of A2 by Crisil Ratings Limited. The RHP is v1, dated 2026-10-10.\n\n- **What is rated:** The rating applies to the company's banking facilities, not the IPO. As the Offer is an offer for sale of Equity Shares, credit rating is not required for the Offer.\n- **Downgrade risk:** The company states that a downgrade in credit ratings or poor credit rating in the future could lead to an inability to attract customers, increase in borrowing costs, and will give the right to our lenders to review the facilities availed by us under our financing arrangements.\n- **Not in the attached pages:** when the rating was assigned or last reaffirmed, the amount of facilities rated, and Crisil's rationale.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 18049,
+     "outputTokens": 2887
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.priceBandHigh",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "700",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "2 per Equity Share\nPrice Range Rs. 665 to Rs. 700 per Equity Share\nDiscount Rs. ",
+        "start": 366,
+        "end": 446
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (NSE security parameters), page 1. This is the upper end of the \"Price Range\" for the Tonbo Imaging India Limited IPO.",
+      "citations": []
+     }
+    ],
+    "text": "value: 700\nunit: Rs. per Equity Share\nwhere: S4 Exchange issue information (NSE security parameters), page 1. This is the upper end of the \"Price Range\" for the Tonbo Imaging India Limited IPO.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 18029,
+     "outputTokens": 5973
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.lotSize",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "21",
+      "citations": [
+       {
+        "documentIndex": 3,
+        "citedText": "65 per Equity Share offered to Eligible Employees\nLot size 21 Equity shares and in multiples thereof\nMinimum Order Size 21 Equity Shares\nTick size Re.1\nSubcategories FI, IC, MF, FII, OTH, CO, IND, NOH and EMP\nSub - Categories applicable for UPI IND and EMP (upto 5 Lakhs)\nBook Running Lead Managers JM Financial Limited and IIFL Capital Services Limited\nSponsor Bank Axis Bank Limited and HDFC Bank Limited\nRegistrar to Issue KFin Technologies Limited\nImportant Web Links\nE-forms link: https://bidcollection.nseindia.com/asba\nBanks Eligible for UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\ngnisedFpi=yes&intmId=40\nMobile applications accepting UPI https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doReco\nas Payment Option gnisedFpi=yes&intmId=43\nLive Web URL https://eipo.nseindia.com\nLive Session Details\nIssue Period 15-Oct-2026 to 19-Oct-2026\nBidding Timings 10.00 A.M. to 5.00 P.M.\nQIB and NIB Closure Date & Time 19-Oct-2026 (upto 4:00 P.M.)\nCut-off time for UPI Mandate Confirmation 19-Oct-2026 (upto 5:00 P.M.)",
+        "start": 446,
+        "end": 1486
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Equity shares\nwhere: S4 Exchange issue information (NSE security parameters), page 1: lot size and minimum order size per bid, in multiples thereafter. ",
+      "citations": []
+     },
+     {
+      "text": "The RHP (S1, p. 485) prints the Bid Lot as [●].",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Minimum Bid [●] Equity Shares of Such number of Such number of [●] Equity Shares of\nface value of ₹2 each Equity Shares of face Equity Shares of face face value ₹2 each\n(3) value of ₹2 each and value ₹2 each and in\nin multiples of [●] multiples of [●]\nEquity Shares of face Equity Shares of face\nvalue of ₹2 each so value ₹2 each so that\nthat the Bid Amount the Bid Amount\nexceeds ₹0.20 million exceeds ₹0.20 million\nMaximum Bid Such number of Such number of Such number of Such number of\nEquity Shares of face Equity Shares of face Equity Shares of face Equity Shares of face\nvalue of ₹2 each in value ₹2 each in value of ₹2 each in value of ₹2 each in\nmultiples of [●] multiples of [●] multiples of [●] multiples of [●]\nEquity Shares of face Equity Shares of face Equity Shares of face Equity Shares of face\nvalue ₹2 each so that value of ₹2 each so value of ₹2 each so value ₹2 each so that\nthe maximum Bid that the Bid does not that the Bid does not the Bid Amount does\nAmount by each exceed the size of the exceed the size of the not exceed ₹0.20\nEligible Employee in Net Offer, excluding Net Offer (excluding million\nthis portion does not the Anchor Portion, the QIB Portion),\nexceed ₹0.50 million subject to applicable subject to applicable\nlimits to each Bidder limits to each Bidder\nMode of Allotment Compulsorily in dematerialised form\nBid Lot [●] Equity Shares of face value of ₹2 each and in multiples of [●] Equity Shares of face value of\n₹2 each thereafter\nAllotment Lot A minimum of [●] Equity Shares of face value of ₹2 each and thereafter in multiples of one Equity\nShare of face value of ₹2 each for QIBs and RIBs. ",
+        "start": 329,
+        "end": 1962
+       }
+      ]
+     }
+    ],
+    "text": "value: 21\nunit: Equity shares\nwhere: S4 Exchange issue information (NSE security parameters), page 1: lot size and minimum order size per bid, in multiples thereafter. The RHP (S1, p. 485) prints the Bid Lot as [●].",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 9632,
+     "outputTokens": 2441
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.faceValue",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "2",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Allotment to NIBs shall not be less than\nthe minimum non-institutional application size (i.e., ₹0.20 million)\nTrading Lot One Equity Share of face value of ₹2\nWho can apply(3)(5)(6) Eligible employees Public financial Resident Indian Resident Indian\nsuch that the Bid institutions (as individuals, Eligible individuals, Eligible\nAmount does not specified in Section NRIs, HUFs (in the NRIs and HUFs (in\nexceed ₹ 0.50 million 2(72) of the name of the Karta), the name of the Karta)\n(net of Employee Companies Act, companies, corporate\nDiscount) 2013), scheduled bodies, scientific\ncommercial banks, institutions, societies,\nmultilateral and trusts and FPIs who\nbilateral development are individuals,\nfinancial institutions, corporate bodies, and\nmutual funds family offices\nregistered with SEBI,\nFPIs (other than\nindividuals, corporate\nbodies and family\noffices), VCFs, AIFs,\nFVCIs registered with\nthe SEBI, state\nindustrial\ndevelopment\n480",
+        "start": 1962,
+        "end": 2905
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per equity share\nwhere: S1, page 485 – face value of each Equity Share in the Offer (Offer structure table, trading lot)",
+      "citations": []
+     }
+    ],
+    "text": "value: 2\nunit: ₹ per equity share\nwhere: S1, page 485 – face value of each Equity Share in the Offer (Offer structure table, trading lot)",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 21346,
+     "outputTokens": 3295
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.revenue@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "3,626.48",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The revenue from operations in Fiscal 2026 was ₹ 3,626.48 million. ",
+        "start": 1390,
+        "end": 1457
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ million\nwhere: S1 Red herring prospectus, page 418 (management discussion and analysis): revenue from operations for Fiscal 2026, the year ended March 31, 2026. The same figure appears in the restated consolidated statement of profit and loss on page 334.",
+      "citations": []
+     }
+    ],
+    "text": "value: 3,626.48\nunit: ₹ million\nwhere: S1 Red herring prospectus, page 418 (management discussion and analysis): revenue from operations for Fiscal 2026, the year ended March 31, 2026. The same figure appears in the restated consolidated statement of profit and loss on page 334.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 13164,
+     "outputTokens": 4193
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.pat@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "508.80",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Summary of restated consolidated statement of profit and loss\n(in ₹ million, unless otherwise stated)\nParticulars For the period For the year ended March 31,\nended June 30, 2026 2025 2024\n2026\nRevenue from Operations 360.08 3,626.48 4,690.80 4,281.89\nOther Income 13.16 72.91 53.10 37.07\nTotal Income 373.24 3,699.39 4,743.90 4,318.96\nExpenses\nCost of Materials Consumed 834.62 1,655.54 2,153.09 2,132.75\nChanges in Inventories of Finished Goods (610.32) 119.69 (106.98) 66.55\nEmployee Benefits Expenses 155.94 495.83 444.35 130.55\nFinance Costs 36.36 106.16 177.42 76.81\nDepreciation and Amortisation Expenses 83.91 313.35 265.91 133.95\nOther expenses 110.22 309.24 809.70 828.80\nTotal expenses 610.72 2,999.80 3,743.49 3,369.41\nProfit / (Loss) before exceptional and extraordinary items (237.48) 699.59 1,000.41 949.55\nand tax\nExceptional items - - 7.76 4.05\nRestated Profit before tax (237.48) 699.59 992.65 945.50\nTax expense\nCurrent tax - 170.62 218.50 211.50\nMAT Credit - - - 15.02\nDeferred tax (60.12) 20.16 46.58 33.55\nRestated Profit for the year, net of Tax (177.37) 508.80 727.57 685.43\nOther Comprehensive Income\n(i) Items that will not be reclassified to profit or loss\n-Remeasurement of the Gain /(Loss) of defined benefit 0.63 (2.59) (0.38) 1.37\nplans\n(ii) Income tax relating to items that will not be reclassified\nto profit or loss\n- Tax relating to re-measurement of defined benefit (0.16) 0.65 0.10 (0.36)\nplans\n(iii) Items that will be reclassified to profit or loss\n- Exchange Difference on Translation of Foreign Operations 1.01 2.16 0.37 -\nTotal Other Comprehensive Income 1.48 0.22 0.08 1.01\nTotal Comprehensive Income for the period (175.88) 509.02 727.65 686.45\nBasic earnings per share (face value of ₹ 2 each) (in ₹) (3.20) 9.19 13.38 62.61\nDiluted earnings per share (face value of ₹ 2 each) (in ₹) (3.20) 8.88 12.70 13.63\n89",
+        "start": 0,
+        "end": 1854
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ million\nwhere: S1 red herring prospectus, page 94: restated consolidated profit for the year, net of tax, for the year ended March 31, 2026 (same figure on page 334)",
+      "citations": []
+     }
+    ],
+    "text": "value: 508.80\nunit: ₹ million\nwhere: S1 red herring prospectus, page 94: restated consolidated profit for the year, net of tax, for the year ended March 31, 2026 (same figure on page 334)",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 9266,
+     "outputTokens": 3770
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "fin.epsDiluted@FY2026",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "8.88",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": "Some of the quantitative factors which may form the basis for calculating the Offer Price are as follows:\n(a) Basic and Diluted Earnings Per Equity Share (“EPS”) at face value of ₹2 each:\nAs derived from the Restated Consolidated Financial Statements:\nFinancial Year/ period ended Basic EPS# (₹) Diluted EPS# (₹) Weight#\nJune 30, 2026 (3.20)* (3.20) * -\nMarch 31, 2026 9.19 8.88 3\nMarch 31, 2025 13.38 12.70 2\nMarch 31, 2024 62.61 13.63 1\nWeighted Average 19.49 10.95\n#\nAs certified by Kalyanasundaram and Associates, Chartered Accountants, our Statutory Auditor, bearing FRN 005455S, by way of the\ncertificate dated October 10, 2026.\n",
+        "start": 1354,
+        "end": 1989
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per share (column \"Diluted EPS (₹)\", face value ₹2 each)\nwhere: S1 red herring prospectus, page 144: Basis for Offer Price table, restated consolidated diluted EPS for the financial year ended March 31, 2026",
+      "citations": []
+     }
+    ],
+    "text": "value: 8.88\nunit: ₹ per share (column \"Diluted EPS (₹)\", face value ₹2 each)\nwhere: S1 red herring prospectus, page 144: Basis for Offer Price table, restated consolidated diluted EPS for the financial year ended March 31, 2026",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 17842,
+     "outputTokens": 2577
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "cap.preIssueShares",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "57,282,100",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Serial Innovations 1,904,700 3.33 [●] [●] [●] [●]\nEmployee Stock Option\nTrust (E)\nTotal (A)+(B)+(C)+(D)+(E) 57,282,100 100.00\n*\nTo be updated at the Prospectus stage.\n",
+        "start": 789,
+        "end": 956
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ",
+      "citations": []
+     },
+     {
+      "text": "Equity Shares of face value ₹2 each",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "Herring Prospectus\nName of the Number Pre-Offer At the lower end of the At the upper end of the\nShareholder of Equity Shareholding price band (₹[●]) price band (₹[●])\nShares of on a fully Number of Post-Offer Number of Post-Offer\nface value diluted basis Equity paid-up Equity Shareholding\n@ @ *@\n₹2 each (in %) Shares of face Equity Share Shares of (in %)\nvalue ₹2 capital face value\n*@ *@ *@\neach (in %) ₹2 each\n12. ",
+        "start": 100,
+        "end": 518
+       }
+      ]
+     },
+     {
+      "text": "\nwhere: S1 Red herring prospectus, page 134. This is the total (A)+(B)+(C)+(D)+(E) in the ",
+      "citations": []
+     },
+     {
+      "text": "pre-Offer shareholding as on the date of the RHP",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "*#\nS. Pre-Offer shareholding as on the date of this Red Post-Offer shareholding as at Allotment\nNo. Herring Prospectus\nName of the Number Pre-Offer At the lower end of the At the upper end of the\nShareholder of Equity Shareholding price band (₹[●]) price band (₹[●])\nShares of on a fully Number of Post-Offer Number of Post-Offer\nface value diluted basis Equity paid-up Equity Shareholding\n@ @ *@\n₹2 each (in %) Shares of face Equity Share Shares of (in %)\nvalue ₹2 capital face value\n*@ *@ *@\neach (in %) ₹2 each\n12. ",
+        "start": 0,
+        "end": 518
+       }
+      ]
+     },
+     {
+      "text": " table, ",
+      "citations": []
+     },
+     {
+      "text": "calculated on a fully diluted basis",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "@\nNumber of Equity Shares and percentage shareholding of the Shareholders is calculated on a fully diluted basis, including those which will result upon exercise\nof all outstanding vested options under the ESOP Scheme as at the date of this Red Herring Prospectus and until the Prospectus, and any transfers of Equity\nShares by existing Shareholders after the date of the pre-issue and price band advertisement until date of Prospectus.\n",
+        "start": 956,
+        "end": 1393
+       }
+      ]
+     },
+     {
+      "text": ".",
+      "citations": []
+     }
+    ],
+    "text": "value: 57,282,100\nunit: Equity Shares of face value ₹2 each\nwhere: S1 Red herring prospectus, page 134. This is the total (A)+(B)+(C)+(D)+(E) in the pre-Offer shareholding as on the date of the RHP table, calculated on a fully diluted basis.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 18025,
+     "outputTokens": 7623
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "anchor.price",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "700.00",
+      "citations": [
+       {
+        "documentIndex": 5,
+        "citedText": "Dear Sir/ Madam,\nThe Board of Directors of our Company at their meeting held on October 14, 2026, in consultation with JM Financial\nLimited and IIFL Capital Services Limited (formerly known as IIFL Securities Limited) (collectively, the “BRLMs”),\nhas finalized the allocation of 36,48,013 Equity Shares in aggregate, to Anchor Investors at the Anchor Investor\nAllocation Price of ₹700.00/- per Equity Share (including share premium of ₹ 698.00/- per Equity Share) in the\nfollowing manner:\nBid Price /\nNo. ",
+        "start": 486,
+        "end": 991
+       }
+      ]
+     },
+     {
+      "text": "\nunit: ₹ per Equity Share\nwhere: S3 Anchor allocation filing (Anchor Intimation Letter), page 1. This is the Anchor Investor Allocation Price for the 36,48,013 Equity Shares allocated to Anchor Investors on October 14, 2026.",
+      "citations": []
+     }
+    ],
+    "text": "value: 700.00\nunit: ₹ per Equity Share\nwhere: S3 Anchor allocation filing (Anchor Intimation Letter), page 1. This is the Anchor Investor Allocation Price for the 36,48,013 Equity Shares allocated to Anchor Investors on October 14, 2026.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 23355,
+     "outputTokens": 1766
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "issue.openDate",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "Thursday, October 15, 2026",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Bid / Offer Opening Date Except in relation to any Bids received from the Anchor Investors, the date on which the\nDesignated Intermediaries shall start accepting Bids being Thursday, October 15, 2026,\nwhich shall be notified in all editions of Financial Express (a widely circulated English\nnational daily newspaper) and all editions of Jansatta (a widely circulated Hindi national\ndaily newspaper) and Bengaluru edition of Vishwavani (a widely circulated Kannada daily\nnewspaper, Kannada being the regional language of Karnataka, India, where our\nRegistered Office is located), and in case of any revision, the extended Bid/Offer Opening\nDate also be widely disseminated by notification to the Stock Exchanges by issuing a\npublic notice and also by indicating the change on the respective websites of the Book\nRunning Lead Managers and at the terminals of the Members of the Syndicate and by\nintimation to the Designated Intermediaries and the Sponsor Bank(s), as required under the\nSEBI ICDR Regulations\nBid / Offer Period Except in relation to Anchor Investors, the period between the Bid/Offer Opening Date and\nthe Bid/Offer Closing Date, inclusive of both days, during which Bidders (excluding\nAnchor Investors) can submit their Bids, including any revisions thereof in accordance\nwith the SEBI ICDR Regulations and the terms of this Red Herring Prospectus. ",
+        "start": 1394,
+        "end": 2757
+       }
+      ]
+     },
+     {
+      "text": "\nunit: none\nwhere: S1 Red herring prospectus (tonbo_rhp.pdf), page 10. This is the definition of \"Bid / Offer Opening Date\" for all Bidders except Anchor Investors; page 478 gives the same date.",
+      "citations": []
+     }
+    ],
+    "text": "value: Thursday, October 15, 2026\nunit: none\nwhere: S1 Red herring prospectus (tonbo_rhp.pdf), page 10. This is the definition of \"Bid / Offer Opening Date\" for all Bidders except Anchor Investors; page 478 gives the same date.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 24485,
+     "outputTokens": 2196
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "val.peerPeAvg",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "81.62",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Based on the peer group information (excluding our Company) given below in this section, the highest P/E ratio\nis 117.74, the lowest P/E ratio is 45.70 and the average P/E ratio is 81.62.\n",
+        "start": 3565,
+        "end": 3753
+       }
+      ]
+     },
+     {
+      "text": "\nunit: times (P/E ratio)\nwhere: S1 red herring prospectus, page 144: average P/E ratio of the listed industry peer group, excluding the Company, in \"Basis for Offer Price\"",
+      "citations": []
+     }
+    ],
+    "text": "value: 81.62\nunit: times (P/E ratio)\nwhere: S1 red herring prospectus, page 144: average P/E ratio of the listed industry peer group, excluding the Company, in \"Basis for Offer Price\"",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 32210,
+     "outputTokens": 2297
+    }
+   }
+  },
+  {
+   "task": "draft",
+   "item": "Issue structure",
+   "reply": {
+    "blocks": [
+     {
+      "text": "Under the RHP dated 10 Oct 2026, the issue is entirely an offer for sale of 1,21,74,046 equity shares of face value ₹2.00 each, with no fresh issue, so the proceeds go to the selling shareholders rather than the company. The price band is ₹665.00 to ₹700.00 per share. The offer size is ₹809.48 cr at the floor and ₹852.09 cr at the cap, in each case after deducting the employee discount of ₹65.00 per share on the 14,000 shares reserved for employees. The offer represents 21.25% of post-issue equity shares.\n\nThe net offer is allocated 50.00% to QIBs, 15.00% to non-institutional investors and 35.00% to retail investors, and the minimum bid lot is 21 shares. Anchor bidding is on 14 Oct 2026, the offer is open from 15 Oct 2026 to 19 Oct 2026, and listing is proposed on BSE and NSE. JM Financial Limited and IIFL Capital Services Limited are the book running lead managers, and KFin Technologies Limited is the registrar.\n\nThe largest sellers are two investors: CEAQ Technologies Private Limited, with 49,98,100 shares at a weighted average cost of acquisition of Nil, and CEAQ Technologies Pte. Ltd., with 41,55,096 shares at ₹0.27 per share. Promoter Arvind Kondangi Lakshmikumar offers 11,50,000 shares, also at a cost of Nil. Promoters Ankit Kumar and Cecilia D’Souza offer 5,80,000 and 2,30,000 shares respectively at ₹33.91 per share, and promoter group entity Vinimaya Advisory LLP offers 3,39,700 shares at ₹197.06 per share. The remaining sellers are the other investors and the joint holders Tiruvidaimarudhur Srivatsan Sivashankar and Meera Sivashankar, who are classed as other. Each of them offers 2,08,700 shares or fewer, at costs ranging from negligible to ₹172.73 per share.",
+      "citations": []
+     }
+    ],
+    "text": "Under the RHP dated 10 Oct 2026, the issue is entirely an offer for sale of 1,21,74,046 equity shares of face value ₹2.00 each, with no fresh issue, so the proceeds go to the selling shareholders rather than the company. The price band is ₹665.00 to ₹700.00 per share. The offer size is ₹809.48 cr at the floor and ₹852.09 cr at the cap, in each case after deducting the employee discount of ₹65.00 per share on the 14,000 shares reserved for employees. The offer represents 21.25% of post-issue equity shares.\n\nThe net offer is allocated 50.00% to QIBs, 15.00% to non-institutional investors and 35.00% to retail investors, and the minimum bid lot is 21 shares. Anchor bidding is on 14 Oct 2026, the offer is open from 15 Oct 2026 to 19 Oct 2026, and listing is proposed on BSE and NSE. JM Financial Limited and IIFL Capital Services Limited are the book running lead managers, and KFin Technologies Limited is the registrar.\n\nThe largest sellers are two investors: CEAQ Technologies Private Limited, with 49,98,100 shares at a weighted average cost of acquisition of Nil, and CEAQ Technologies Pte. Ltd., with 41,55,096 shares at ₹0.27 per share. Promoter Arvind Kondangi Lakshmikumar offers 11,50,000 shares, also at a cost of Nil. Promoters Ankit Kumar and Cecilia D’Souza offer 5,80,000 and 2,30,000 shares respectively at ₹33.91 per share, and promoter group entity Vinimaya Advisory LLP offers 3,39,700 shares at ₹197.06 per share. The remaining sellers are the other investors and the joint holders Tiruvidaimarudhur Srivatsan Sivashankar and Meera Sivashankar, who are classed as other. Each of them offers 2,08,700 shares or fewer, at costs ranging from negligible to ₹172.73 per share.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 1403,
+     "outputTokens": 14254
+    }
+   }
+  },
+  {
+   "task": "draft",
+   "item": "Valuation and peer comparison",
+   "reply": {
+    "blocks": [
+     {
+      "text": "At the cap price the issue is valued at 78.83x FY2026 diluted EPS, and at 74.89x at the floor price. Post-issue market capitalisation at the cap is ₹4,009.75 cr. At the cap, the system's calculations give price to book of 7.25x on FY2026 total equity, price to sales of 11.06x on FY2026 revenue from operations and EV/EBITDA of 39.07x on FY2026 EBITDA.\n\nThe system's recomputation from the listed peers in the basis for offer price table confirms the peer group average P/E of 81.62x. The P/E at cap is -3.42% relative to that average, which places it below the average. Peer P/E multiples range widely, from 45.70x for Bharat Electronics Limited to 117.74x for Paras Defence and Space Technologies Limited. Across the price band, the issue's P/E of 74.89x to 78.83x falls between Zen Technologies Limited at 73.44x and Astra Microwave Products Limited at 83.92x.\n\nThe comparison has limits. Data Patterns (India) Limited is presented on a standalone basis, while the issuer and the other peers are shown on a consolidated basis. The issuer's revenue from operations of ₹3,626.48 mn is the lowest in the table, compared with ₹2,76,101.10 mn for Bharat Electronics Limited. The table gives no price to book, price to sales or EV/EBITDA figures for the peers, so the valuation comparison rests on P/E. On returns, the weighted average RoNW over 3 years is 20.40%, whereas the peer table shows the issuer's RoNW at 9.75% without stating the period it covers. Peer RoNW is given only for Data Patterns (India) Limited, at 17.00%, and is not available for the remaining peers.",
+      "citations": []
+     }
+    ],
+    "text": "At the cap price the issue is valued at 78.83x FY2026 diluted EPS, and at 74.89x at the floor price. Post-issue market capitalisation at the cap is ₹4,009.75 cr. At the cap, the system's calculations give price to book of 7.25x on FY2026 total equity, price to sales of 11.06x on FY2026 revenue from operations and EV/EBITDA of 39.07x on FY2026 EBITDA.\n\nThe system's recomputation from the listed peers in the basis for offer price table confirms the peer group average P/E of 81.62x. The P/E at cap is -3.42% relative to that average, which places it below the average. Peer P/E multiples range widely, from 45.70x for Bharat Electronics Limited to 117.74x for Paras Defence and Space Technologies Limited. Across the price band, the issue's P/E of 74.89x to 78.83x falls between Zen Technologies Limited at 73.44x and Astra Microwave Products Limited at 83.92x.\n\nThe comparison has limits. Data Patterns (India) Limited is presented on a standalone basis, while the issuer and the other peers are shown on a consolidated basis. The issuer's revenue from operations of ₹3,626.48 mn is the lowest in the table, compared with ₹2,76,101.10 mn for Bharat Electronics Limited. The table gives no price to book, price to sales or EV/EBITDA figures for the peers, so the valuation comparison rests on P/E. On returns, the weighted average RoNW over 3 years is 20.40%, whereas the peer table shows the issuer's RoNW at 9.75% without stating the period it covers. Peer RoNW is given only for Data Patterns (India) Limited, at 17.00%, and is not available for the remaining peers.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 1402,
+     "outputTokens": 20334
+    }
+   }
+  }
+ ]
+}

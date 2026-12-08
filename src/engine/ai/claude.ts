@@ -6,10 +6,15 @@
 
 import type Anthropic from '@anthropic-ai/sdk';
 
+export type AiEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const AI_EFFORTS: AiEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
 export interface AiSettings {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** how much the model thinks before it answers (models that take it); medium when not set */
+  effort?: AiEffort;
 }
 
 export const AI_DEFAULTS = { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' } as const;
@@ -155,7 +160,7 @@ export async function callClaude(s: AiSettings, req: AiRequest): Promise<AiReply
         model: s.model,
         max_tokens: 64000,
         ...(supportsAdaptiveThinking(s.model) ? { thinking: { type: 'adaptive' as const } } : {}),
-        ...(supportsEffort(s.model) ? { output_config: { effort: 'medium' as const } } : {}),
+        ...(supportsEffort(s.model) ? { output_config: { effort: s.effort ?? 'medium' } } : {}),
         system: req.system,
         messages: [{ role: 'user', content: req.content }],
         ...fallback,

@@ -4,8 +4,9 @@
 //   ANTHROPIC_API_KEY=... npm run eval:ai   takes the key from the environment
 //   npm run eval:ai -- --dry-run            shows the plan and the cost estimate, sends nothing
 //
-// Options: --model <id> (default claude-opus-5-5), --base-url <url> (a bank gateway), --yes (no
-// confirmation prompt), --only ask|find|draft, --out <file> (also write the report), --replies <file>
+// Options: --model <id> (default claude-opus-5-5), --effort low|medium|high|xhigh|max (default
+// medium, as in the app), --base-url <url> (a bank gateway), --yes (no confirmation prompt),
+// --only ask|find|draft, --out <file> (also write the report), --replies <file>
 // (also write each reply as received: its text, citations, model and token counts).
 //
 // It runs the same code the app runs (callClaude, askDocuments, findFieldValue, draftNarrative) on
@@ -20,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runCase, type CaseData } from '../engine/pipeline';
 import { AccessIndex } from '../engine/security/access';
-import { AI_DEFAULTS, AiError, type AiCall, type AiReply, callClaude, modelName } from '../engine/ai/claude';
+import { AI_DEFAULTS, AI_EFFORTS, AiError, type AiCall, type AiEffort, type AiReply, callClaude, modelName } from '../engine/ai/claude';
 import { buildCorpus, type PagesFile } from '../engine/ai/corpus';
 import { ASK_SYSTEM, CaseCorpus, DRAFT_SYSTEM, FIND_SYSTEM, askDocuments, draftAllowed, draftInput, draftNarrative, draftPrompt, findFieldValue, findPrompt } from '../engine/ai/tasks';
 import { canonicalFigure, figuresIn } from '../engine/ai/text';
@@ -119,6 +120,8 @@ const tokensOf = (chars: number) => Math.ceil(chars / 3.5);
 
 async function main() {
   const model = arg('model') ?? AI_DEFAULTS.model;
+  const effort = (arg('effort') ?? 'medium') as AiEffort;
+  if (!AI_EFFORTS.includes(effort)) throw new Error(`--effort takes one of ${AI_EFFORTS.join(', ')}`);
   const baseUrl = (arg('base-url') ?? AI_DEFAULTS.baseUrl).replace(/\/+$/, '');
   const only = arg('only');
   const dry = flag('dry-run');
@@ -175,9 +178,11 @@ async function main() {
       calls++;
     }
   const inTok = tokensOf(inChars);
-  // output includes the model's thinking (adaptive, effort medium): allow 400 to 4,000 tokens a call
-  const est = price ? [(inTok * price[0] + calls * 400 * price[1]) / 1e6, (inTok * 1.2 * price[0] + calls * 4000 * price[1]) / 1e6] : null;
-  console.error(`Live model check: ${modelName(model)} (${model}) at ${host.host}`);
+  // output includes the model's thinking (adaptive): allow 400 to 4,000 tokens a call at medium
+  // effort, and up to four times that at the higher levels
+  const thinkMax = { low: 4000, medium: 4000, high: 8000, xhigh: 12000, max: 16000 }[effort];
+  const est = price ? [(inTok * price[0] + calls * 400 * price[1]) / 1e6, (inTok * 1.2 * price[0] + calls * thinkMax * price[1]) / 1e6] : null;
+  console.error(`Live model check: ${modelName(model)} (${model}), effort ${effort}, at ${host.host}`);
   console.error(`Requests: ${run.ask ? ASK.length : 0} questions, ${run.find ? findFields.length : 0} value searches, ${run.draft ? sections.length : 0} section drafts (${calls} in all), about ${inTok.toLocaleString('en-IN')} input tokens.`);
   console.error(est ? `Estimated cost: ${money(est[0])} to ${money(est[1])} at list prices (US$${price![0]} / US$${price![1]} per million input / output tokens).` : `No price known for ${model}; token counts are reported after the run (pass --price-in and --price-out for a cost).`);
   if (dry) return;
@@ -204,7 +209,7 @@ async function main() {
 
   const usage = { input: 0, output: 0 };
   const models = new Set<string>();
-  const settings = { baseUrl, model, apiKey: key };
+  const settings = { baseUrl, model, apiKey: key, effort };
   // each reply as received, for --replies (the key is not part of it)
   const replies: { task: string; item: string; reply: Omit<AiReply, 'requestedModel'> }[] = [];
   let current = { task: '', item: '' };
@@ -220,9 +225,9 @@ async function main() {
 
   const L: string[] = [];
   const started = Date.now();
-  L.push(`# Live model check: ${modelName(model)}`);
+  L.push(`# Live model check: ${modelName(model)}, effort ${effort}`);
   L.push('');
-  L.push(`Run by \`npm run eval:ai\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })} against ${host.host}, on the reference case's public pages (${corpus.pages.length} pages).`);
+  L.push(`Run by \`npm run eval:ai\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })} against ${host.host}, on the reference case's public pages (${corpus.pages.length} pages), with adaptive thinking at effort ${effort}.`);
   L.push('');
   const tally = { ask: [0, 0], find: [0, 0], draft: [0, 0] };
   const failures: string[] = [];

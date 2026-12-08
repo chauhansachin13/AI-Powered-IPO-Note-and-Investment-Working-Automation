@@ -23,19 +23,25 @@ From `npm run eval -- --cold` (full report: [docs/evaluation-results.md](docs/ev
 | IC note sections filled | 90% or more | 93.8% (15 of 16) |
 | Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 87% |
 
-The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with OCR took 6.2 minutes in the run in the report, with other apps running on the laptop. Recomputing the case after a review action takes well under a second.
+The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with OCR took 6.1 minutes in the run in the report, with other apps running on the laptop. Recomputing the case after a review action takes well under a second.
 
 ### On IPOs not used to build it
 
-Tonbo was used to build the engine, so its score says little about a new IPO. Three more IPOs were run through it untouched, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), and Tonbo had to stay at 102/102.
+Tonbo was used to build the engine, so its score says little about a new IPO. Six more IPOs were run through it untouched, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
 
 | Case | Board | Hand-checked values | First run | After fixes |
 |---|---|---|---|---|
 | Crystal Crop Protection | Mainboard | 79 | 37 (46.8%), 4 wrong | 78 (98.7%), 0 wrong |
 | EAAA India Alternatives | Mainboard | 68 | 27 (39.7%), 2 wrong | 68 (100%), 0 wrong |
 | Maxwell Engineering Solutions | SME | 68 | 29 (42.6%), 1 wrong | 68 (100%), 0 wrong |
+| Foodlink F&B Holdings (India) | Mainboard | 71 | 62 (87.3%), 1 wrong | 71 (100%), 0 wrong |
+| Mahanadi Coalfields | Mainboard | 76 | 45 (59.2%), 3 wrong | 75 (98.7%), 0 wrong |
+| Watrana Rentals | SME | 72 | 17 (23.6%), 1 wrong | 71 (98.6%), 0 wrong |
+| **All six** | | **434** | **217 (50.0%), 12 wrong** | **431 (99.3%), 0 wrong** |
 
-The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. After their fixes, all three are development data like Tonbo. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
+The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. The last three (round D, 8 December 2026) were run after all the earlier fixes: 124 of 219 values (56.6%) on the first run, then 217 of 219 (99.1%) after general fixes, none wrong. The three values still missing are anchor investor counts on scanned allocation letters whose tables do not read completely; the engine reports them rather than guess. After their fixes, all six are development data like Tonbo. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
+
+Round D also changed how scanned pages are read. Tesseract now reads them as one column of text of variable sizes instead of one uniform block (its default). On six scanned pages from four IPOs, with all 241 figures written down by hand from the page images, the share of figures read exactly went from 75.9% to 92.1% ([section 11 of the evaluation](docs/EVALUATION.md#11-ocr-reading-accuracy)).
 
 Tables have no gold value, so the 20 tables of the four cases (selling shareholders, use of proceeds, listed peers, anchor allocations, risk factors) were also compared row by row with their pages. On the first reading 8 were right and 4 were wrong. After general fixes 18 are right, none is wrong, one anchor table read from a scan is marked for a person to confirm three names, and one scanned anchor table is still not read ([first reading](docs/holdout/round-c-tables-first-run.md), [after fixes](docs/holdout/round-c-tables-after-fixes.md)).
 
@@ -73,26 +79,28 @@ The pitch promised an AI layer: a language model with page search, whose answers
 
 - **Model and connection.** Claude, through the official Anthropic TypeScript SDK, called from the browser with the analyst's own API key. The default model is Claude Opus 5.5 (`claude-opus-5-5`). The model name and the API address can be changed, so a gateway inside the bank can be used instead of Anthropic's API. The key stays in the browser tab (or on the computer, if the analyst ticks "remember") and is sent only to that address. Answers stream as they are written and show the tokens used. On Anthropic's own API, server-side fallback is on: if the model declines a request, a fallback model may answer, and the answer says so.
 - **What is sent.** Only pages of PUBLIC documents (prospectus, exchange notices, anchor filing, advertisements): the 10 pages that best match a question, or 6 for a field, found by BM25 page search over words and word pairs. The prospectus would fill every place, so a few places go to the other kinds of document. For drafting, only the facts and calculations of a section whose content is all public. The Investment Policy, the exposure summary, the bank's proposed amount and anything an analyst typed are never sent, and the summary, policy, exceptions and recommendation sections are never drafted.
-- **Live check.** `npm run eval:ai` runs the three features against a real model with your own API key and scores them against the hand-checked values (`--dry-run` shows the plan and cost first; `--out` saves the report and `--replies` the replies as received). It was run on 7 December 2026 with Claude Opus 5.5: 10 of 10 missing values found and checked, 2 of 2 drafts with every figure from their facts, and 6 of 6 answers checked and complete ([report](docs/live-model-check.md)). The first run found a defect that is now fixed: when the model copied a passage with a range onto the value line, the reader took the first figure (665 for the upper end of the price band, which is 700) and the check passed it. Details in [section 7 of the evaluation](docs/EVALUATION.md#7-the-optional-language-model-features).
+- **Live check.** `npm run eval:ai` runs the three features against a real model with your own API key and scores them against the hand-checked values (`--dry-run` shows the plan and cost first; `--out` saves the report and `--replies` the replies as received). It was run on 7 December 2026 with Claude Opus 5.5: 10 of 10 missing values found and checked, 2 of 2 drafts with every figure from their facts, and 6 of 6 answers checked and complete ([report](docs/live-model-check.md)). On 8 December the same 18 requests at effort max (the model thinking as much as it chooses to) also scored 18 of 18, the same as at medium, at about 2.7 times the cost (US$3.54 against US$1.31) ([report](docs/live-model-check-max.md)), so the app keeps effort medium. The first run found a defect that is now fixed: when the model copied a passage with a range onto the value line, the reader took the first figure (665 for the upper end of the price band, which is 700) and the check passed it. Details in [section 7 of the evaluation](docs/EVALUATION.md#7-the-optional-language-model-features).
 - **People still decide.** A found value is never filled in by itself. The analyst opens it in the value editor, prefilled with the source page and the quoted passage, and records it as analyst input with a reason. A saved draft is labelled *Drafted narrative* with the model's name and the name of the person who saved it. Both go into the audit trail like any other action.
 
 ## Try the demo
 
+Use a PC browser: VeriIPO is laid out for a screen at least 1280 pixels wide, with the review steps numbered in the side menu in the order the work is done.
+
 1. Open the live demo and choose **Tonbo Imaging India Limited (reference case)**.
 2. **Overview:** coverage, traceability, the indicative policy outcome (R6, the industry limit, is breached by the proposed ₹20 crore), and the open items.
-3. **Extracted fields:** open any value to see its page. The viewer highlights the line. Try *Peer group P/E - average*: the Hindi ad's OCR read 84.62 where the ad prints 81.62, and that reading is set aside as a misread.
+3. **Extracted fields:** open any value to see its page. The viewer highlights the line. The buttons above the table show what needs a look (conflicts, missing and low-confidence values). Try *Peer group P/E - average*: the Hindi ad's OCR read 8.62 where the ad prints 81.62, and that reading is set aside as a misread.
 4. **Calculations** and **Policy checks:** formulas, inputs, clause text and the limit bars.
 5. Open *Change parameters*, pick the prepared scenario **Post-listing review (4 Dec 2026)** and record the change. The approved market snapshots now apply. Two real conflicts between public sources appear (anchor mutual fund share, overall subscription), and the conclusion is withheld until they are resolved.
 6. Switch user at the top right. As the analyst, confirm the business group (a low-confidence value) with a reason, write the recommendation and submit the note. As the reviewer, accept the open critical policy breach with a rationale (the analyst cannot) and approve the sections. After step 5 that breach is R13, the age of the exposure data; in the pre-bid scenario it is R6, the industry limit. As the approver, approve the note. Then change the proposed amount as the analyst and watch the note and its sections go back to draft.
 7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail checks each event against the hash stored when it was recorded, and "View case" shows any earlier version. Switch to the business viewer to see the masked note and audit trail.
 8. **Ask the documents** (needs your own Anthropic API key, or a gateway address): press *Set up*, add the key, then try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Outstanding litigation summary* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
-9. **New case:** upload your own files, or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. All 14 files take about 5 to 8 minutes, most of it OCR.
+9. **New case:** drag your own files onto the page (or choose them), or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. A checklist beside the drop area shows which kinds of document have been added. All 14 files take about 5 to 8 minutes, most of it OCR.
 
 ## Data used
 
 - **Public documents (real):** the Red Herring Prospectus and abridged prospectus, the NSE pre- and post-anchor issue information, the anchor allocation letter, and the price band advertisements in Financial Express (English), Jansatta (Hindi) and Vishwavani (Kannada).
 - **Market snapshots (public, saved with timestamps):** NSE issue information and quote, Chittorgarh.com and InvestorGain pages. These are marked unofficial where they are.
-- **Three more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives and Maxwell Engineering Solutions (an SME issue), with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
+- **Six more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives, Maxwell Engineering Solutions (an SME issue), Foodlink F&B Holdings (India), Mahanadi Coalfields and Watrana Rentals (an SME issue), with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
 - **Synthetic (made for this demo):** the Investment Policy v4.2 extract and the CME and IPO exposure summary as on 30 Sep 2026. They are built by `npm run synthetic` (scripts/make-synthetic-inputs.ts) and labelled SYNTHETIC on every page. They are not the bank's documents and contain no real limits or exposure.
 
 ## Run it locally
@@ -102,9 +110,9 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 175 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
+npm test             # 182 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
-npm run holdout -- --case crystal --case eaaa --case maxwell   # score the three other IPOs against their hand-checked values
+npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)
 npm run case -- --out out   # command line: run both scenarios and write all outputs to out/
 npm run build        # production build in dist/
@@ -150,8 +158,8 @@ Changes from the idea pitch:
 - The abridged prospectus is registered but gives no values; its figures repeat the RHP.
 - The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.
-- The language model features were tested against a local stand-in for the API (in the tests and in the browser) and in one live run of 18 requests on the reference case, which all passed after the fix that run led to. That is a small sample, and a model can cite differently from one run to the next. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair.
-- Four IPOs is still a small sample. On the three new ones, the first run found under half of the hand-checked values; the gaps were fixed in general code, but a fifth IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values.
+- The language model features were tested against a local stand-in for the API (in the tests and in the browser) and in live runs of the same 18 requests on the reference case, at effort medium and at effort max, which all passed after the fix the first run led to. That is a small sample, and a model can cite differently from one run to the next. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair.
+- Seven IPOs is still a small sample. On the six not used to build the engine, first runs found between 23.6% and 87.3% of the hand-checked values (56.6% on the last three, run after all the earlier fixes); the gaps were fixed in general code, but the next IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values.
 - The audit trail in this browser demo is kept in the browser's storage. The stored hashes show an edited or removed event, but someone who rewrites the whole store could recompute them; a deployment keeps the log and its latest hash on a server.
 - Page search is keyword based (BM25). A question in words the documents do not use can miss the right page.
 - Next: more Mainboard and SME cases scored on their first run, BSE snapshots, the live model check on more cases, and a bank-hosted model gateway.
