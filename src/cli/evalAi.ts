@@ -11,7 +11,9 @@
 // --case <name> (run on data/cases/<name>.case.json and data/gold/<name>.json instead of the
 // reference case; the questions for it are in CASE_ASK below), --resume <replies file> (finish a
 // run that was cut off: each request that has a reply in the file, saved by --replies in an earlier
-// run of the same case and model, is scored from that reply and not sent again; the others are sent).
+// run of the same case and model, is scored from that reply and not sent again; the others are sent),
+// --item <task:item> (send only this request; repeat it for more: "find:cap.preIssueShares",
+// "ask:price band" for the question with those words, "draft:Valuation"; each must name one request).
 //
 // It runs the same code the app runs (callClaude, askDocuments, findFieldValue, draftNarrative) on
 // the case's public pages, and scores the answers against the hand-checked gold values:
@@ -33,6 +35,7 @@ import { FIELD_MAP, splitFieldId } from '../engine/catalog/fields';
 import type { FieldRecord, FieldValue } from '../engine/types';
 import { REPO_ROOT, terminateOcr, useNodePlatform } from './nodePlatform';
 import { buildCaseData } from './buildCase';
+import { type CheckTask, pickItems } from './pickItems';
 
 /** Published list prices in US$ per million tokens (input, output). Other models: pass --price-in and --price-out. */
 const PRICES: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20] };
@@ -103,6 +106,10 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 const flag = (name: string) => process.argv.includes(`--${name}`);
+/** Every value of an option given more than once (--item a --item b). */
+function argAll(name: string): string[] {
+  return process.argv.flatMap((a, i) => (a === `--${name}` && i + 1 < process.argv.length ? [process.argv[i + 1]] : []));
+}
 
 /** Read a line from the terminal without echoing it. */
 function askHidden(prompt: string): Promise<string> {
@@ -271,11 +278,27 @@ async function main() {
 
   // the plan and its cost, worked out from the requests that will be sent
   const run = { ask: !only || only === 'ask', find: !only || only === 'find', draft: !only || only === 'draft' };
+  // --item: only the requests named are sent (and scored)
+  const plan = [
+    ...(run.ask ? asks.map((a) => ({ task: 'ask' as const, item: a.question })) : []),
+    ...(run.find ? findFields.map((f) => ({ task: 'find' as const, item: f.id })) : []),
+    ...(run.draft ? sections.map((s) => ({ task: 'draft' as const, item: s.title })) : []),
+  ];
+  const picked = pickItems(argAll('item'), plan);
+  const wanted = (task: CheckTask, item: string) => !picked || picked.has(`${task}\n${item}`);
+  if (picked) {
+    run.ask &&= plan.some((p) => p.task === 'ask' && wanted('ask', p.item));
+    run.find &&= plan.some((p) => p.task === 'find' && wanted('find', p.item));
+    run.draft &&= plan.some((p) => p.task === 'draft' && wanted('draft', p.item));
+  }
+  const askItems = asks.filter((a) => wanted('ask', a.question));
+  const findItems = findFields.filter((f) => wanted('find', f.id));
+  const draftItems = sections.filter((s) => wanted('draft', s.title));
   let inChars = 0;
   let calls = 0;
   let toReuse = 0;
   if (run.ask)
-    for (const a of asks) {
+    for (const a of askItems) {
       if (isSaved('ask', a.question)) {
         toReuse++;
         continue;
@@ -285,7 +308,7 @@ async function main() {
       calls++;
     }
   if (run.find)
-    for (const f of findFields) {
+    for (const f of findItems) {
       if (isSaved('find', f.id)) {
         toReuse++;
         continue;
@@ -295,7 +318,7 @@ async function main() {
       calls++;
     }
   if (run.draft)
-    for (const s of sections) {
+    for (const s of draftItems) {
       if (isSaved('draft', s.title)) {
         toReuse++;
         continue;
@@ -311,7 +334,8 @@ async function main() {
   console.error(`Live model check: ${modelName(model)} (${model}), effort ${effort}, at ${host.host}`);
   if (notInGold.length) console.error(`Not asked to find (no gold value for this case): ${notInGold.join(', ')}.`);
   if (builtEmpty.length) console.error(`Not created by the extractors, asked for as empty fields: ${builtEmpty.join(', ')}.`);
-  console.error(`Requests: ${run.ask ? asks.length : 0} questions, ${run.find ? findFields.length : 0} value searches, ${run.draft ? sections.length : 0} section drafts (${calls + toReuse} in all), about ${inTok.toLocaleString('en-IN')} input tokens.`);
+  console.error(`Requests: ${run.ask ? askItems.length : 0} questions, ${run.find ? findItems.length : 0} value searches, ${run.draft ? draftItems.length : 0} section drafts (${calls + toReuse} in all), about ${inTok.toLocaleString('en-IN')} input tokens.`);
+  if (picked) console.error(`Only the requests named by --item: ${[...picked].map((k) => k.replace('\n', ': ')).join('; ')}.`);
   if (resumeFile) console.error(`Resuming from ${resumeFile}: ${toReuse} have a saved reply and are not sent again; ${calls} will be sent.`);
   console.error(est ? `Estimated cost: ${money(est[0])} to ${money(est[1])} at list prices (US$${price![0]} / US$${price![1]} per million input / output tokens).` : `No price known for ${model}; token counts are reported after the run (pass --price-in and --price-out for a cost).`);
   if (dry) return;
@@ -372,6 +396,7 @@ async function main() {
   L.push(`Run by \`npm run eval:ai${caseName ? ` -- --case ${caseName}` : ''}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })} against ${host.host}, on ${caseName ? `the public pages of ${data.title}` : "the reference case's public pages"} (${corpus.pages.length} pages), with adaptive thinking at effort ${effort}.`);
   if (notInGold.length) L.push('', `Not asked to find, because the case has no such value: ${notInGold.join(', ')}.`);
   if (builtEmpty.length) L.push('', `The extractors did not create these fields at all (no financial statement period was read), so they were asked for as empty fields, built the way the engine builds a missing field: ${builtEmpty.join(', ')}.`);
+  if (picked) L.push('', `Only ${picked.size === 1 ? 'this request was' : `these ${picked.size} requests were`} sent (\`--item\`), from the ${plan.length} of a full run: ${[...picked].map((k) => k.replace('\n', ': ')).join('; ')}.`);
   if (resumeFile) L.push('', `Resumed from \`${resumeFile}\`: ${toReuse} ${toReuse === 1 ? 'request has' : 'requests have'} a reply received by the earlier run, which is scored here from that file and was not sent again (marked "reused" in the replies file); the other ${calls} ${calls === 1 ? 'request is' : 'requests are'} sent in this run.`);
   L.push('');
   const tally = { ask: [0, 0], find: [0, 0], draft: [0, 0] };
@@ -397,7 +422,7 @@ async function main() {
     L.push('');
     L.push('| Question | Verified | Expected figures present | Pass | Answer (start) |');
     L.push('|---|---|---|---|---|');
-    for (const a of asks) {
+    for (const a of askItems) {
       if (stopped) break;
       console.error(`Ask: ${a.question}`);
       current = { task: 'ask', item: a.question };
@@ -424,7 +449,7 @@ async function main() {
     L.push('');
     L.push('| Field | Gold | Proposed | Verified | Pass | Checks failed |');
     L.push('|---|---|---|---|---|---|');
-    for (const f of findFields) {
+    for (const f of findItems) {
       if (stopped) break;
       console.error(`Find: ${f.id}`);
       current = { task: 'find', item: f.id };
@@ -449,7 +474,7 @@ async function main() {
     L.push('');
     L.push('| Section | Figures | Unsupported figures | Pass |');
     L.push('|---|---|---|---|');
-    for (const s of sections) {
+    for (const s of draftItems) {
       if (stopped) break;
       console.error(`Draft: ${s.title}`);
       current = { task: 'draft', item: s.title };

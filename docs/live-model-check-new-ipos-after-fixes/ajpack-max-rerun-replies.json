@@ -1,0 +1,184 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "max",
+ "case": "ajpack",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "ask",
+   "item": "What is the price band of the offer?",
+   "reply": {
+    "blocks": [
+     {
+      "text": "The price band is **₹175 to ₹180 per Equity Share**, as given in the price band advertisement (Jansatta, 23 Nov 2026). ",
+      "citations": []
+     },
+     {
+      "text": "The advertisement states the band as 175 to 180 per equity share of face value ₹10 each, with the floor price at 17.50 times and the cap price at 18.00 times the face value of the equity shares.",
+      "citations": [
+       {
+        "documentIndex": 7,
+        "citedText": "PRICE BAND: 175 TO 180 PER EQUITY SHARE OF FACE VALUE OF ¥10 EAC\n» QIB Portion: Not More than 50.00% of the Net Offer e Individual Investors Portion: Not Less than 35.00% of the Net Offer\n® Non-Institutional Bidders Portion: Not Less than 15.00% of the Net Offer Market Maker Portion: 1,50,400 Equity Shares or 5.01% of the Offer\nTHE FLOOR PRICE (3175) IS 17.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE (3180) IS 18.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.\n",
+        "start": 3324,
+        "end": 3805
+       }
+      ]
+     },
+     {
+      "text": "\n\n- **RHP:** The RHP dated November 18, 2026 does not fill in the band. ",
+      "citations": []
+     },
+     {
+      "text": "It shows the Floor Price and the Cap Price as ₹ [•]",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Floor Price of the\nEquity Shares is ₹ [•] and the Cap Price of the Equity Shares is ₹ [•], being the Price. ",
+        "start": 803,
+        "end": 915
+       }
+      ]
+     },
+     {
+      "text": ". It says ",
+      "citations": []
+     },
+     {
+      "text": "the Price Band would be decided by the Company in consultation with the BRLM and advertised at least two Working Days prior to the Bid/Offer Opening Date",
+      "citations": [
+       {
+        "documentIndex": 2,
+        "citedText": "The Offer Price, Price Band and the minimum Bid Lot size for the Offer will be decided by our Company, in\nconsultation with the BRLM, and advertised in all editions of Financial Express, (a widely circulated English national\ndaily newspaper), all editions of Jansatta (a widely circulated Hindi national daily newspaper, and all editions of\nMana Telangana, (a widely circulated Telugu national daily newspaper, Telugu also being the regional language of\nTelangana, where our Registered Office is located), at least two Working Days prior to the Bid/ Offer Opening Date\nand shall be made available to the Stock Exchange for the purpose of uploading the same on their websites. ",
+        "start": 1234,
+        "end": 1910
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Anchor filing:** The anchor filing matches the top of the band. ",
+      "citations": []
+     },
+     {
+      "text": "8,40,000 Equity shares were allocated to Anchor Investors at an Anchor Investor offer price of Rs. 180 per share",
+      "citations": [
+       {
+        "documentIndex": 10,
+        "citedText": ": Issue details for Anchor allocations of IPO of A J Packaging\nThe Board of the at its meeting held on 30.11.2026, Shareholders in\ncompany Selling\nconsultation with the Book Running Lead Managers to the offer, have finalized allocation of\n8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. 180 per share in\nthe following manner:\nSR Name of Anchor | No. ",
+        "start": 299,
+        "end": 680
+       }
+      ]
+     },
+     {
+      "text": ".\n- **Scan quality:** The advertisement page is a scan in which the ₹ sign is garbled. The floor and cap prices appear as \"(3175)\" and \"(3180)\", and the face value appears as \"¥10\". The price band line itself reads \"175 TO 180\". You may want to check these figures against a clean copy.",
+      "citations": []
+     }
+    ],
+    "text": "The price band is **₹175 to ₹180 per Equity Share**, as given in the price band advertisement (Jansatta, 23 Nov 2026). The advertisement states the band as 175 to 180 per equity share of face value ₹10 each, with the floor price at 17.50 times and the cap price at 18.00 times the face value of the equity shares.\n\n- **RHP:** The RHP dated November 18, 2026 does not fill in the band. It shows the Floor Price and the Cap Price as ₹ [•]. It says the Price Band would be decided by the Company in consultation with the BRLM and advertised at least two Working Days prior to the Bid/Offer Opening Date.\n- **Anchor filing:** The anchor filing matches the top of the band. 8,40,000 Equity shares were allocated to Anchor Investors at an Anchor Investor offer price of Rs. 180 per share.\n- **Scan quality:** The advertisement page is a scan in which the ₹ sign is garbled. The floor and cap prices appear as \"(3175)\" and \"(3180)\", and the face value appears as \"¥10\". The price band line itself reads \"175 TO 180\". You may want to check these figures against a clean copy.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 43410,
+     "outputTokens": 8652
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "anchor.price",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "180",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": ": Issue details for Anchor allocations of IPO of A J Packaging\nThe Board of the at its meeting held on 30.11.2026, Shareholders in\ncompany Selling\nconsultation with the Book Running Lead Managers to the offer, have finalized allocation of\n8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. 180 per share in\nthe following manner:\nSR Name of Anchor | No. ",
+        "start": 299,
+        "end": 680
+       }
+      ]
+     },
+     {
+      "text": "\nunit: Rs. per share\nwhere: S3 Anchor allocation filing, page 1 – price for the ",
+      "citations": []
+     },
+     {
+      "text": "allocation of 8,40,000 Equity shares to Anchor Investors finalized at the meeting held on 30.11.2026",
+      "citations": [
+       {
+        "documentIndex": 1,
+        "citedText": ": Issue details for Anchor allocations of IPO of A J Packaging\nThe Board of the at its meeting held on 30.11.2026, Shareholders in\ncompany Selling\nconsultation with the Book Running Lead Managers to the offer, have finalized allocation of\n8,40,000 Equity shares, to Anchor Investors at Anchor Investor offer price Rs. ",
+        "start": 299,
+        "end": 617
+       }
+      ]
+     },
+     {
+      "text": " (the filing calls it the \"Anchor Investor offer price\")",
+      "citations": []
+     }
+    ],
+    "text": "value: 180\nunit: Rs. per share\nwhere: S3 Anchor allocation filing, page 1 – price for the allocation of 8,40,000 Equity shares to Anchor Investors finalized at the meeting held on 30.11.2026 (the filing calls it the \"Anchor Investor offer price\")",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 31546,
+     "outputTokens": 5408
+    }
+   }
+  },
+  {
+   "task": "find",
+   "item": "val.peerPeAvg",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: ",
+      "citations": []
+     },
+     {
+      "text": "34.17",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Industry P/E Ratio:\nIndustry Price / Earning (P/E) Ratio\nParticulars Industry P/E Ratio\nIndustry Average – Packaging* 34.17\nHighest 69.80\nLowest 6.59\nNote: *For the purpose of industry, we believe the companies engaged in the same sector or engaged in the similar line\nof business segment, however, they may not be exactly comparable in terms of size or business portfolio on a whole\nwith that of our business. ",
+        "start": 438,
+        "end": 849
+       }
+      ]
+     },
+     {
+      "text": "\nunit: none printed (P/E ratio, i.e. times)\nwhere: S1 RHP, page 105 – Industry Average P/E (Packaging), ",
+      "citations": []
+     },
+     {
+      "text": "calculated from the P/E of peers Shetron Limited, Kaira Can Company Limited and Rajeshwari Cans Limited",
+      "citations": [
+       {
+        "documentIndex": 0,
+        "citedText": "Industry Average PE have been calculated based on the PE of the Peer company i.e. Shetron\nLimited, Kaira Can Company Limited and Rajeswari Cans Limited.\n",
+        "start": 849,
+        "end": 1002
+       }
+      ]
+     }
+    ],
+    "text": "value: 34.17\nunit: none printed (P/E ratio, i.e. times)\nwhere: S1 RHP, page 105 – Industry Average P/E (Packaging), calculated from the P/E of peers Shetron Limited, Kaira Can Company Limited and Rajeshwari Cans Limited",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 35013,
+     "outputTokens": 4047
+    }
+   }
+  }
+ ]
+}

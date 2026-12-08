@@ -1,0 +1,28 @@
+{
+ "model": "claude-opus-5-5",
+ "effort": "max",
+ "case": "swara",
+ "host": "api.anthropic.com",
+ "replies": [
+  {
+   "task": "find",
+   "item": "cap.preIssueShares",
+   "reply": {
+    "blocks": [
+     {
+      "text": "value: 244,284,747\nunit: equity shares (face value ₹2 each)\nwhere: S1 RHP, page 113 (printed page 108). This is item B of the Capital Structure table, the issued, subscribed and paid-up share capital before the Offer.",
+      "citations": []
+     }
+    ],
+    "text": "value: 244,284,747\nunit: equity shares (face value ₹2 each)\nwhere: S1 RHP, page 113 (printed page 108). This is item B of the Capital Structure table, the issued, subscribed and paid-up share capital before the Offer.",
+    "model": "claude-opus-5-5",
+    "fallback": false,
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 19373,
+     "outputTokens": 1214
+    }
+   }
+  }
+ ]
+}

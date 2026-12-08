@@ -24,6 +24,7 @@ import { detectPrintedPage } from '../src/engine/pdf/layout';
 import { STATEMENT_RULES } from '../src/engine/extract/statements';
 import { parseToc } from '../src/engine/pdf/sections';
 import { readTables } from '../src/engine/pdf/tables';
+import { pickItems } from '../src/cli/pickItems';
 import type { Cell, Line } from '../src/engine/types';
 
 const [analyst, reviewer, approver, auditor, viewer] = DEMO_USERS;
@@ -572,3 +573,30 @@ describe('OCR readings outvoted', () => {
 });
 
 void viewer;
+
+describe('live check: sending only the requests named (eval:ai --item)', () => {
+  const plan = [
+    { task: 'ask' as const, item: 'What is the price band of the offer?' },
+    { task: 'ask' as const, item: 'What is the minimum bid lot, in equity shares?' },
+    { task: 'find' as const, item: 'cap.preIssueShares' },
+    { task: 'find' as const, item: 'cap.postIssueShares' },
+    { task: 'find' as const, item: 'anchor.price' },
+    { task: 'draft' as const, item: 'Valuation' },
+  ];
+
+  it('sends everything when no request is named', () => {
+    expect(pickItems([], plan)).toBeNull();
+  });
+
+  it('names a request by its id, or a question by words in it', () => {
+    const keys = pickItems(['find:cap.preIssueShares', 'ask:Price Band', 'draft:valuation', 'find:anchor.price'], plan);
+    expect([...keys!].sort()).toEqual(['ask\nWhat is the price band of the offer?', 'draft\nValuation', 'find\nanchor.price', 'find\ncap.preIssueShares']);
+  });
+
+  it('refuses a selector that names no request, more than one, or no task', () => {
+    expect(() => pickItems(['find:cap.'], plan)).toThrow(/names 2 requests/);
+    expect(() => pickItems(['ask:credit rating'], plan)).toThrow(/names no request/);
+    expect(() => pickItems(['ask:cap.preIssueShares'], plan)).toThrow(/names no request/);
+    expect(() => pickItems(['price band'], plan)).toThrow(/takes task:item/);
+  });
+});
