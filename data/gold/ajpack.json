@@ -1,0 +1,588 @@
+{
+ "caseId": "aj-packaging-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-30",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round E, written before the engine was run on it). This is an SME issue on NSE Emerge with a market maker. Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan (image: true). Amounts are in rupees (the RHP prints them in ₹ lakh). The offer is sized in shares, so nothing depends on the final price. FY2026 and the June 2026 quarter are standalone; FY2025 and FY2024 are consolidated (an associate was held then), as the RHP labels them. No credit rating and no employee reservation are disclosed. Alternatives in accept are other figures printed for the same item.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "A J Packaging Limited",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "A J PACKAGING LIMITED",
+   "accept": [
+    "AJ Packaging Limited"
+   ]
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U74999TG1995PLC020965",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "CORPORATE IDENTIFICATION NUMBER: U74999TG1995PLC020965"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-18",
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "RED HERRING PROSPECTUS Dated: November 18, 2026"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 250000,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Offer For Sale: Up to 2,50,000 Equity Shares of face value of Rs. 10 each"
+  },
+  {
+   "id": "issue.totalOfferShares",
+   "value": 3000000,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Total Issue Size: Up to 30,00,000 Equity Shares"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "value": 2750000,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue Size: Up to 27,50,000 Equity Shares of the face value of ₹ 10/- each"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "The face value of the Equity Shares is ₹10 each"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 175,
+   "file": "POSTANCHOR_PARAMETERS_AJPACK.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 175 to Rs. 180 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 180,
+   "file": "POSTANCHOR_PARAMETERS_AJPACK.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 175 to Rs. 180 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 800,
+   "file": "POSTANCHOR_PARAMETERS_AJPACK.pdf",
+   "page": 1,
+   "evidence": "Lot Size 800 Equity Shares and in multiples thereof (the ad: bids for a minimum of 1600 Equity Shares, i.e. two lots, and in multiples of 800)"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-30",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "Anchor Investor Bidding Date: Monday, November 30, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-12-01",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "Bid / Offer Opens on: Tuesday, December 01, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-12-03",
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "Bid / Offer Closes on: Thursday, December 03, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not more than 50 % of the Net Offer shall be allocated on a proportionate basis to Qualified Institutional Buyers"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 15% of the Net Offer shall be available for allocation on a proportionate basis to Non-Institutional Bidders"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "not less than 35% of the Net Offer shall be available for allocation to Individual Bidders who applies for minimum application size"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 540000000,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size 30,00,000 shares, 5400.00 (₹ in lakhs) at the Cap Price (₹180)",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 525000000,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size 30,00,000 shares, 5250.00 (₹ in lakhs) at the Floor Price (₹175)",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_AJPACK.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue Mufg Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "D & A Financial Services Private Limited"
+   ],
+   "file": "RHP.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Manager: D & A Financial Services Private Limited (the NSE parameters write \"Service\")",
+   "accept": [
+    [
+     "D & A Financial Service Private Limited"
+    ]
+   ]
+  },
+  {
+   "id": "issue.marketMaker",
+   "value": "R.K. Stockholding (P) Limited",
+   "file": "RHP.pdf",
+   "page": 12,
+   "evidence": "Market Maker: R. K. Stockholding (P) Limited",
+   "accept": [
+    "R. K. Stockholding (P) Limited",
+    "R.K. Stockholding Private Limited",
+    "R. K. Stockholding Private Limited",
+    "RK Stockholding Private Limited"
+   ]
+  },
+  {
+   "id": "issue.marketMakerShares",
+   "value": 150400,
+   "file": "RHP.pdf",
+   "page": 2,
+   "evidence": "OUT OF WHICH 1,50,400 EQUITY SHARES ... WILL BE RESERVED FOR SUBSCRIPTION BY THE MARKET MAKER TO THE OFFER"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 7755245,
+   "file": "RHP.pdf",
+   "page": 76,
+   "evidence": "ISSUED, SUBSCRIBED AND PAID-UP EQUITY SHARE CAPITAL BEFORE THE OFFER: 77,55,245 Equity Shares having Face Value of Rs.10/- each"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 10505245,
+   "file": "RHP.pdf",
+   "page": 76,
+   "evidence": "PAID-UP CAPITAL AFTER THE OFFER: 1,05,05,245 Equity Shares of ₹ 10/- each"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 7190395,
+   "file": "RHP.pdf",
+   "page": 85,
+   "evidence": "Total Promoter & Promoter Group Shareholding 71,90,395 92.72 (Promoters alone, Total – A: 69,39,945, 89.49)",
+   "accept": [
+    6939945
+   ]
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 92.72,
+   "file": "RHP.pdf",
+   "page": 85,
+   "evidence": "Total Promoter & Promoter Group Shareholding 71,90,395 92.72 (Promoters alone: 89.49)",
+   "accept": [
+    89.49
+   ]
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 2100321000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Revenue from Operations 21,003.21 (year ended 31/03/2024, consolidated)"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 1934583000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Revenue from Operations 19,345.83 (consolidated)"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 2230306000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Revenue from Operations 22,303.06 (standalone)"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 788625000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Revenue from Operations 7,886.25 (period ended 30/06/2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 2236942000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Total Income (I+II) 22,369.42"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 97528000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Financial Costs 975.28"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 58272000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Depreciation and Amortisation 582.72"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 72240000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Profit/ (Loss) before Tax (V - VI) 722.40"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 110479000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Profit/ (Loss) before Tax (V - VI) 1,104.79"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 37848000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Net Profit after taxes (IX + X) 378.48 (before the share of profit from the associate: 371.95)",
+   "accept": [
+    37195000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 51183000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Net Profit after taxes (IX + X) 511.83 (before the share of profit from the associate: 509.97)",
+   "accept": [
+    50997000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 79112000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Net Profit after taxes (IX + X) 791.12"
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 34874000,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Net Profit after taxes (IX + X) 348.74"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 10.2,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Basic and Diluted EPS (in ₹) (Post Bonus Issue) 10.20"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 10.2,
+   "file": "RHP.pdf",
+   "page": 209,
+   "evidence": "Basic and Diluted EPS (in ₹) (Post Bonus Issue) 10.20"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 1821352000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "TOTAL 18,213.52 (assets side, 31/03/2026)"
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 1751118000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "TOTAL 17,511.18 (assets side, 30/06/2026)"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 444614000,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "Total Equity (Net Worth) 4,446.14 (balance sheet on page 208: Share Capital 775.52 + Reserves and Surplus 3,670.62)"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 161870000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "Long-term Borrowings 1,618.70"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 588099000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "Short-term Borrowings 5,880.99"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 863805000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "Inventories 8,638.05"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 154395000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "Trade Receivables 1,543.95"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 78466000,
+   "file": "RHP.pdf",
+   "page": 208,
+   "evidence": "Cash and Cash Equivalents 784.66"
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 161717000,
+   "file": "RHP.pdf",
+   "page": 210,
+   "evidence": "NET CASH FROM OPERATING ACTIVITIES (A) 1,617.17"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 130331000,
+   "file": "RHP.pdf",
+   "page": 210,
+   "evidence": "NET CASH FROM OPERATING ACTIVITIES (A) 1,303.31"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 157521000,
+   "file": "RHP.pdf",
+   "page": 210,
+   "evidence": "NET CASH FROM OPERATING ACTIVITIES (A) 1,575.21"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -62934000,
+   "file": "RHP.pdf",
+   "page": 210,
+   "evidence": "NET CASH FROM INVESTING ACTIVITIES (B) (629.34)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 266279000,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "EBITDA (Rs. in Lakhs) 2,662.79"
+  },
+  {
+   "id": "kpi.ebitda@3M2026-06",
+   "value": 86594000,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "EBITDA (Rs. in Lakhs) 865.94"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 11.9,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "EBITDA margin (%) 11.90%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 3.55,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "PAT margin (%) 3.55%"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 17.79,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "ROE (%) 17.79%"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 17.41,
+   "file": "RHP.pdf",
+   "page": 107,
+   "evidence": "ROCE (%) 17.41%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 17.65,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "THE PRICE TO EARNING RATIO BASED ON BASIC AND DILUTED EPS FOR FY 2026 ... AT THE CAP PRICE (₹180) IS 17.65 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 17.16,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "AT THE FLOOR PRICE (₹175) IS 17.16 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 69.8,
+   "file": "RHP.pdf",
+   "page": 105,
+   "evidence": "Industry P/E Ratio: Highest 69.80"
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 6.59,
+   "file": "RHP.pdf",
+   "page": 105,
+   "evidence": "Industry P/E Ratio: Lowest 6.59"
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 34.17,
+   "file": "RHP.pdf",
+   "page": 105,
+   "evidence": "Industry Average – Packaging 34.17"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 15.83,
+   "file": "RHP.pdf",
+   "page": 105,
+   "evidence": "Return on Net worth: Weighted Average 15.83"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 8.29,
+   "file": "RHP.pdf",
+   "page": 104,
+   "evidence": "Basic and Diluted EPS: Weighted Average 8.29"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 8.29,
+   "file": "RHP.pdf",
+   "page": 104,
+   "evidence": "Basic and Diluted EPS: Weighted Average 8.29"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 57.33,
+   "file": "RHP.pdf",
+   "page": 105,
+   "evidence": "NAV: As on March 31, 2026 57.33"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 1890944000,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "Post-Issue Market Capitalization of the Company 1,05,05,245 shares, 18909.44 (₹ in lakhs) at the Cap Price",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 1838418000,
+   "file": "Financial Express.pdf",
+   "page": 1,
+   "evidence": "Post-Issue Market Capitalization of the Company 1,05,05,245 shares, 18384.18 (₹ in lakhs) at the Floor Price",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-30",
+   "file": "Company_ANCHOR.pdf",
+   "page": 1,
+   "evidence": "Date: 30.11.2026; the Board meeting held on 30.11.2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 180,
+   "file": "Company_ANCHOR.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor offer price Rs. 180 per share",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 840000,
+   "file": "POSTANCHOR_PARAMETERS_AJPACK.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation 8,40,000 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 151200000,
+   "file": "Company_ANCHOR.pdf",
+   "page": 2,
+   "evidence": "Total 8,40,000 15,12,00,000/-",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 8,
+   "file": "Company_ANCHOR.pdf",
+   "page": 2,
+   "evidence": "eight anchor investors listed (SR NO. 1 to 8, five on page 1 and three on page 2)",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 0,
+   "file": "Company_ANCHOR.pdf",
+   "page": 2,
+   "evidence": "0 (zero) (i.e. 0% of the total allocation to Anchor Investors) are allocated to domestic mutual fund",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 0,
+   "file": "Company_ANCHOR.pdf",
+   "page": 2,
+   "evidence": "0 (zero) (i.e. 0% of the total allocation to Anchor Investors) are allocated to domestic mutual fund",
+   "image": true
+  }
+ ],
+ "priceDependent": []
+}

@@ -1,0 +1,569 @@
+{
+ "caseId": "swara-baby-products-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-12-01",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round E, written before the engine was run on it). Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan (image: true). Amounts are in rupees (the RHP prints them in ₹ million). The offer is sized in rupees (₹8,000 million: ₹5,000 million fresh issue, including the ₹12.50 million employee reservation, and ₹3,000 million offer for sale), so the share counts depend on the final price; they are under priceDependent. The company has no listed peers (RHP page 175), so there are no peer P/E values to check. The RHP has no Return on Equity row in its KPI table, so kpi.roe is not checked. Alternatives in accept are other figures printed for the same item.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Swara Baby Products Limited",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "SWARA BABY PRODUCTS LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U36999MP2016PLC068986",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "CORPORATE IDENTITY NUMBER: U36999MP2016PLC068986"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-26",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "RED HERRING PROSPECTUS Dated November 26, 2026"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 2,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Face Value Rs. 2 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 105,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 105 to Rs. 111 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 111,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 105 to Rs. 111 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 135,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Lot size 135 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.employeeDiscount",
+   "value": 10,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Discount Rs. 10/- per equity share is being offered to Eligible Employees"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-12-01",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "ANCHOR INVESTOR BID/OFFER DATE TUESDAY, DECEMBER 1, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-12-02",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER OPENS ON WEDNESDAY, DECEMBER 2, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-12-04",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER CLOSES ON FRIDAY, DECEMBER 4, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not more than 50% of the Net Offer shall be available for allocation on a proportionate basis to QIBs"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 15% of the Net Offer shall be available for allocation to NIIs"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Net Offer shall be available for allocation to RIIs"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 8000000000,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer Size: 7,20,83,221 shares, 8,000.00 (₹ in million) at the Cap Price of ₹111",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 8000000000,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer Size: 7,62,03,006 shares, 8,000.00 (₹ in million) at the Floor Price of ₹105",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue MUFG Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "JM Financial Limited",
+    "Avendus Capital Private Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Managers JM Financial Limited and Avendus Capital Private Limited"
+  },
+  {
+   "id": "rating.longTerm",
+   "value": "A-",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 71,
+   "evidence": "Cash Credit 650.00 Crisil Ratings Limited Crisil A-/Stable February 5, 2025 (short term: Crisil A2+)"
+  },
+  {
+   "id": "rating.outlook",
+   "value": "Stable",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 71,
+   "evidence": "Crisil A-/Stable"
+  },
+  {
+   "id": "rating.agency",
+   "value": "Crisil Ratings Limited",
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 71,
+   "evidence": "Rating agency: Crisil Ratings Limited",
+   "accept": [
+    "CRISIL",
+    "Crisil Ratings"
+   ]
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 244284747,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 113,
+   "evidence": "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL BEFORE THE OFFER 244,284,747 Equity Shares of face value of ₹2 each"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 244284747,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 133,
+   "evidence": "Promoters (A) and members of our Promoter Group (B): Total 244,284,747 100.00 (the five Promoters alone add up to 232,509,281, 95.18%)",
+   "accept": [
+    232509281
+   ]
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 100,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 133,
+   "evidence": "Total 244,284,747 100.00 (Promoters alone: 95.18%)",
+   "accept": [
+    95.18
+   ]
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 7499600000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Revenue from operations 7,499.60"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 9429760000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Revenue from operations 9,429.76"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 11639000000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Revenue from operations 11,639.00"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 3228840000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Revenue from operations 3,228.84 (three months ended June 30, 2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 12124420000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Total income 12,124.42"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 197100000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Finance costs 197.10"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 510400000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Depreciation and amortisation expenses 510.40"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 1020490000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit before tax 1,020.49"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 1220200000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit before tax 1,220.20"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 939710000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit for the period/year 939.71"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 806730000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit for the period/year 806.73"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 955890000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit for the period/year 955.89"
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 166070000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Profit for the period/year 166.07"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 4.24,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Basic earnings per share 4.24"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 4.24,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 362,
+   "evidence": "Diluted earnings per share 4.24"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 13681970000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Total assets 13,681.97"
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 14371540000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Total assets 14,371.54"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 5532150000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Total equity 5,532.15"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 2290100000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Non-current liabilities (i) Borrowings 2,290.10"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 2140510000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Current liabilities (i) Borrowings 2,140.51"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 2350980000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Inventories 2,350.98"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 1366920000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Trade receivables 1,366.92"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 12730000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 361,
+   "evidence": "Cash and cash equivalents 12.73 (bank balances other than cash: 29.99)",
+   "accept": [
+    42720000
+   ]
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 572740000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 363,
+   "evidence": "Net cash flows generated from operating activities (A) 572.74"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 601550000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 363,
+   "evidence": "Net cash flows generated from operating activities (A) 601.55"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 748710000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 363,
+   "evidence": "Net cash flows generated from operating activities (A) 748.71"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -1261810000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 363,
+   "evidence": "Net cash flow used in investing activities (B) (1,261.81)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 1927700000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 177,
+   "evidence": "EBITDA 1,927.70"
+  },
+  {
+   "id": "kpi.ebitda@3M2026-06",
+   "value": 425010000,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 177,
+   "evidence": "EBITDA 425.01"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 15.9,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 177,
+   "evidence": "EBITDA Margin 15.90%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 8.21,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 177,
+   "evidence": "Profit for the year / period margin 8.21%"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 16.19,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 177,
+   "evidence": "Return on capital employed 16.19%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 26.18,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE UPPER END OF THE PRICE BAND IS 26.18 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 24.76,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "AT THE LOWER END OF THE PRICE BAND IS 24.76 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 20.27,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 175,
+   "evidence": "Return on Net Worth: Weighted Average 20.27"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 4.07,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 175,
+   "evidence": "Weighted Average 4.07 4.07"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 4.07,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 175,
+   "evidence": "Weighted Average 4.07 4.07"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 22.65,
+   "file": "Swara Baby Products Limited_RHP.pdf",
+   "page": 176,
+   "evidence": "Net Asset Value: March 31, 2026 22.65"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 32115610000,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalization of the Company: 28,93,40,941 shares, 32,115.61 (₹ in million) at the Cap Price",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 30649900000,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalization of the Company: 29,19,16,325 shares, 30,649.90 (₹ in million) at the Floor Price",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-12-01",
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 1,
+   "evidence": "December 01, 2026; Board meeting held on December 01, 2026"
+  },
+  {
+   "id": "anchor.price",
+   "value": 111,
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor Allocation Price of 111 per Equity Share"
+  },
+  {
+   "id": "anchor.shares",
+   "value": 21587837,
+   "file": "POSTANCHOR_PARAMETERS_SWARA.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 2,15,87,837 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 2396249907,
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 2,
+   "evidence": "Total 2,15,87,837 100.00% 2,39,62,49,907"
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 13,
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 2,
+   "evidence": "thirteen anchor investors listed (Sr. No. 1 to 13)"
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 17540132,
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 2,
+   "evidence": "1,75,40,132 Equity Shares (i.e., 81.25% of the total allocation to Anchor Investors) were allocated to 6 domestic mutual funds"
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 81.25,
+   "file": "Swara Baby Anchor intimation.pdf",
+   "page": 2,
+   "evidence": "1,75,40,132 Equity Shares (i.e., 81.25% of the total allocation to Anchor Investors)"
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 72083221,
+   "atFloor": 76203006,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer 7,20,83,221 (cap) / 7,62,03,006 (floor)"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "atCap": 44932432,
+   "atFloor": 47500000,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Fresh Issue 4,49,32,432 (cap) / 4,75,00,000 (floor), not counting the Employee Reservation Portion"
+  },
+  {
+   "id": "issue.ofsShares",
+   "atCap": 27027027,
+   "atFloor": 28571428,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Offer for Sale 2,70,27,027 (cap) / 2,85,71,428 (floor)"
+  },
+  {
+   "id": "issue.employeeReservationShares",
+   "atCap": 123762,
+   "atFloor": 131578,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Employee Reservation Portion 1,23,762 (cap) / 1,31,578 (floor)"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "atCap": 289340941,
+   "atFloor": 291916325,
+   "file": "Swara Baby PB ad FE .pdf",
+   "page": 1,
+   "evidence": "28,93,40,941 (cap) / 29,19,16,325 (floor)"
+  }
+ ]
+}

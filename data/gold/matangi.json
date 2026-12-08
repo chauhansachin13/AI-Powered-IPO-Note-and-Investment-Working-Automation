@@ -1,0 +1,583 @@
+{
+ "caseId": "matangi-rubber-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-11-30",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round E, written before the engine was run on it). Each value was read from the page named (PDF page numbers) with a separate PDF reader (PDFium), and from the rendered page image where the page is a scan ('image': true; the price band advertisement and the anchor letter are scans). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct: profit attributable to owners of the parent, equity including the non-controlling interest, and the figures of the separate consolidated statement on page 77, which differ from the restated statements for Fiscal 2024 and 2025. The offer shares are fixed (fresh issue and offer for sale by share count), so no value depends on the price. The peer P/E summary on page 134 and the peer table on page 135 use different dates, so both readings are accepted for the highest and lowest. No anchor investor is a mutual fund, so the mutual fund allocation is zero. The issuer has no credit rating, no employee reservation and no market maker, so those fields are not in this set.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Matangi Rubber Limited",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "MATANGI RUBBER LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U74999DL2004PLC127108",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "CORPORATE IDENTITY NUMBER: U74999DL2004PLC127108"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-11-20",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "RED HERRING PROSPECTUS Dated: November 20, 2026"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 1515150,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Offer For Sale Upto 15,15,150 Equity Shares of ₹10 each"
+  },
+  {
+   "id": "issue.totalOfferShares",
+   "value": 7276981,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Total Issue Size Up to 72,76,981 Equity Shares of face value of ₹10 each"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "value": 5761831,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue Upto 57,61,831 Equity Shares of ₹10 each"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Equity Shares of ₹10 each"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 163,
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 163 to Rs. 172 per Equity Shares"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 172,
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 163 to Rs. 172 per Equity Shares"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 87,
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Lot size Minimum 87 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-11-30",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "ANCHOR PORTION OFFER OPENS/CLOSES ON* Monday, November 30, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-12-01",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "BID/OFFER OPENS ON Tuesday, December 01, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-12-03",
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "BID/OFFER CLOSES ON** Thursday, December 03, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not More than 50% of the Offer shall be available for allocation on a proportionate basis to Qualified Institutional Buyers"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 15% of the Offer shall be available for allocation to Non-Institutional Bidders"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Offer shall be available for allocation to Retail Individual Bidders"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 1251641000,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Cap Price of ₹172: 72,76,981 shares, 12,516.41 (₹ in lakhs)",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 1186148000,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Floor Price of ₹163: 72,76,981 shares, 11,861.48 (₹ in lakhs)",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "Bigshare Services Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue Bigshare Services Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "Sarthi Capital Advisors Private Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Managers Sarthi Capital Advisors Private Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 22855450,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 96,
+   "evidence": "Issued, Subscribed and Paid-Up Share Capital before the Offer: 2,28,55,450 fully paid-up Equity Shares of Face Value of ₹10 each"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "value": 28617281,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 96,
+   "evidence": "Issued, Subscribed and Paid-up Share Capital after the Offer: Up to 2,86,17,281* Equity Shares of Face Value of ₹10 each"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 18537534,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 113,
+   "evidence": "Total (A+B) 1,85,37,534 81.11 (promoters alone, Total (A) on page 112: 1,85,37,474)",
+   "accept": [
+    18537474
+   ]
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 81.11,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 113,
+   "evidence": "Total (A+B) 1,85,37,534 81.11"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 901125000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Revenue from Operations 9,011.25 (31-03-2024, standalone; page 77 also prints a consolidated 11,959.44)",
+   "accept": [
+    1195944000
+   ]
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 1013156000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Revenue from Operations 10,131.56 (page 77 also prints a consolidated 10,807.42)",
+   "accept": [
+    1080742000
+   ]
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 1297596000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Revenue from Operations 12,975.96"
+  },
+  {
+   "id": "fin.revenue@3M2026-06",
+   "value": 477388000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Revenue from Operations 4,773.88 (30-06-2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 1322237000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Total Revenue 13,222.37"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 59240000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Financial Charges 592.40"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 4529000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Depreciation & Amortisation Expenses 45.29"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 281984000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit Before Taxation 2,819.84 (page 77: 2,560.59)",
+   "accept": [
+    256059000
+   ]
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 311504000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit Before Taxation 3,115.04"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 48121000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit for the period/ year 481.21 (page 77: 787.71)",
+   "accept": [
+    78771000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 200276000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit for the period/ year 2,002.76 (owners of the parent 1,966.46; page 77: 1,781.78)",
+   "accept": [
+    196646000,
+    178178000
+   ]
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 223298000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit for the period/ year 2,232.98 (owners of the parent 2,181.84)",
+   "accept": [
+    218184000
+   ]
+  },
+  {
+   "id": "fin.pat@3M2026-06",
+   "value": 64166000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Profit for the period/ year 641.66 (owners of the parent 627.70)",
+   "accept": [
+    62770000,
+    64167000
+   ]
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 10.36,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Basic (post bonus) 10.36"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 10.36,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 301,
+   "evidence": "Diluted (post bonus) 10.36"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 2768862000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Total Assets 27,688.62"
+  },
+  {
+   "id": "fin.totalAssets@3M2026-06",
+   "value": 2892334000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Total Assets 28,923.34"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 1277455000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Total Shareholder's Fund 12,774.55 (plus non-controlling interest 77.26)",
+   "accept": [
+    1285181000
+   ]
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 512321000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Long-Term Borrowings 5,123.21"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 576780000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Short Term Borrowings 5,767.80"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 550627000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Inventories 5,506.27"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 278354000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Trade Receivables 2,783.54"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 56791000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 299,
+   "evidence": "Cash and Cash Equivalents 567.91"
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": 20256000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 303,
+   "evidence": "Net Cash Generated/(Used) From Operating Activities (A) 202.56"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 183884000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 303,
+   "evidence": "Net Cash Generated/(Used) From Operating Activities (A) 1,838.84"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": 32980000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 303,
+   "evidence": "Net Cash Generated/(Used) From Operating Activities (A) 329.80"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -317647000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 303,
+   "evidence": "Cash Flow From Investing Activities (B) (3,176.47)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 350632000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "EBITDA 3,506.32"
+  },
+  {
+   "id": "kpi.ebitda@3M2026-06",
+   "value": 107084000,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "EBITDA 1,070.84"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": 27.02,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "EBITDA Margin 27.02%"
+  },
+  {
+   "id": "kpi.patMargin@FY2026",
+   "value": 16.89,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "PAT Margin 16.89%"
+  },
+  {
+   "id": "kpi.roe@FY2026",
+   "value": 20.98,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "Return on Equity 20.98%"
+  },
+  {
+   "id": "kpi.roce@FY2026",
+   "value": 15.41,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 135,
+   "evidence": "Return on Capital Employed 15.41%"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 16.6,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "AT THE UPPER END OF THE PRICE BAND (I.E. CAP PRICE) IS 16.60 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 15.73,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "AT THE LOWER END OF THE PRICE BAND (I.E. FLOOR PRICE) IS 15.73 TIMES",
+   "image": true
+  },
+  {
+   "id": "val.peerPeHigh",
+   "value": 42.72,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Industry Peer Group P/E Ratio: Highest 42.72 (the peer table on page 135, at later prices, shows 49.54)",
+   "accept": [
+    49.54
+   ]
+  },
+  {
+   "id": "val.peerPeLow",
+   "value": 9.33,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Industry Peer Group P/E Ratio: Lowest 9.33 (the peer table on page 135 shows 9.51)",
+   "accept": [
+    9.51
+   ]
+  },
+  {
+   "id": "val.peerPeAvg",
+   "value": 23.53,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Industry Composite 23.53"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 23.53,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Return on Net worth: Weighted Average 23.53"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 9.27,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Basic & Diluted EPS: Weighted Average 9.27"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 9.27,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Basic & Diluted EPS: Weighted Average 9.27"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 60.65,
+   "file": "Matangi Rubber Limited_RHP.pdf",
+   "page": 134,
+   "evidence": "Net Asset Value: March 31, 2026 60.65"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 4922172000,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "Post-Offer Market Capitalization at Cap Price of ₹172: 2,86,17,281 shares, 49,221.72 (₹ in lakhs)",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 4664617000,
+   "file": "Matangi_Price band AD.pdf",
+   "page": 1,
+   "evidence": "Post-Offer Market Capitalization at Floor Price of ₹163: 2,86,17,281 shares, 46,646.17 (₹ in lakhs)",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-11-30",
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "November 30, 2026; Board meeting held on November 30, 2026",
+   "image": true
+  },
+  {
+   "id": "anchor.price",
+   "value": 172,
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor offer price Rs.172.00 per share",
+   "image": true
+  },
+  {
+   "id": "anchor.shares",
+   "value": 2183090,
+   "file": "POSTANCHOR_PARAMETERS_MATANGI.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 21,83,090 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 375491480,
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "Total 21,83,090 100.00 37,54,91,480",
+   "image": true
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 5,
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "five anchor investors listed (Sr. no. 1 to 5)",
+   "image": true
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 0,
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "No Mutual Funds, Life Insurance Companies, or Pension Funds have submitted applications in the Offer",
+   "image": true
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 0,
+   "file": "Anchor Letter - Exchange.pdf",
+   "page": 1,
+   "evidence": "No Mutual Funds, Life Insurance Companies, or Pension Funds have submitted applications in the Offer",
+   "image": true
+  }
+ ],
+ "priceDependent": []
+}

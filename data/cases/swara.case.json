@@ -1,0 +1,27 @@
+{
+  "caseId": "swara-baby-products-ipo-2026",
+  "title": "Swara Baby Products Limited - IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-08T13:45:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-12-01",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    { "id": "pre-bid", "label": "Pre-bid appraisal (1 Dec 2026, after anchor allocation)", "appraisalDate": "2026-12-01" }
+  ],
+  "documents": [
+    { "path": "data/sources/swara/nse_rhp_swara/RHP_SWARA/Swara Baby Products Limited_RHP.pdf", "docType": "RHP", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_SWARA.zip" },
+    { "path": "data/sources/swara/nse_forms_swara/FORMS_SWARA/Project Dream - Abridged Prospectus (Filing Version).pdf", "docType": "ABRIDGED_PROSPECTUS", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_SWARA.zip" },
+    { "path": "data/sources/swara/nse_anchor_swara/ANCHOR_SWARA/Swara Baby Anchor intimation.pdf", "docType": "ANCHOR_ALLOCATION", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_SWARA.zip" },
+    { "path": "data/sources/swara/nse_preanchor_parameters_swara/PREANCHOR_PARAMETERS_SWARA/PREANCHOR_PARAMETERS_SWARA.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-11-27", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_SWARA.zip", "notes": ["Circular date not printed; set at ingestion to the date the price band advertisement was published (27 Nov 2026)"] },
+    { "path": "data/sources/swara/nse_postanchor_parameters_swara/POSTANCHOR_PARAMETERS_SWARA/POSTANCHOR_PARAMETERS_SWARA.pdf", "docType": "EXCHANGE_ISSUE_INFO", "versionDate": "2026-12-01", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_SWARA.zip", "notes": ["Circular date not printed; set at ingestion to the anchor allocation date (1 Dec 2026), the earliest date it can carry"] },
+    { "path": "data/sources/swara/nse_ratios_swara/RATIOS_SWARA/Swara Baby PB ad FE .pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Financial Express (English), 27 Nov 2026", "versionDate": "2026-11-27", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_SWARA.zip" },
+    { "path": "data/sources/swara/nse_ratios_swara/RATIOS_SWARA/Swara Baby PB ad Naidunia.pdf", "docType": "PRICE_BAND_AD", "title": "Price band advertisement - Naidunia (Hindi), 27 Nov 2026", "versionDate": "2026-11-27", "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_SWARA.zip" },
+    { "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf", "docType": "INVESTMENT_POLICY", "title": "Investment Policy v4.2 - redacted extract (synthetic sample)", "sourceOwner": "Bank - Treasury (synthetic sample)" },
+    { "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx", "docType": "EXPOSURE_SUMMARY", "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)", "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)" }
+  ]
+}
