@@ -4,7 +4,7 @@
 // rebuilt from geometry: the layout that accounts for every name line of the table is the one used.
 
 import type { Cell, Line, ParsedPage, TableValue } from '../types';
-import { parseDate } from '../util/dates';
+import { monthNumber, parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { readCheckedAllocations } from './anchorChecked';
 import { add, ExtractContext, firstFlat, intOf, lineBox, money, noteUnread } from './common';
@@ -304,25 +304,40 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
 
 const key = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/** A letter's date: "November 30, 2026", "Nov ember 30. 2026" (OCR), "30.11.2026". */
+function letterDate(raw: string): string | null {
+  if (/^\d/.test(raw)) return parseDate(raw);
+  const t = raw
+    // a month OCR split in two: "Nov ember 30" -> "November 30"
+    .replace(/^([A-Za-z]+) ([a-z]{2,6})(?= \d)/, (m, a: string, b: string) => (monthNumber(a + b) ? a + b : m))
+    .replace(/(\d)(?:[,.] ?| )(\d{4})$/, '$1, $2');
+  return parseDate(t);
+}
+
 export function extractAnchor(ctx: ExtractContext): void {
   const P = ctx.parsed;
   const pages = P.pages;
   // a scanned letter may read the date's comma as a full stop ("October 29. 2026")
   const ocrConf = (page: ParsedPage, base: number) => (page.source === 'ocr' ? Math.min(0.9, ((page.ocrConfidence ?? 70) / 100) * 1.05) : base);
-  let h = firstFlat(P, /(?:Board of (?:Directors|the Company)|Board|[IT1l]PO Committee|Committee of (?:the )?Board)[^.]{0,80}?meeting held on ([A-Za-z]+ \d{1,2}(?:[,.] ?| )\d{4})/i);
+  // "November 30, 2026", "Nov ember 30, 2026" (a month OCR split in two) or "30.11.2026"
+  const DATE = String.raw`([A-Za-z]+(?: [a-z]{2,6})? \d{1,2}(?:[,.] ?| )\d{4}|\d{1,2}[./-]\d{1,2}[./-]\d{4})`;
+  let h = firstFlat(P, new RegExp(String.raw`(?:Board of (?:Directors|the Company)|Board|[IT1l]PO Committee|Committee of (?:the )?Board)[^.]{0,80}?meeting held on ${DATE}`, 'i'));
   // the letter's own date; page text is searched with its line breaks folded into spaces, so the
   // label is found wherever it sits on the page, not only at the start
-  const dateHit = h ?? firstFlat(P, /\bDate\s*:\s*([A-Za-z]+ \d{1,2}(?:[,.] ?| )\d{4})/i);
-  if (dateHit)
-    add(ctx, 'anchor.date', parseDate(dateHit.match[1].replace(/(\d)(?:[,.] ?| )(\d{4})$/, '$1, $2')), {
+  const dateHit = h ?? firstFlat(P, new RegExp(String.raw`\bDate\s*:\s*${DATE}`, 'i'));
+  const dateIso = dateHit ? letterDate(dateHit.match[1]) : null;
+  if (dateHit && dateIso)
+    add(ctx, 'anchor.date', dateIso, {
       raw: dateHit.match[0], page: dateHit.page, excerpt: dateHit.excerpt, bbox: lineBox(dateHit.lines), confidence: ocrConf(dateHit.page, 0.96), method: 'pattern',
     });
   // the rupee sign may be OCR'd as X / T / Z / % / ¥ or written "Rs.", "Shares" as "Sharcs" and "Equity"
   // as "F'quity"; the count's group separators may be read as full stops ("10.24.000"), and a face
-  // value clause may sit between the shares and the investors
+  // value clause may sit between the shares and the investors. The words "Equity Shares" may be left
+  // out ("allocation of 21,83,090 to Anchor Investors"), and the price called the "Anchor Investor
+  // offer price"
   h = firstFlat(
     P,
-    /allocation of (\d{1,3}(?:[.,]\d{2,3})+|\d{4,}) [EF]'?quity Shar\w{1,3}(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:the |an )?Anchor Investor Allocation Price(?: of)?\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
+    /allocation of (\d{1,3}(?:[.,]\d{2,3})+|\d{4,})(?: [EF]'?quity Shar\w{1,3})?(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:the |an )?Anchor Investor (?:Allocation|Offer|Issue) Price(?: of)?\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
   );
   let openShares: number | null = null;
   let openPrice: number | null = null;
@@ -503,6 +518,19 @@ export function extractAnchor(ctx: ExtractContext): void {
     add(ctx, 'anchor.mfShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: ocrConf(h.page, 0.97) });
     add(ctx, 'anchor.mfPct', +h.match[2], { ...base, raw: h.match[2], confidence: ocrConf(h.page, 0.97), precision: 0.01 });
     add(ctx, 'anchor.mfCount', +h.match[3], { ...base, raw: h.match[3], confidence: ocrConf(h.page, 0.95) });
+  } else {
+    // none to mutual funds: "0 (zero) (i.e. 0% of the total allocation to Anchor Investors) are
+    // allocated to domestic mutual fund", or "No Mutual Funds, Life Insurance Companies, or Pension
+    // Funds have submitted applications in the Offer"
+    const zero =
+      firstFlat(P, /\b(0)\s*\((?:zero|nil)\)(?: Equity Shares)? \(i\.e\.,?\s*(0(?:\.0+)?)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:the )?domestic Mutual Funds?/i) ??
+      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\b[^.]{0,80}?\b(?:have|has)\s+(?:submitted|made)\s+(?:any\s+)?(?:applications?|bids?)/i);
+    if (zero) {
+      const base = { page: zero.page, excerpt: zero.excerpt, bbox: lineBox(zero.lines), method: 'pattern' as const, raw: zero.match[0] };
+      const note = ['The letter states that no shares were allocated to mutual funds'];
+      add(ctx, 'anchor.mfShares', 0, { ...base, confidence: ocrConf(zero.page, 0.95), notes: note });
+      add(ctx, 'anchor.mfPct', 0, { ...base, confidence: ocrConf(zero.page, 0.95), precision: 0.01, notes: note });
+    }
   }
   h = firstFlat(P, /([\d,]+)(?: Equity Shares)? \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:[a-z]+ )?\(?(\d+)\)? Life Insurance/i);
   if (h) {

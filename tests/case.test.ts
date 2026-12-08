@@ -261,13 +261,15 @@ describe('policy checks', () => {
 
 describe('reconciliation', () => {
   it('sets aside an OCR misread instead of raising a false conflict', () => {
-    const f = pre.fields['val.peerPeAvg'];
+    // the gold set records the misread: the Jansatta edition prints 8,094.83 (₹ million) as the offer
+    // size at the floor price, and OCR reads 8,084.83; the page image confirms 8,094.83
+    const g = gold.fields.find((x) => x.ocrMisread)!;
+    const m = g.ocrMisread!;
+    const f = pre.fields[g.id];
     expect(f.status).toBe('validated');
-    expect(f.value).toBe(81.62);
-    const g = gold.fields.find((x) => x.id === 'val.peerPeAvg')!.ocrMisread!;
-    const s = f.setAside?.find((x) => x.reason === 'ocr-outlier');
-    expect(s?.detail).toContain(String(g.read));
-    expect(f.candidates.some((c) => c.value === g.read && docName(pre, c.citation.docId) === g.file)).toBe(true);
+    expect(f.value).toBe(m.printed);
+    expect(f.setAside?.find((x) => x.reason === 'ocr-outlier')?.detail).toMatch(/one digit away/);
+    expect(f.candidates.some((c) => c.value === m.read && docName(pre, c.citation.docId) === m.file)).toBe(true);
   });
 
   it('sets aside data published after the appraisal date', () => {

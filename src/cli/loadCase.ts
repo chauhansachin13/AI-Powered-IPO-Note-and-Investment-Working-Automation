@@ -3,12 +3,14 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DocType, ParsedDocument, SourceDocument } from '../engine/types';
+import type { DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
 import { registerDocument } from '../engine/ingest/registry';
 import { ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
 import { REPO_ROOT, ocrPageSegMode } from './nodePlatform';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { assignSections } from '../engine/pdf/sections';
+import { detectPrintedPage } from '../engine/pdf/layout';
+import { textLayerNeedsOcr } from '../engine/pdf/load';
 
 export interface ManifestDoc {
   path: string;
@@ -74,9 +76,19 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   const key = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}${psm !== OCR_PAGE_SEG_MODE ? `-psm${psm}` : ''}.json`;
   const cacheFile = path.join(CACHE, key);
   // VERIIPO_NO_CACHE=1 parses again (the evaluation uses it to time a cold run with OCR)
-  if (!process.env.VERIIPO_NO_CACHE && fs.existsSync(cacheFile)) {
-    const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    // sections come from the page text alone: found again, so a change to how they are found applies
+  const c = !process.env.VERIIPO_NO_CACHE && fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : null;
+  // a cached page read from its text layer that would now be read by OCR (the test for a usable text
+  // layer has changed since it was cached): the document is parsed again. A page whose OCR failed is
+  // left as cached.
+  const stale =
+    !!c &&
+    lang !== 'none' &&
+    doc.mediaType === 'application/pdf' &&
+    (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`)));
+  if (c && !stale) {
+    // printed page numbers and sections come from the page lines alone: found again, so a change to
+    // how they are found applies without parsing the document again
+    for (const p of c.parsed.pages as ParsedPage[]) p.printedPage = detectPrintedPage(p.lines, p.height);
     Object.assign(c.parsed, assignSections(c.parsed.pages));
     Object.assign(doc, c.docPatch, { versionDate: m.versionDate ?? c.docPatch.versionDate ?? null });
     return { doc, parsed: c.parsed, bytes, manifest: m, fromCache: true };

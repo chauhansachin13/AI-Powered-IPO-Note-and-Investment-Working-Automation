@@ -20,12 +20,14 @@ export function norm(s: string): string {
     .trim();
 }
 
-const STOP = new Set(['the', 'of', 'a', 'an', 'for', 'and', 'to', 'in', 'on', 'from', 'by', 'as', 'at', 'with', 'our', 'its', 'year', 'period']);
+// "s" is what is left of a possessive once the apostrophe is dropped ("Shareholder's Fund")
+const STOP = new Set(['the', 'of', 'a', 'an', 'for', 'and', 'to', 'in', 'on', 'from', 'by', 'as', 'at', 'with', 'our', 'its', 'year', 'period', 's']);
 
 /**
- * One spelling per word: US and UK forms, and one number for words that statement captions print
+ * One spelling per word: US and UK forms, one number for words that statement captions print
  * both ways ("Cost of Material Consumed", "Exceptional Item", "Change in Inventories",
- * "Property, Plant and Equipments").
+ * "Property, Plant and Equipments", "Total Equity & Liability", "Total Shareholder's Fund"), and
+ * "taxation" or "taxes" for "tax" ("Profit Before Taxation", "Net Profit after taxes").
  */
 const SAME_WORD: Record<string, string> = {
   amortization: 'amortisation',
@@ -36,14 +38,24 @@ const SAME_WORD: Record<string, string> = {
   items: 'item',
   changes: 'change',
   equipments: 'equipment',
+  liabilities: 'liability',
+  shareholders: 'shareholder',
+  funds: 'fund',
+  taxation: 'tax',
+  taxes: 'tax',
 };
+
+/** An annexure line reference printed after a caption: "Financial Charges II.VI", "- Basic II.X". */
+const ANNEXURE_REF = /^[ivx]{1,4}\.(?:[ivx]{1,5}|\d{1,2})$/;
 
 export function tokens(s: string): string[] {
   return norm(s)
     .split(' ')
     // "Depreciation/Amortization/Impairment" lists three or more words; two ("Debt/Equity") is a ratio
     .flatMap((t) => (/^[a-z]+(?:\/[a-z]+){2,}$/.test(t) ? t.split('/') : [t]))
-    .map((t) => t.replace(/^[-.]+|[-.]+$/g, ''))
+    .filter((t) => !ANNEXURE_REF.test(t))
+    // "Generated/(Used)" leaves "generated/" once the brackets are dropped
+    .map((t) => t.replace(/^[-./]+|[-./]+$/g, ''))
     .map((t) => SAME_WORD[t] ?? t)
     // a lone sign left by line arithmetic ("TOTAL ASSETS (A)+(B)") is not a word
     .filter((t) => t.length > 0 && !STOP.has(t) && !/^[+/]+$/.test(t));

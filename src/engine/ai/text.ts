@@ -3,6 +3,8 @@
 // appear in a quoted passage (or, for a drafted narrative, in the section's facts)?
 // Both checks are plain string work on the parsed page text, so they are deterministic.
 
+import { BAND_MULTIPLES, repairBandByMultiples, repairPriceBand } from '../util/priceBand';
+
 const DASHES = /[‐-―−]/g;
 const SQUOTES = /[‘’‚‛′]/g;
 const DQUOTES = /[“”„‟″]/g;
@@ -113,17 +115,44 @@ export function figuresIn(text: string): Figure[] {
 }
 
 /**
+ * A price band as the OCR text of a scanned advertisement prints it, with the rupee sign read as one
+ * of the glyphs OCR makes of it ("PRICE BAND: 3105 TO 111", "PRICE BAND: X65 TO X70").
+ */
+const PRICE_BAND = /price\s+(?:band|range)\s*:?\s*(?:of\s+)?(?:[₹XTZ%¥]\s?|Rs\.?\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(?:to|-|–)\s*(?:[₹XTZ%¥]\s?|Rs\.?\s*)?(\d[\d,]*(?:\.\d{1,2})?)/gi;
+
+/**
  * Every figure a source text supports: all digit runs, including those inside labels (FY2026
  * supports 2026), plus the two-digit form of years (FY2026 supports FY26 and 2024-26).
+ *
+ * A price band read from a scan with the rupee sign taken for a leading "3" or "2" also supports
+ * the figures without that digit, where the advertisement extractor would read them so: when the
+ * band cannot be legal as printed ("3105 TO 111": the cap must lie between the floor and 120% of it)
+ * and is legal without the digit, or when the floor and cap as multiples of the face value, printed
+ * on the same page (`page`, the text of the page the quote is on), fit only the band without it
+ * ("3105 TO 3111" with 52.50 and 55.50 times a face value of ₹2).
  */
-export function supportedFigures(text: string): Set<string> {
+export function supportedFigures(text: string, page?: string): Set<string> {
   const set = new Set<string>();
-  for (const m of text.normalize('NFKC').matchAll(FIGURE)) {
+  const t = text.normalize('NFKC');
+  for (const m of t.matchAll(FIGURE)) {
     const c = canonicalFigure(m[0]);
     set.add(c);
     if (/^(19|20)\d\d$/.test(c)) set.add(String(Number(c.slice(2))));
   }
+  for (const m of t.matchAll(PRICE_BAND)) {
+    const band = repairPriceBand(m[1], m[2]);
+    if (!band) continue;
+    const times = BAND_MULTIPLES.exec((page ?? text).normalize('NFKC'));
+    const read = band.notes.length ? band : times ? repairBandByMultiples(m[1], m[2], band, +times[1], +times[2]) : null;
+    if (read) for (const v of [read.floor, read.cap]) set.add(canonicalFigure(String(v)));
+  }
   return set;
+}
+
+/** A quoted passage, with the text of the page it is on (see supportedFigures). */
+export interface Quoted {
+  quote: string;
+  page?: string;
 }
 
 export interface FigureCheck {
@@ -132,9 +161,9 @@ export interface FigureCheck {
 }
 
 /** Each figure in `text`, and whether one of the source texts contains the same figure. */
-export function checkFigures(text: string, sources: string[]): FigureCheck[] {
+export function checkFigures(text: string, sources: (string | Quoted)[]): FigureCheck[] {
   const supported = new Set<string>();
-  for (const s of sources) for (const f of supportedFigures(s)) supported.add(f);
+  for (const s of sources) for (const f of typeof s === 'string' ? supportedFigures(s) : supportedFigures(s.quote, s.page)) supported.add(f);
   return figuresIn(text).map((f) => ({ figure: f.raw, found: supported.has(f.canon) }));
 }
 

@@ -8,11 +8,12 @@ import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline';
 import { AccessIndex } from '../src/engine/security/access';
-import { AiError, type AiRequest, callClaude, isAnthropicEndpoint, modelName, supportsAdaptiveThinking, supportsEffort } from '../src/engine/ai/claude';
+import { AiError, type AiReply, type AiRequest, callClaude, isAnthropicEndpoint, modelName, supportsAdaptiveThinking, supportsEffort } from '../src/engine/ai/claude';
 import { PAGES_FORMAT, type PagesFile, buildCorpus, buildPagesFile, compactPages, spanBox } from '../src/engine/ai/corpus';
 import { PageIndex, terms, tokenize } from '../src/engine/ai/search';
 import { ASK_SYSTEM, CaseCorpus, DRAFT_SYSTEM, FIND_SYSTEM, NO_AI_DRAFT, answerLines, expandQuery, askDocuments, draftAllowed, draftInput, draftNarrative, draftSupport, findFieldValue, findable, periodWords, sectionLevel } from '../src/engine/ai/tasks';
 import { canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate } from '../src/engine/ai/text';
+import { FIELD_MAP } from '../src/engine/catalog/fields';
 import type { FieldRecord, NoteSection, ParsedDocument, SourceDocument } from '../src/engine/types';
 import { type MockApi, type MockRequest, cite, requestDocuments, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
 
@@ -57,6 +58,21 @@ describe('figure check', () => {
       { figure: '26', found: true },
       { figure: '999', found: false },
     ]);
+  });
+  it('reads a price band from a scan as the advertisement reader does, where OCR took the rupee sign for a digit', () => {
+    // "₹105 TO ₹111" read as "3105 TO 111": not a legal band as printed (the cap is below the floor), legal without the "3"
+    expect(checkFigures('The price band is ₹105 to ₹111', ['PRICE BAND: 3105 TO 111 PER EQUITY SHARE'])).toEqual([
+      { figure: '105', found: true },
+      { figure: '111', found: true },
+    ]);
+    // "3105 TO 3111" is legal as printed; the floor and cap as multiples of the face value, printed on
+    // the same page, fit only the band without the leading digits
+    const quote = 'PRICE BAND: 3105 TO 3111 PER EQUITY SHARE';
+    const page = `${quote}\nTHE FLOOR PRICE IS 52.50 TIMES OF THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE IS 55.50 TIMES OF THE FACE VALUE OF THE EQUITY SHARES.`;
+    expect(checkFigures('₹105 to ₹111', [{ quote, page }]).every((c) => c.found)).toBe(true);
+    expect(checkFigures('₹105 to ₹111', [quote]).some((c) => c.found)).toBe(false);
+    // a band printed with its rupee signs supports only its own figures
+    expect(checkFigures('₹65 to ₹70', ['Price Band: ₹ 665 to ₹ 700 per equity share']).some((c) => c.found)).toBe(false);
   });
 });
 
@@ -148,6 +164,48 @@ describe('page file: only public documents are ever sent', () => {
     expect(Object.keys(file.docs).length).toBeGreaterThan(5);
     for (const id of Object.keys(file.docs)) expect(level.get(id)).toBe('PUBLIC');
     expect(data.docs.some((d) => d.confidentiality !== 'PUBLIC' && file.docs[d.docId])).toBe(false);
+  });
+});
+
+describe('page search for a missing value', () => {
+  it('finds the capital structure page for the share counts, though it never says "pre-issue" or "post-issue"', async () => {
+    // modelled on the prospectuses of round E: the capital structure chapter states "Issued, Subscribed
+    // and Paid-Up Share Capital before the Offer", while many other pages print "pre-Issue Equity Shares"
+    const capital = [
+      'CAPITAL STRUCTURE',
+      'The Equity Share capital of our Company as on the date of this Red Herring Prospectus is as set forth below:',
+      'A Authorised Share Capital',
+      '3,50,00,000 Equity Shares of Face value of ₹10 each 3,500.00',
+      'B Issued, Subscribed and Paid-Up Share Capital before the Offer',
+      '2,28,55,450 fully paid-up Equity Shares of Face Value of ₹10 each 2,285.55',
+      'C Present Offer in terms of this Red Herring Prospectus',
+      'Offer of up to 72,76,981 Equity Shares of face value ₹10 each',
+      'D Issued, Subscribed and Paid-up Share Capital after the Offer',
+      'Up to 2,86,17,281 Equity Shares of Face Value of ₹10 each 2,861.72',
+    ].join('\n');
+    const others = [
+      'Shareholding of our Promoters: name, pre-Issue Equity Shares, % of pre-Issue equity share capital, post-Issue Equity Shares, % of post-Issue equity share capital.',
+      'Lock-in of pre-Issue Equity Shares: the entire pre-Issue equity share capital held by persons other than the Promoters shall be locked in for one year.',
+      'Top ten shareholders: number of Equity Shares held and % of the pre-Issue equity share capital, two years before the date of this Red Herring Prospectus.',
+      "Build-up of the Promoters' shareholding: date of allotment, number of Equity Shares, face value, issue price, % of the pre-Issue and post-Issue equity share capital.",
+      'Equity Shares held by the Directors and Key Managerial Personnel: number of pre-Issue Equity Shares and % of the pre-Issue equity share capital.',
+      'Shareholding pattern of our Company: category of shareholder, number of fully paid-up Equity Shares, pre-Issue shareholding as a % of total Equity Shares.',
+      'Equity Shares pledged: none of the pre-Issue Equity Shares held by the Promoters are pledged or otherwise encumbered.',
+      "Minimum Promoters' contribution: 20% of the post-Issue equity share capital, from pre-Issue Equity Shares held by the Promoters.",
+    ];
+    const business = (n: number) => `Our Company manufactures rubber compounds at two plants in India; section ${n} of our business describes our customers and suppliers.`;
+    const texts = [business(1), business(2), ...others.slice(0, 4), capital, ...others.slice(4), business(3), business(4)];
+    const docs = [doc('rhp', 'PUBLIC')];
+    const file: PagesFile = { format: PAGES_FORMAT, docs: { rhp: texts.map((t, i) => ({ p: i + 1, t, b: null })) } };
+    const corpus = new CaseCorpus(buildCorpus(file, docs), docs);
+    const notFound = async (): Promise<AiReply> => ({ blocks: [{ text: 'value: NOT FOUND', citations: [] }], text: 'value: NOT FOUND', model: 'stub', requestedModel: 'stub', fallback: false, stopReason: 'end_turn', usage: { inputTokens: 0, outputTokens: 0 } });
+    for (const key of ['cap.preIssueShares', 'cap.postIssueShares']) {
+      const def = FIELD_MAP[key];
+      const f = { id: key, fieldKey: key, label: def.label, group: def.group, period: null, value: null, unit: def.unit, status: 'missing', candidates: [] } as unknown as FieldRecord;
+      const r = await findFieldValue(corpus, f, [], notFound);
+      expect(r.pages.length, key).toBeLessThan(texts.length);
+      expect(r.pages.map((p) => p.page), key).toContain(texts.indexOf(capital) + 1);
+    }
   });
 });
 
@@ -414,6 +472,36 @@ describe('language model tasks on the reference case', () => {
     expect(r.sources[0].found).toBe(true);
     expect([409, 433]).toContain(r.sources[0].page);
     expect(requestDocuments(last()).length).toBe(6);
+  });
+
+  it('find: a passage cited outside the value line counts, and the one with the value comes first', async () => {
+    const f = { ...result.fields['val.navPerShare@FY2024'], status: 'missing', value: null, candidates: [], primary: null } as FieldRecord;
+    const row = (req: MockRequest) => cite(req, /Net Asset Value per equity share\* \(III\) = 94\.01 96\.57 85\.57 45\.77/) ?? cite(req, 'Net Asset Value per Equity Share (in ₹) 94.01 96.57 85.57 45.77')!;
+    const label = (req: MockRequest) => cite(req, /Net Asset Value per equity share\* \(III\)/) ?? cite(req, 'Net Asset Value per Equity Share (in ₹)')!;
+    const texts = (r: { checks: { text: string }[] }) => r.checks.map((c) => c.text);
+
+    // the form seen from Claude Opus 5.5 in the round E live check: the citation on the "where" line
+    api.handle((req) => ({ kind: 'reply', blocks: [{ text: 'value: 45.77\nunit: ₹ per share\nwhere: the NAV per share row, last column: ' }, { text: row(req).cited_text, citations: [row(req)] }] }));
+    const where = await findFieldValue(corpus, f, siblings(f), call);
+    expect(where).toMatchObject({ found: true, value: 45.77, verified: true });
+    expect(texts(where)).toContain('The value line cites no passage; the rest of the answer cites a passage');
+    expect(texts(where)).toContain('The figure 45.77 is in a passage the answer cites outside the value line');
+    expect([409, 433]).toContain(where.sources[0].page);
+
+    // the value line cites a passage without the value and the "where" line one with it: the latter is the source
+    api.handle((req) => ({ kind: 'reply', blocks: [{ text: 'value: ' }, { text: '45.77', citations: [label(req)] }, { text: '\nunit: ₹ per share\nwhere: ' }, { text: row(req).cited_text, citations: [row(req)] }] }));
+    const both = await findFieldValue(corpus, f, siblings(f), call);
+    expect(both.verified).toBe(true);
+    expect(texts(both)[0]).toBe('The value line cites a passage; the rest of the answer cites 1 more');
+    expect(both.sources.map((s) => s.n)).toEqual([1, 2]);
+    expect(both.sources[0].quote).toContain('45.77');
+    expect(both.sources[1].quote).not.toContain('45.77');
+
+    // nothing cited anywhere: the value cannot be traced
+    api.handle(() => ({ kind: 'reply', blocks: [{ text: 'value: 45.77\nunit: ₹ per share\nwhere: NAV per share, Fiscal 2024' }] }));
+    const none = await findFieldValue(corpus, f, siblings(f), call);
+    expect(none.verified).toBe(false);
+    expect(none.checks[0]).toEqual({ ok: false, text: 'The answer cites no passage, so the value cannot be traced to a page' });
   });
 
   it('find: an amount is converted with the scale the page states, and a wrong scale is caught', async () => {

@@ -4,7 +4,7 @@
 // checks that every row comes back whole. No value from a real case is used.
 
 import { describe, expect, it } from 'vitest';
-import { parseAnchorRows } from '../src/engine/extract/anchor';
+import { extractAnchor, parseAnchorRows } from '../src/engine/extract/anchor';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { newContext } from '../src/engine/extract/common';
 import { peerKind, readPeerTable } from '../src/engine/extract/peers';
@@ -12,7 +12,8 @@ import { readProceedsTable } from '../src/engine/extract/proceeds';
 import { employeeTrustRow, extractRhp } from '../src/engine/extract/rhp';
 import { fitLayout, type Run } from '../src/engine/extract/rowLayout';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from '../src/engine/extract/sellers';
-import { extractAccountingRatios, extractCapitalisation, extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
+import { extractPriceBandAd } from '../src/engine/extract/priceBandAd';
+import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import type { FieldRecord, FieldValue, Line, ParsedDocument, ParsedPage, SourceDocument, TableValue, Unit } from '../src/engine/types';
 
@@ -27,9 +28,9 @@ function page(lines: Line[], pageNo = 1, section: string | null = null): ParsedP
 }
 
 /** A made-up offer document of the given pages, ready for the extractor. */
-function offerDocument(pages: ParsedPage[]) {
+function offerDocument(pages: ParsedPage[], docType: SourceDocument['docType'] = 'RHP') {
   const doc: SourceDocument = {
-    docId: 'rhp', fileName: 'rhp.pdf', docType: 'RHP', title: 'RHP', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+    docId: 'rhp', fileName: 'rhp.pdf', docType, title: 'RHP', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
     mediaType: 'application/pdf', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: pages.length, ocrPages: [], hierarchyRank: 1,
   };
   const parsed: ParsedDocument = { docId: 'rhp', pages, printedPageIndex: {}, sections: [], warnings: [] };
@@ -1001,5 +1002,182 @@ describe('statements printed without a total caption or a figure on the caption 
     expect(ex.notes).toEqual(['The line printed under "Exceptional items (IV)", which has no figure of its own']);
     expect(get('fin.exceptionalItems', 'FY2025')!.value).toBe(0);
     expect(get('fin.pbt', 'FY2026')!.value).toBe(1_210_000_000);
+  });
+});
+
+describe('layouts and wordings first met in round E', () => {
+  const value = (ctx: ReturnType<typeof offerDocument>, key: string, period: string | null = null) => ctx.out.find((c) => c.fieldKey === key && (period === null || c.period === period))?.value;
+
+  it('reads the anchor bidding date from the programme box on the cover, under its label or beside it', () => {
+    const under = offerDocument([
+      page([
+        line(700, [60, 'BID/OFFER PROGRAMME']),
+        line(680, [60, 'ANCHOR INVESTOR BIDDING DATE'], [250, 'BID/OFFER OPENS ON'], [440, 'BID/OFFER CLOSES ON']),
+        line(668, [60, 'MONDAY,'], [250, 'TUESDAY,'], [440, 'THURSDAY,']),
+        line(656, [60, 'NOVEMBER 30, 2026'], [250, 'DECEMBER 1, 2026'], [440, 'DECEMBER 3, 2026']),
+      ]),
+    ]);
+    extractRhp(under);
+    const c = under.out.find((x) => x.fieldKey === 'issue.anchorBidDate')!;
+    expect(c.value).toBe('2026-11-30');
+    expect(c.citation.locator).toBe('Cover page: bid/offer programme');
+    // the date in the next cell of the label's line (within 60 points), after the "ON:" that ends the label
+    const beside = offerDocument([page([line(680, [60, 'ANCHOR PORTION'], [170, 'ON: WEDNESDAY, NOVEMBER 25, 2026'], [420, 'BID/OFFER OPENS ON'], [520, 'THURSDAY, NOVEMBER 26, 2026'])])]);
+    extractRhp(beside);
+    expect(value(beside, 'issue.anchorBidDate')).toBe('2026-11-25');
+    // a date whose weekday does not fit is not taken (November 30, 2026 is a Monday)
+    const wrong = offerDocument([page([line(680, [60, 'ANCHOR INVESTOR BIDDING DATE'], [250, 'BID/OFFER OPENS ON']), line(668, [60, 'FRIDAY, NOVEMBER 30, 2026'], [250, 'TUESDAY, DECEMBER 1, 2026'])])]);
+    extractRhp(wrong);
+    expect(value(wrong, 'issue.anchorBidDate')).toBeUndefined();
+  });
+
+  it('reads an anchor letter with a month OCR split in two, no "Equity Shares" after the count, and no mutual funds', () => {
+    const ctx = offerDocument(
+      [
+        page([
+          line(740, [60, 'Date: Nov ember 30. 2026']),
+          line(720, [60, 'The IPO Committee at its meeting held on Nov ember 30, 2026 has finalised the allocation of 8,40,000 to Anchor Investors at Anchor Investor offer price of Rs. 180 per Equity Share.']),
+          line(700, [60, 'No Mutual Funds, Life Insurance Companies or Pension Funds have submitted applications in the Offer.']),
+        ]),
+      ],
+      'ANCHOR_ALLOCATION',
+    );
+    extractAnchor(ctx);
+    expect(value(ctx, 'anchor.date')).toBe('2026-11-30');
+    expect(value(ctx, 'anchor.shares')).toBe(840000);
+    expect(value(ctx, 'anchor.price')).toBe(180);
+    expect(value(ctx, 'anchor.mfShares')).toBe(0);
+    expect(value(ctx, 'anchor.mfPct')).toBe(0);
+    // a letter dated in figures is read as such
+    const numeric = offerDocument([page([line(740, [60, 'Date: 30.11.2026'])])], 'ANCHOR_ALLOCATION');
+    extractAnchor(numeric);
+    expect(value(numeric, 'anchor.date')).toBe('2026-11-30');
+  });
+
+  it('reads the price-to-earnings ratio at the floor and cap price, and never the price as a multiple of the face value', () => {
+    const ctx = offerDocument(
+      [
+        page([
+          line(700, [40, 'THE FLOOR PRICE (%175) IS 17.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE (3180) IS 18.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.']),
+          line(688, [40, 'THE PRICE TO EARNING RATIO BASED ON BASIC AND DILUTED EPS FOR FY 2026 AT THE FLOOR PRICE (3175) IS 17.16 TIMES AND AT THE CAP PRICE (3180) IS 17.65 TIMES.']),
+        ]),
+      ],
+      'PRICE_BAND_AD',
+    );
+    extractPriceBandAd(ctx);
+    expect(value(ctx, 'val.peAtFloor')).toBe(17.16);
+    expect(value(ctx, 'val.peAtCap')).toBe(17.65);
+  });
+
+  it('reads a share count whose last separator OCR read as a space, and never takes part of it for an amount', () => {
+    // the Jansatta edition of the reference case prints "57,282,100" in the market capitalisation row;
+    // English OCR read "57,282 100", and "100 40" was then taken for an amount of ₹100.40 million
+    const ctx = offerDocument(
+      [
+        page([
+          line(712, [40, 'At Floor Price of ₹665.00 per Equity Share (₹ in million) At Cap Price of ₹700.00 per Equity Share (₹ in million)']),
+          line(700, [40, 'Offer for Sale 12,174,046 8,094.83 12,174,046 8,520.92']),
+          line(688, [40, 'Post-Offer market capitalization of the Company 57,282,100 38,092.60 57,282 100 40,097.47']),
+        ]),
+      ],
+      'PRICE_BAND_AD',
+    );
+    extractPriceBandAd(ctx);
+    expect(value(ctx, 'val.mcapAtFloor')).toBe(38_092_600_000);
+    expect(value(ctx, 'val.mcapAtCap')).toBe(40_097_470_000);
+    expect(value(ctx, 'cap.postIssueShares')).toBe(57_282_100);
+    expect(value(ctx, 'issue.sizeAtFloor')).toBe(8_094_830_000);
+  });
+
+  it('reads a price band with a space after the decimal point, and the exchanges from a listing sentence OCR did not cut short', () => {
+    // the Jansatta edition of the reference case, read with English OCR
+    const ctx = offerDocument(
+      [
+        page([
+          line(712, [40, 'PRICE BAND: 3665.00 TO 2700. 00 PER EQUITY SHARE BEARING FACE VALUE OF ¥2 EACH.']),
+          line(700, [40, 'THE FLOOR PRICE IS 332.50 TIMES THE FACE VALUE OF THE EQUITY SHARES AND THE CAP PRICE IS 350.00 TIMES THE FACE VALUE OF THE EQUITY SHARES.']),
+          line(688, [40, 'THE EQUITY SHARES WILL BE LISTED ON THE MAIN BOARD OF BE. BIDS CAN BE MADE FOR A MINIMUM OF 21 EQUITY SHARES.']),
+          line(676, [40, 'THE EQUITY SHARES ARE PROPOSED TO BE LISTED ON THE MAIN BOARD OF BSE AND NSE. NSE IS THE DESIGNATED STOCK EXCHANGE.']),
+        ]),
+      ],
+      'PRICE_BAND_AD',
+    );
+    extractPriceBandAd(ctx);
+    expect(value(ctx, 'issue.priceBandLow')).toBe(665);
+    expect(value(ctx, 'issue.priceBandHigh')).toBe(700);
+    expect(value(ctx, 'issue.exchanges')).toEqual(['BSE', 'NSE']);
+    expect(value(ctx, 'issue.board')).toBe('Mainboard');
+  });
+
+  const statements = (title: string, ...rows: Line[]) =>
+    page(
+      [statementLine(740, [60, title]), statementLine(728, null, undefined, '(₹ in Lakhs)'), statementLine(716, [60, 'Particulars'], '31 March 2026', '31 March 2025'), ...rows],
+      251,
+      'RESTATED FINANCIAL INFORMATION',
+    );
+  const read = (p: ParsedPage) => {
+    const ctx = offerDocument([p]);
+    extractStatementRows(ctx, readStatementTables([p], null), 'Restated Financial Statements', 0.95);
+    return (key: string, period: string) => ctx.out.find((c) => c.fieldKey === key && c.period === period)?.value;
+  };
+
+  it('reads shareholders\' funds as total equity, and never the total of equity and liabilities', () => {
+    const get = read(
+      statements(
+        'Restated Statement of Assets and Liabilities',
+        statementLine(700, [60, "1 Shareholder's Funds"]),
+        statementLine(688, [72, '(a) Share Capital'], '1,000.00', '1,000.00'),
+        statementLine(676, [72, '(b) Reserves and Surplus'], '2,500.00', '2,000.00'),
+        statementLine(664, [60, "Total Shareholder's Funds"], '3,500.00', '3,000.00'),
+        statementLine(648, [60, '2 Non-Current Liabilities']),
+        statementLine(636, [72, '(a) Long-term Borrowings'], '2,500.00', '2,200.00'),
+        statementLine(620, [60, 'Total Equity & Liability'], '6,000.00', '5,200.00'),
+      ),
+    );
+    expect(get('fin.totalEquity', 'FY2026')).toBe(350_000_000);
+    expect(get('fin.totalEquity', 'FY2025')).toBe(300_000_000);
+  });
+
+  it('reads finance charges, and a cash flow total printed as "Cash flow from ... activities" with its figures', () => {
+    const pl = read(statements('Restated Statement of Profit and Loss', statementLine(700, [60, 'Revenue from Operations'], '5,000.00', '4,200.00'), statementLine(688, [60, 'Financial Charges II.VI'], '45.60', '40.10')));
+    expect(pl('fin.financeCost', 'FY2026')).toBe(4_560_000);
+    const cf = read(
+      statements(
+        'Restated Statement of Cash Flows',
+        statementLine(700, [60, 'A. Cash flow from operating activities']),
+        statementLine(688, [72, 'Profit before tax'], '900.00', '800.00'),
+        statementLine(676, [72, 'Operating profit before working capital changes'], '950.00', '850.00'),
+        statementLine(664, [60, 'Cash flow from operating activities'], '700.00', '600.00'),
+      ),
+    );
+    expect(cf('fin.cfo', 'FY2026')).toBe(70_000_000);
+    expect(cf('fin.cfo', 'FY2025')).toBe(60_000_000);
+  });
+
+  it('skips a peer comparison that repeats a period in each column, and reads the profit margin by its printed name', () => {
+    const peers = page(
+      [
+        line(720, [77, 'Comparison of our KPIs with listed peers']),
+        line(700, [77, 'Particulars'], [300, 'Fiscal 2026'], [400, 'Fiscal 2026'], [500, 'Fiscal 2026']),
+        line(680, [77, 'PAT Margin (%)'], [300, '9.10'], [400, '7.05'], [500, '6.66']),
+        line(668, [77, 'EBITDA Margin (%)'], [300, '16.20'], [400, '14.00'], [500, '12.10']),
+      ],
+      120,
+    );
+    const kpis = page(
+      [
+        line(720, [77, 'Key Performance Indicators (KPIs) of our Company']),
+        line(700, [77, 'Particulars'], [300, 'Fiscal 2026'], [400, 'Fiscal 2025'], [500, 'Fiscal 2024']),
+        line(680, [77, 'EBITDA Margin (%)'], [300, '15.20'], [400, '14.10'], [500, '13.00']),
+        line(668, [77, 'Profit for the year / period margin (%)'], [300, '8.21'], [400, '7.95'], [500, '6.40']),
+      ],
+      121,
+    );
+    const ctx = offerDocument([peers, kpis]);
+    expect(extractKpiTable(ctx, [peers, kpis])).toBeGreaterThan(0);
+    expect(value(ctx, 'kpi.patMargin', 'FY2026')).toBe(8.21);
+    expect(value(ctx, 'kpi.patMargin', 'FY2024')).toBe(6.4);
+    expect(value(ctx, 'kpi.ebitdaMargin', 'FY2026')).toBe(15.2);
+    expect(ctx.out.every((c) => c.citation.page === 121)).toBe(true);
   });
 });

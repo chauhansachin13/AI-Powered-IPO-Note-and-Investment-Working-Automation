@@ -145,7 +145,11 @@ export function detectPrintedPage(lines: Line[], pageHeight: number): string | n
     const t = ln.text.trim();
     let m = /^(\d{1,4})$/.exec(t);
     if (m) return m[1];
-    m = /^page\s+(\d{1,4})(\s+of\s+\d{1,4})?$/i.exec(t);
+    // "Page 92", "Page 92 of 400", "Page | 92", "Page: 92", "P a g e | 92"
+    m = /^p\s?a\s?g\s?e\s*[|:.\-–—]?\s*(\d{1,4})(\s*(?:of|\/)\s*\d{1,4})?$/i.exec(t);
+    if (m) return m[1];
+    // "92 | Page"
+    m = /^(\d{1,4})\s*[|:\-–—]\s*p\s?a\s?g\s?e$/i.exec(t);
     if (m) return m[1];
     m = /^-\s*(\d{1,4})\s*-$/.exec(t);
     if (m) return m[1];

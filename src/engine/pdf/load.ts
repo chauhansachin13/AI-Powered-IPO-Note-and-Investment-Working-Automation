@@ -27,6 +27,15 @@ function isGarbled(s: string): boolean {
   return bad > 10 && bad > meaningfulChars(s) * 0.3;
 }
 
+/**
+ * A text layer too thin to read the page from: few letters and digits once a run of one repeated
+ * character counts once (a scanned newspaper page whose text layer is its masthead and a line of
+ * "bbbb…"), or garbled. Such a page is read by OCR.
+ */
+export function textLayerNeedsOcr(text: string): boolean {
+  return meaningfulChars(text.replace(/(.)\1{4,}/g, '$1')) < MIN_TEXT_CHARS || isGarbled(text);
+}
+
 export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseOptions): Promise<ParsedDocument> {
   const pf = platform();
   const data = new Uint8Array(bytes); // PDF.js may detach the buffer
@@ -44,7 +53,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     let text = linesToText(lines);
     let source: 'text' | 'ocr' = 'text';
     let ocrConfidence: number | undefined;
-    const needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && (meaningfulChars(text) < MIN_TEXT_CHARS || isGarbled(text)));
+    const needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
     if (needsOcr && opts.ocr !== 'off') {
       try {
         const target = opts.ocrTargetWidth ?? 2600;

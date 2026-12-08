@@ -378,14 +378,30 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   const own: string[][] = columns.map(() => []);
   const span: string[][] = columns.map(() => []);
   for (const hl of headerLines) {
-    for (const c of hl.cells) {
-      if (c.x1 < left - 4) continue;
+    const cells = [...hl.cells].sort((a, b) => a.x0 - b.x0);
+    // the column of the cell just read, when it went to one column
+    let prev: { ci: number; x1: number } | null = null;
+    cells.forEach((c, k) => {
+      if (c.x1 < left - 4) return;
       const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - 10, col.right + 4) ? ci : -1)).filter((ci) => ci >= 0);
       const parts = overl.length > 1 ? splitByYear(c.text, overl.length) : null;
       if (overl.length === 1) own[overl[0]].push(c.text);
       else if (parts) overl.forEach((ci, k) => own[ci].push(parts[k]));
-      else for (const ci of overl) span[ci].push(c.text);
-    }
+      else if (overl.length) for (const ci of overl) span[ci].push(c.text);
+      else if (prev && !/\d/.test(c.text)) {
+        // a word printed between two columns that carries on the words of the column to its left
+        // ("For the period" / "ended 30th June," over a column narrower than its heading): it joins
+        // that column when it sits closer to the word before it than to the word after it
+        const gap = c.x0 - prev.x1;
+        const next = cells[k + 1];
+        if (gap <= 14 && (!next || next.x0 - c.x1 > gap)) {
+          own[prev.ci].push(c.text);
+          prev = { ci: prev.ci, x1: c.x1 };
+          return;
+        }
+      }
+      prev = overl.length === 1 ? { ci: overl[0], x1: c.x1 } : null;
+    });
   }
   // Header cells centred over a column but narrower than it may miss the overlap test
   columns.forEach((col, ci) => {

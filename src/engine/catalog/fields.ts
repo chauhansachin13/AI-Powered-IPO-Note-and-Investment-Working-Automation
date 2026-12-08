@@ -81,8 +81,14 @@ export const FIELDS: FieldDef[] = [
   f('objects.freshIssueUse', 'Use of fresh issue proceeds', 'objects', 'TABLE', 'critical', { condition: 'freshIssue' }),
 
   // ---------------------------------------------------------------- capital structure
-  f('cap.preIssueShares', 'Pre-issue equity shares', 'capital', 'SHARES', 'critical'),
-  f('cap.postIssueShares', 'Post-issue equity shares', 'capital', 'SHARES', 'critical'),
+  // the descriptions use the words of the capital structure chapter, which the page search for a
+  // missing value looks for
+  f('cap.preIssueShares', 'Pre-issue equity shares', 'capital', 'SHARES', 'critical', {
+    description: 'Equity shares in issue before the offer: the issued, subscribed and paid-up share capital before the offer (capital structure).',
+  }),
+  f('cap.postIssueShares', 'Post-issue equity shares', 'capital', 'SHARES', 'critical', {
+    description: 'Equity shares in issue after the offer: the issued, subscribed and paid-up share capital after the offer (capital structure).',
+  }),
   f('cap.promoterPreShares', 'Promoter and promoter group shares (pre-issue)', 'capital', 'SHARES', 'critical'),
   f('cap.promoterPrePct', 'Promoter and promoter group holding (pre-issue)', 'capital', 'PCT', 'critical', { absTolerance: 0.015 }),
   f('cap.promoterOfsShares', 'Shares offered by promoter and promoter group', 'capital', 'SHARES', 'non-critical'),

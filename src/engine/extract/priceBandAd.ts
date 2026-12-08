@@ -6,11 +6,11 @@
 import type { ParsedPage } from '../types';
 import { checkWeekdayDate, fmtDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
+import { BAND_MULTIPLES, repairBandByMultiples, repairPriceBand } from '../util/priceBand';
 import { cleanProse } from '../util/text';
 import { add, confidenceForPage, ExtractContext, lineBox, money, noteUnread, searchFlat, TextHit } from './common';
 
 const R = '(?:[₹XTZ%¥]\\s?)?'; // optional (mis-read) rupee glyph
-const NUM = '([\\d,]+(?:\\.\\d{1,2})?)';
 const DAY = '((?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY),?\\s+[A-Z]+\\s+\\d{1,2},?\\s+\\d{4})';
 // the same with the weekday after the date ("OCTOBER 29, 2026, THURSDAY")
 const DAY_AFTER = '([A-Z]+\\s+\\d{1,2},?\\s+\\d{4},?\\s+(?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY))';
@@ -31,33 +31,17 @@ function repairRupeeDigit(raw: string, plausible: (v: number) => boolean): { val
   return { value: v, repaired: null };
 }
 
-/** The two readings of a price band, with a leading "3"/"2" (a misread rupee sign) removed where
- * only that makes the band legal: floor <= cap <= 120% of the floor (SEBI ICDR). */
-export function repairPriceBand(floorRaw: string, capRaw: string): { floor: number; cap: number; notes: string[] } | null {
-  const readings = (raw: string) => {
-    const out: { v: number; note: string | null }[] = [];
-    const v = parseNumber(raw).value;
-    if (v !== null) out.push({ v, note: null });
-    if (/^[23]\d/.test(raw.replace(/,/g, ''))) {
-      const rest = raw.slice(1).replace(/^,/, '');
-      const v2 = parseNumber(rest).value;
-      if (v2 !== null && v2 > 0) out.push({ v: v2, note: `leading "${raw[0]}" read in place of the rupee sign ("${raw}" -> "${rest}")` });
-    }
-    return out;
-  };
-  for (const f of readings(floorRaw))
-    for (const c of readings(capRaw))
-      if (f.v <= c.v && c.v <= f.v * 1.2 + 1e-9) return { floor: f.v, cap: c.v, notes: [f.note, c.note].filter((n): n is string => !!n) };
-  return null;
-}
-
 /** "1,37,16,991°", "7.570.977": a share count, with OCR's dots and trailing marks tolerated. */
-// a scan may also read a space after a group separator ("6,23,50, 956")
-const SHARES = String.raw`(\d{1,3}(?:[.,] ?\d{2,3}){0,3}[.,] ?\d{3})[°"”'’*]*`;
-/** "3,550.03", "42.430.26", "44 381.77": an amount with two decimals; group separators may be misread. */
-const AMOUNT = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5})(?!\d)`;
+// a scan may also read a space after a group separator ("6,23,50, 956"), or a space for the last
+// separator ("57,282 100" for "57,282,100"; not before the decimal part of an amount: "1,00,000 250.00")
+const SHARES = String.raw`(\d{1,3}(?:[.,] ?\d{2,3}){0,3}(?:[.,] ?| )\d{3})(?![\d,.]\d)[°"”'’*]*`;
+/**
+ * "3,550.03", "42.430.26", "44 381.77": an amount with two decimals; group separators may be misread,
+ * or not printed at all ("5250.00").
+ */
+const AMOUNT = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{4,}\.\d{2})(?!\d)`;
 /** As AMOUNT, or digits alone ("192000" for "1,920.00"), for rows whose share counts are read and amounts are not. */
-const AMOUNT_LOOSE = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{5,})(?!\d)`;
+const AMOUNT_LOOSE = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{4,}\.\d{2}|\d{5,})(?!\d)`;
 
 function sharesOf(raw: string): { value: number; repaired: string | null } {
   const clean = raw.replace(/[°"”'’*]+$/, '');
@@ -91,28 +75,29 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
     });
   };
 
-  let h = one(new RegExp(`PRICE BAND[:\\s]+${R}${NUM}\\s*TO\\s*${R}${NUM}\\s*PER EQUITY SHARE`, 'i'));
+  // OCR may read a space after the decimal point ("TO 2700. 00 PER EQUITY SHARE")
+  const BAND_NUM = '([\\d,]+(?:\\.\\s?\\d{1,2})?)';
+  let h = one(new RegExp(`PRICE BAND[:\\s]+${R}${BAND_NUM}\\s*TO\\s*${R}${BAND_NUM}\\s*PER EQUITY SHARE`, 'i'));
   let floor: number | null = null;
   let cap: number | null = null;
-  const multiples = one(/FLOOR PRICE IS ([\d.]+) TIMES (?:OF )?THE FACE VALUE[^.]*?CAP PRICE IS ([\d.]+) TIMES/i);
+  const multiples = one(BAND_MULTIPLES);
   if (h) {
+    const [floorRaw, capRaw] = [h.match[1], h.match[2]].map((s) => s.replace(/\s+/g, ''));
     // SEBI ICDR: the cap may not exceed 120% of the floor. A reading outside that is an OCR error.
-    let band = repairPriceBand(h.match[1], h.match[2]);
+    let band = repairPriceBand(floorRaw, capRaw);
     let signRepair: string | null = null;
     // "3181 TO 3191" for "₹181 TO ₹191": a band can be legal with the rupee sign read as a leading
     // digit. The floor and cap as multiples of the face value, printed in the same advertisement,
     // settle it: the band is repaired only if dropping that digit makes both multiples agree.
     if (band && multiples) {
-      const fits = (f: number, c: number) => Math.abs(f / +multiples.match[1] - c / +multiples.match[2]) < 1e-6;
-      const strip = (raw: string) => (/^[237]\d{2,}$/.test(raw.replace(/,/g, '')) ? raw.replace(/,/g, '').slice(1) : null);
-      const [f2, c2] = [strip(h.match[1]), strip(h.match[2])];
-      if (!fits(band.floor, band.cap) && f2 && c2 && fits(+f2, +c2)) {
-        band = { floor: +f2, cap: +c2, notes: [] };
-        signRepair = `OCR repair: the rupee sign read as a digit in "${h.match[1]}" and "${h.match[2]}"; without it the floor and cap are ${multiples.match[1]} and ${multiples.match[2]} times the face value, as the advertisement states`;
+      const repaired = repairBandByMultiples(floorRaw, capRaw, band, +multiples.match[1], +multiples.match[2]);
+      if (repaired) {
+        band = { ...repaired, notes: [] };
+        signRepair = `OCR repair: the rupee sign read as a digit in "${floorRaw}" and "${capRaw}"; without it the floor and cap are ${multiples.match[1]} and ${multiples.match[2]} times the face value, as the advertisement states`;
       }
     }
     if (!band) {
-      noteUnread(ctx, ['issue.priceBandLow', 'issue.priceBandHigh'], `Price band read as "${h.match[1]}" to "${h.match[2]}", which is not a legal band (the cap must be between the floor and 120% of it); not used.`);
+      noteUnread(ctx, ['issue.priceBandLow', 'issue.priceBandHigh'], `Price band read as "${floorRaw}" to "${capRaw}", which is not a legal band (the cap must be between the floor and 120% of it); not used.`);
     } else {
       floor = band.floor;
       cap = band.cap;
@@ -122,8 +107,8 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
       if (notes.length && confirmed) notes.push(`Consistent with the floor and cap prices of ${multiples!.match[1]} and ${multiples!.match[2]} times the face value`);
       if (signRepair) notes.push(signRepair);
       const conf = notes.length ? (confirmed ? 0.7 : 0.55) : ocrConf(h);
-      const floorRepaired = !!signRepair || band.notes.some((n) => n.includes(`"${h!.match[1]}"`));
-      const capRepaired = !!signRepair || band.notes.some((n) => n.includes(`"${h!.match[2]}"`));
+      const floorRepaired = !!signRepair || band.notes.some((n) => n.includes(`"${floorRaw}"`));
+      const capRepaired = !!signRepair || band.notes.some((n) => n.includes(`"${capRaw}"`));
       put('issue.priceBandLow', floor, h, floorRepaired ? conf : ocrConf(h), { precision: 0.01, notes: floorRepaired ? notes : undefined });
       put('issue.priceBandHigh', cap, h, capRepaired ? conf : ocrConf(h), { precision: 0.01, notes: capRepaired ? notes : undefined });
     }
@@ -156,10 +141,16 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
   }
   // "... based on diluted EPS for Fiscal 2026 at the lower end of the price band (i.e. floor price) is
   // 23.42 times and at the upper end ... is 24.59 times as compared to the average industry peer
-  // group P/E ratio of 20.07 times" (the two ends in either order; "is as high as 34.85 times")
-  h = one(/BASED ON DILUTED EPS FOR (?:FISCAL|FY|FINANCIAL YEAR)\s*\d{4}.{0,420}/i);
+  // group P/E ratio of 20.07 times" (the two ends in either order; "is as high as 34.85 times");
+  // "... based on basic and diluted EPS for FY 2026 at the floor price (₹175) is 17.16 times and at
+  // the cap price (₹180) is 17.65 times". Never the price as a multiple of the face value.
+  h = one(/BASED ON (?:BASIC AND )?DILUTED EPS FOR (?:FISCAL|FY|FINANCIAL YEAR)\s*\d{4}.{0,420}/i);
   if (h) {
-    const end = (which: string) => new RegExp(`${which} END OF THE PRICE BAND(?:\\s*\\([^)]{0,30}\\))?\\s*IS\\s*(?:AS HIGH AS\\s*)?(\\d+(?:\\.\\d{1,2})?)\\s*TIMES`, 'i').exec(h!.match[0]);
+    const end = (which: 'UPPER' | 'LOWER') =>
+      new RegExp(
+        `(?:${which} END OF THE PRICE BAND|${which === 'UPPER' ? 'CAP' : 'FLOOR'} PRICE)(?:\\s*\\([^)]{0,30}\\))?\\s*IS\\s*(?:AS HIGH AS\\s*)?(\\d+(?:\\.\\d{1,2})?)\\s*TIMES(?!\\s*(?:OF\\s+)?THE\\s+FACE\\s+VALUE)`,
+        'i',
+      ).exec(h!.match[0]);
     const upper = end('UPPER');
     const lower = end('LOWER');
     const avg = /AVERAGE INDUSTRY PEER GROUP P\/E RATIO OF\s*(\d+(?:\.\d{1,2})?)/i.exec(h.match[0]);
@@ -196,10 +187,13 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
   dated('issue.closeDate', 'Bid/offer closing date', new RegExp(`CLOSES ON\\s*:?\\s*${DAY}`, 'i'));
   h = one(/(Our Company is an? [^.]{20,300}\.)/i);
   if (h) put('issuer.business', cleanProse(h.match[1]), h, ocrConf(h, 0.8));
-  h = one(/LISTED ON THE (MAIN BOARDS?|SME PLATFORM|EMERGE)[^.]{0,30}?OF ((?:[^.]|\.(?=\S)){0,160})/i);
+  // OCR may cut the first such sentence short ("LISTED ON THE MAIN BOARD OF BE"); a later one names the exchanges
+  const listed = searchFlat(P, /LISTED ON THE (MAIN BOARDS?|SME PLATFORM|EMERGE)[^.]{0,30}?OF ((?:[^.]|\.(?=\S)){0,160})/i, { maxHits: 5 });
+  const exchangesIn = (t: string) => [/\bBSE\b|BOMBAY STOCK EXCHANGE/i.test(t) ? 'BSE' : null, /\bNSE\b|NATIONAL STOCK EXCHANGE/i.test(t) ? 'NSE' : null].filter((x): x is string => !!x);
+  h = listed.find((x) => exchangesIn(x.match[2]).length) ?? listed[0] ?? null;
   if (h) {
     put('issue.board', /main/i.test(h.match[1]) ? 'Mainboard' : 'SME', h, ocrConf(h));
-    const ex = [/\bBSE\b|BOMBAY STOCK EXCHANGE/i.test(h.match[2]) ? 'BSE' : null, /\bNSE\b|NATIONAL STOCK EXCHANGE/i.test(h.match[2]) ? 'NSE' : null].filter((x): x is string => !!x);
+    const ex = exchangesIn(h.match[2]);
     if (ex.length) put('issue.exchanges', ex, h, ocrConf(h));
   }
   h = one(/QIB PORTION:\s*NOT MORE THAN (\d{1,2})%[^|]*?\|\s*NON-INSTITUTIONAL PORTION:\s*NOT LESS THAN (\d{1,2})%[^.]*?RETAIL PORTION:\s*NOT LESS THAN (\d{1,2})%/i);
@@ -255,7 +249,11 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   const ofs = part('Offer for Sale');
   const atPrice = cap ? ` (₹${cap})` : '';
   const atFloor = floor ? ` (₹${floor})` : '';
-  const sizeFrom = total ?? (ofs && !fresh ? ofs : fresh && !ofs ? fresh : null);
+  // a part row is the whole offer only when the advertisement names no other part: a fresh issue
+  // whose row was not read is still part of the offer
+  const freshNamed = !!one(/FRESH\s+ISSUE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i);
+  const ofsNamed = !!one(/OFFER\s+FOR\s+SALE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i);
+  const sizeFrom = total ?? (ofs && !fresh && !freshNamed ? ofs : fresh && !ofs && !ofsNamed ? fresh : null);
   if (sizeFrom) {
     const which = sizeFrom === total ? 'total offer size' : sizeFrom === ofs ? 'offer for sale (the whole offer)' : 'fresh issue (the whole offer)';
     for (const [key, raw] of [['issue.sizeAtFloor', sizeFrom.match[2]], ['issue.sizeAtCap', sizeFrom.match[4]]] as const) {
@@ -284,8 +282,9 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   capShares(fresh, 'issue.freshIssueShares', 'Fresh issue shares');
   capShares(total ?? (ofs && !fresh ? ofs : null), 'issue.totalOfferShares', 'Shares offered');
   if (ofs) capShares(ofs, 'issue.ofsShares', 'Offer for sale shares');
-  // "Post-Offer market capitalisation of the Company", "Post Offer Market Capitalisation of our Company"
-  const MCAP = 'Post\\s?[- ]?\\s?Offer market capitali[sz]ation of (?:the|our) Company';
+  // "Post-Offer market capitalisation of the Company", "Post Offer Market Capitalisation of our Company",
+  // "Post-Issue Market Capitalization of the Company"
+  const MCAP = 'Post\\s?[- ]?\\s?(?:Offer|Issue) market capitali[sz]ation of (?:the|our) Company';
   const mcap = row(MCAP) ?? row(MCAP, false);
   if (mcap) {
     const withShares = mcap.match.length > 3 && mcap.match[3] !== undefined && mcap.match[4] !== undefined;

@@ -8,13 +8,16 @@ import type { Snapshot } from '../extract/snapshot';
 
 export interface ParseOptions {
   ocr?: PdfParseOptions['ocr'];
-  /** Override the OCR language ('eng', 'hin+eng'); null means "do not OCR". */
+  /** Override the OCR language ('eng', 'kan+eng'); null means "do not OCR". */
   ocrLang?: string | null;
   onProgress?: PdfParseOptions['onProgress'];
 }
 
 const LANG_HINTS: [RegExp, string | null, string][] = [
-  [/jansatta|hindi|navbharat|dainik|amar\s*ujala|rashtriya\s*sahara/i, 'hin+eng', 'Hindi edition: OCR in Hindi and English'],
+  // Hindi dailies print the advertisement in English as a rule, and Hindi OCR reads that English
+  // badly: the digit 1 as the danda ("15.73 TIMES" became "5.73") and "₹163" as "र63". English OCR
+  // reads it as printed; text in Devanagari is then not read, and no extractor reads it.
+  [/jansatta|hindi|navbharat|dainik|amar\s*ujala|rashtriya\s*sahara/i, 'eng', 'Hindi edition: scanned pages are read with English OCR, as the advertisement is printed in English; text in Devanagari is not read'],
   [/vishwavani|kannada|prajavani|vijay\s*karnataka|udayavani/i, 'kan+eng', 'Kannada edition: OCR in Kannada and English'],
   // Regional editions often print the advertisement itself in English under a regional masthead,
   // so without data for the language the scanned pages are still read with English OCR.

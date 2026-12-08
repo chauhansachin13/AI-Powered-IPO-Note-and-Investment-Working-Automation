@@ -125,6 +125,9 @@ export function periodFromHeader(header: string, context = ''): Period | null {
     }
   }
   if (!year) return null;
+  // a day other than the 31st with no month ("For the period ended 30th 2026", its "June" lost from
+  // the wrapped heading) cannot be a 31 March year end: the period is not known
+  if (!month && /\b(?:[12]?\d|30)(?:st|nd|rd|th)\b/i.test(h)) return null;
   if (!month) month = 3;
   const lower = all.toLowerCase();
   const explicitMonths = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})[\s-]+months?\b/.exec(lower);

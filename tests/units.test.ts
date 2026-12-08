@@ -11,7 +11,7 @@ import { ratingRank } from '../src/engine/policy/engine';
 import { DEMO_USERS, can, makeEvent, makerCheckerConflict, replay } from '../src/engine/review/events';
 import { DEFAULT_PARAMS, checkParameters, describeParameters, formatParam } from '../src/engine/params';
 import { periodFromHeader, periodName } from '../src/engine/catalog/periods';
-import { plural, sentences, tokens } from '../src/engine/util/text';
+import { matchLabel, plural, sentences, tokens } from '../src/engine/util/text';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { ocrLanguageFor, parseDocument } from '../src/engine/ingest/parse';
 import { canonicalJson, hashChain, recordedOnEarlierCopy, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
@@ -19,7 +19,9 @@ import { canSee, maxLevel } from '../src/engine/security/access';
 import type { ParsedPage, ReviewEvent, SourceDocument } from '../src/engine/types';
 import type { OcrLine, OcrWord } from '../src/engine/platform';
 import { dropRepeatedWords } from '../src/engine/ocr/tesseractResult';
-import { ocrToLines } from '../src/engine/pdf/load';
+import { ocrToLines, textLayerNeedsOcr } from '../src/engine/pdf/load';
+import { detectPrintedPage } from '../src/engine/pdf/layout';
+import { STATEMENT_RULES } from '../src/engine/extract/statements';
 import { parseToc } from '../src/engine/pdf/sections';
 import { readTables } from '../src/engine/pdf/tables';
 import type { Cell, Line } from '../src/engine/types';
@@ -379,9 +381,13 @@ describe('public-data snapshot files', () => {
 });
 
 describe('OCR language by newspaper edition', () => {
-  it('reads Hindi and Kannada editions with their own data and English, and other regional editions with English', () => {
+  it('reads Kannada editions with Kannada and English data, and Hindi and other regional editions with English', () => {
     expect(ocrLanguageFor('TIIL_Price Band Ad_FE_12.10.2026.pdf')).toEqual({ lang: 'eng', note: null });
-    expect(ocrLanguageFor('TIIL_Price Band Ad_Jansatta_12.10.2026.pdf').lang).toBe('hin+eng');
+    // Hindi OCR read "15.73 TIMES" in an English advertisement as "5.73" (the 1 taken for the danda)
+    for (const f of ['TIIL_Price Band Ad_Jansatta_12.10.2026.pdf', 'Delhi-20261123_4 hindi.pdf']) {
+      expect(ocrLanguageFor(f).lang, f).toBe('eng');
+      expect(ocrLanguageFor(f).note, f).toMatch(/English OCR/);
+    }
     expect(ocrLanguageFor('TIIL_Price Band Ad_Vishwavani_12.10.2026_compressed.pdf').lang).toBe('kan+eng');
     // these papers print the advertisement in English under a Marathi or Gujarati masthead
     for (const f of ['NAVSHAKTI-MUMBAI-MARATHI-EAAA INDIA ALTERNATIVES LTD-PRICE BAND AD-21.10.2026.pdf', 'FE Gujarati-271026-FEG-AHD.pdf']) {
@@ -498,6 +504,59 @@ describe('statement tables', () => {
   it('reads a slash-separated list of words as words, and keeps a ratio of two as one', () => {
     expect(tokens('Depreciation/Amortization/Impairment')).toEqual(['depreciation', 'amortisation', 'impairment']);
     expect(tokens('Debt/Equity')).toEqual(['debt/equity']);
+  });
+
+  it('reads a possessive, a plural, "taxation" and an annexure line reference in a caption as the plain words', () => {
+    expect(tokens("Total Shareholder's Funds")).toEqual(['total', 'shareholder', 'fund']);
+    expect(tokens('Total Equity & Liabilities')).toEqual(['total', 'equity', 'liability']);
+    expect(tokens('Financial Charges II.VI')).toEqual(['financial', 'charges']);
+    expect(tokens('- Basic II.X')).toEqual(['basic']);
+    expect(tokens('Net Cash Generated/(Used) from Operating Activities')).toEqual(['net', 'cash', 'generated', 'used', 'operating', 'activities']);
+    expect(tokens('Profit Before Taxation')).toEqual(['profit', 'before', 'tax']);
+    expect(tokens('Net Profit after taxes')).toEqual(['net', 'profit', 'after', 'tax']);
+  });
+
+  it('takes an Indian GAAP total of shareholders funds for total equity, but never the total of equity and liabilities', () => {
+    const spec = (key: string) => STATEMENT_RULES.find((r) => r.key === key)!.spec;
+    expect(matchLabel("Total Shareholder's Funds", spec('fin.totalEquity'))).toBe(1);
+    expect(matchLabel('Total Equity & Liability', spec('fin.totalEquity'))).toBe(0);
+    expect(matchLabel('Financial Charges II.VI', spec('fin.financeCost'))).toBe(1);
+  });
+
+  it('reads a heading wrapped over three lines, with a word printed between two columns', () => {
+    // "For the period / ended 30th June, / 2026" over a column narrower than its heading: "June,"
+    // sits in the gap before the next column and carries on the words to its left
+    const tables = readTables(
+      page([
+        header(720, [['Particulars', 40, 95], ['For the period', 318, 362], ['For the year ended', 400, 452], ['For the year ended', 490, 542]]),
+        header(710, [['ended 30th', 318, 358], ['June,', 366, 380], ['March 31,', 410, 452], ['March 31,', 500, 542]]),
+        header(700, [['2026', 340, 360], ['2026', 430, 450], ['2025', 520, 540]]),
+        ln(680, 'Revenue from operations', ['1,000.00', '3,900.00', '3,500.00']),
+        ln(668, 'Other income', ['10.00', '35.00', '30.00']),
+      ]),
+    );
+    expect(tables).toHaveLength(1);
+    expect(tables[0].columns.map((c) => c.period?.key)).toEqual(['3M2026-06', 'FY2026', 'FY2025']);
+    // a day without its month is not taken for a 31 March year end
+    expect(periodFromHeader('For the period ended 30th 2026', '')).toBeNull();
+    expect(periodFromHeader('For the period ended 30th June, 2026', '')?.key).toBe('3M2026-06');
+    expect(periodFromHeader('As at 31st March, 2026', '')?.key).toBe('FY2026');
+  });
+});
+
+describe('page layout', () => {
+  it('reads the page number in each of the forms a footer prints it', () => {
+    const footer = (text: string, y = 780): Line => ({ y, h: 9, x0: 280, x1: 320, text, cells: [{ text, x0: 280, x1: 320, y, h: 9 }] });
+    for (const t of ['92', 'Page 92', 'Page 92 of 400', 'Page | 92', 'Page: 92', 'P a g e | 92', '92 | Page', '- 92 -']) expect(detectPrintedPage([footer(t)], 800), t).toBe('92');
+    // a line in the body of the page, or a footer line that is not a page number, gives none
+    expect(detectPrintedPage([footer('Page 92', 400)], 800)).toBeNull();
+    expect(detectPrintedPage([footer('Page 92 to 95 of the RHP')], 800)).toBeNull();
+  });
+
+  it('reads a page by OCR when its text layer is little more than one letter repeated', () => {
+    // a scanned newspaper page whose text layer is its masthead and a line of "bbbb..."
+    expect(textLayerNeedsOcr(`THE FINANCIAL EXPRESS\n${'b'.repeat(400)}`)).toBe(true);
+    expect(textLayerNeedsOcr('The Company was incorporated as a private limited company under the Companies Act, 1956, and converted into a public company.')).toBe(false);
   });
 });
 

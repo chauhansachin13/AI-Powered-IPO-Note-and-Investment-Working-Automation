@@ -188,8 +188,9 @@ export async function askDocuments(corpus: CaseCorpus, question: string, call: A
   const checker = new CitationChecker(pages);
   const blocks = reply.blocks.map((b) => ({ text: b.text, refs: [...new Set(b.citations.map((c) => checker.check(c).n))] }));
   const sources = checker.sources;
-  // a figure may come from a quote, the question, or what the model was told about each document (its date, its rank)
-  const support = [q, ...sources.filter((s) => s.found).map((s) => s.quote), ...pages.map((p) => `${corpus.key(p.docId)} page ${p.page}`), ...corpus.described(pages)];
+  // a figure may come from a quote (read with its page, see supportedFigures), the question, or what
+  // the model was told about each document (its date, its rank)
+  const support = [q, ...sources.filter((s) => s.found).map((s) => ({ quote: s.quote, page: corpus.page(s.docId, s.page)?.text })), ...pages.map((p) => `${corpus.key(p.docId)} page ${p.page}`), ...corpus.described(pages)];
   const figures = checkFigures(reply.text, support);
   return {
     ...meta(reply, hits),
@@ -378,11 +379,33 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
   if (!vLine || !vLine.value || NOT_FOUND.test(vLine.value)) return { ...base, found: false, value: null, printed: null, scale: null, sources: [], checks: [], verified: false };
 
   const checker = new CitationChecker(pages);
-  const sources = vLine.citations.map((c) => checker.check(c));
-  const quotes = sources.filter((s) => s.found).map((s) => s.quote);
+  // The value line is asked to carry the citation of the passage that states the value, but a model
+  // sometimes attaches it to the "where" line instead ("where: S7 page 1, the cap price: [passage]").
+  // Every passage the answer cites is checked the same way, the value line's first; each must be on
+  // its page, and the value must be in one of them.
+  const own = vLine.citations.map((c) => checker.check(c));
+  let sources = [...own];
+  for (const b of reply.blocks)
+    for (const c of b.citations) {
+      const s = checker.check(c);
+      if (!sources.includes(s)) sources.push(s);
+    }
+  const quoted = sources.filter((s) => s.found).map((s) => ({ quote: s.quote, page: corpus.page(s.docId, s.page)?.text }));
+  const elsewhere = sources.length - own.length;
+  const passages = (n: number) => (n === 1 ? 'a passage' : `${n} passages`);
   const checks: FindCheck[] = [];
-  checks.push(sources.length ? { ok: true, text: `The value line cites ${sources.length === 1 ? 'a passage' : `${sources.length} passages`}` } : { ok: false, text: 'The value line cites no passage, so the value cannot be traced to a page' });
+  checks.push(
+    !sources.length
+      ? { ok: false, text: 'The answer cites no passage, so the value cannot be traced to a page' }
+      : own.length
+        ? { ok: true, text: `The value line cites ${passages(own.length)}${elsewhere ? `; the rest of the answer cites ${elsewhere} more` : ''}` }
+        : { ok: true, text: `The value line cites no passage; the rest of the answer cites ${passages(elsewhere)}` },
+  );
   for (const s of sources) checks.push({ ok: s.found, text: s.found ? `Quoted passage found on ${corpus.key(s.docId)} page ${s.page}` : `Quoted passage not found on ${corpus.key(s.docId)} page ${s.page}` });
+  // the passage the value is traced to comes first: the app records its document and page with the value
+  const traced = (supports: (s: CheckedCitation) => boolean): CheckedCitation | null => sources.find((s) => s.found && supports(s)) ?? null;
+  const tracedTo = (s: CheckedCitation) => (own.includes(s) ? 'the quoted passage' : 'a passage the answer cites outside the value line');
+  let first: CheckedCitation | null = null;
 
   let value: FieldValue = null;
   let printed: string | null = null;
@@ -400,13 +423,14 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
       if (!iso) checks.push({ ok: false, text: `"${v}" is not a date VeriIPO can read` });
       else {
         value = iso;
-        checks.push(quotes.some((q) => quoteHasDate(q, iso)) ? { ok: true, text: `The date ${printed} is in the quoted passage` } : { ok: false, text: `The date ${printed} is not in the quoted passage` });
+        first = traced((s) => quoteHasDate(s.quote, iso));
+        checks.push(first ? { ok: true, text: `The date ${printed} is in ${tracedTo(first)}` } : { ok: false, text: `The date ${printed} is not in the quoted passage` });
       }
     }
   } else if (f.unit === 'TEXT') {
     value = v;
     printed = v;
-    const figs = checkFigures(v, quotes);
+    const figs = checkFigures(v, quoted);
     const missing = figs.filter((x) => !x.found).map((x) => x.figure);
     checks.push(missing.length ? { ok: false, text: `Figures not in the quoted passages: ${missing.join(', ')}` } : { ok: true, text: figs.length ? `All ${figs.length} figures in the text are in the quoted passages` : 'The text contains no figures to check' });
   } else {
@@ -418,18 +442,22 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
       checks.push({ ok: false, text: `The value line gives a range (${range}), not one value` });
     } else {
       printed = num.raw;
-      const inQuote = quotes.some((q) => supportedFigures(q).has(canonicalFigure(num.raw)));
-      checks.push(inQuote ? { ok: true, text: `The figure ${num.raw} is in the quoted passage` } : { ok: false, text: `The figure ${num.raw} is not in the quoted passage` });
+      first = traced((s) => supportedFigures(s.quote, corpus.page(s.docId, s.page)?.text).has(canonicalFigure(num.raw)));
+      checks.push(first ? { ok: true, text: `The figure ${num.raw} is in ${tracedTo(first)}` } : { ok: false, text: `The figure ${num.raw} is not in the quoted passage` });
       if (f.unit === 'INR') {
         scale = moneyScale(answer.unit) ?? moneyScale(v) ?? 1;
         const word = SCALE_WORD[scale];
-        const onPage = !word || sources.some((s) => s.found && word.test(corpus.page(s.docId, s.page)?.text ?? ''));
+        // the scale is read from the pages of the value line's passages and of the passage the figure
+        // is in, never from another page the rest of the answer happens to cite
+        const scaleFrom = first && !own.includes(first) ? [...own, first] : own.length ? own : sources;
+        const onPage = !word || scaleFrom.some((s) => s.found && word.test(corpus.page(s.docId, s.page)?.text ?? ''));
         checks.push(onPage ? { ok: true, text: `Scale: ${SCALE_NAME[scale] ?? scale}${word ? ', stated on the page' : ''}` } : { ok: false, text: `The answer gives the scale as ${SCALE_NAME[scale] ?? scale}, but the page does not mention it` });
         value = Math.round(num.n * scale * 100) / 100;
       } else if (f.unit === 'SHARES' || f.unit === 'COUNT') value = Math.round(num.n);
       else value = num.n;
     }
   }
+  if (first && sources[0] !== first) sources = [first, ...sources.filter((s) => s !== first)].map((s, i) => ({ ...s, n: i + 1 }));
   const verified = sources.length > 0 && checks.every((c) => c.ok) && value !== null;
   return { ...base, found: true, value, printed, scale, sources, checks, verified };
 }

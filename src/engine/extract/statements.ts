@@ -24,6 +24,12 @@ interface RowRule {
   section?: BsSection;
   /** Used only for periods the earlier rules for the same field did not fill. */
   fallback?: boolean;
+  /**
+   * Only a line with figures of its own: the caption is also the heading that opens the block
+   * ("Cash flow from investing activities" over the lines it adds up), so neither the heading nor
+   * the lines under it are the figure.
+   */
+  figuresOnly?: boolean;
 }
 
 export type BsSection = 'non-current assets' | 'current assets' | 'equity' | 'non-current liabilities' | 'current liabilities';
@@ -43,7 +49,8 @@ export const STATEMENT_RULES: RowRule[] = [
   // Indian GAAP balance sheets (SME issuers): "Share Capital" and "Reserves and Surplus"
   { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital', 'share capital'], not: ['preference', 'application', 'suspense'], minScore: 0.8 } },
   { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity', 'reserves and surplus'], minScore: 0.78 } },
-  { key: 'fin.totalEquity', stmt: 'BS', spec: { any: ['total equity'], not: ['liabilities'] } },
+  // "Total Shareholder's Fund" (Indian GAAP) is the same total; "Total Equity & Liability" is not
+  { key: 'fin.totalEquity', stmt: 'BS', spec: { any: ['total equity', 'total shareholders funds'], not: ['liabilit'] } },
   { key: 'fin.ltBorrowings', stmt: 'BS', spec: { any: ['long term borrowings', 'non-current borrowings', 'long-term borrowings'] } },
   { key: 'fin.stBorrowings', stmt: 'BS', spec: { any: ['short term borrowings', 'current borrowings', 'short-term borrowings'], not: ['proceeds', 'repayment'] } },
   // Ind AS Schedule III: "Borrowings" (and, for finance companies, "Debt securities" and
@@ -65,7 +72,7 @@ export const STATEMENT_RULES: RowRule[] = [
     spec: { any: ['borrowings', 'debt securities', 'borrowings other than debt securities'], not: ['lease', 'proceeds', 'repayment', 'maturities', 'interest'] },
   },
   { key: 'fin.leaseLiabilities', stmt: 'BS', spec: { any: ['long term lease liabilities', 'short term lease liabilities', 'lease liabilities'], not: ['repayment'], minScore: 0.8 }, sum: true },
-  { key: 'fin.deferredTaxLiab', stmt: 'BS', spec: { any: ['deferred tax liabilities net', 'deferred tax liabilities'] } },
+  { key: 'fin.deferredTaxLiab', stmt: 'BS', spec: { any: ['deferred tax liabilities net', 'deferred tax liabilities'], not: ['assets'] } },
   { key: 'fin.tradePayables', stmt: 'BS', spec: { any: ['total outstanding dues of micro enterprises and small enterprises', 'total outstanding dues of creditors other than micro and small enterprises', 'trade payables'], not: ['increase', 'decrease', 'days'], minScore: 0.8 }, sum: true },
   { key: 'fin.nonCurrentLiabilities', stmt: 'BS', spec: { any: ['total non-current liabilities', 'total non current liabilities'] } },
   { key: 'fin.currentLiabilities', stmt: 'BS', spec: { any: ['total current liabilities'] } },
@@ -74,10 +81,12 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.revenue', stmt: 'PL', spec: { any: ['revenue from operations'], not: ['growth', 'split'] } },
   { key: 'fin.otherIncome', stmt: 'PL', spec: { any: ['other income'], not: ['comprehensive'] } },
   { key: 'fin.totalIncome', stmt: 'PL', spec: { any: ['total income'], not: ['comprehensive'] } },
+  // the older Schedule III caption: "Total Revenue (I + II)", revenue from operations plus other income
+  { key: 'fin.totalIncome', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['total revenue'], not: ['operations', 'comprehensive'] } },
   { key: 'fin.materialCost', stmt: 'PL', spec: { any: ['cost of materials consumed'] } },
   { key: 'fin.inventoryChange', stmt: 'PL', spec: { any: ['changes in inventories of finished goods', 'changes in inventories'], minScore: 0.8 } },
   { key: 'fin.employeeCost', stmt: 'PL', spec: { any: ['employee benefits expenses', 'employee benefit expenses', 'employee benefits expense'] } },
-  { key: 'fin.financeCost', stmt: 'PL', spec: { any: ['finance costs', 'finance cost'], not: ['paid'] } },
+  { key: 'fin.financeCost', stmt: 'PL', spec: { any: ['finance costs', 'finance cost', 'finance charges', 'financial charges', 'financial costs'], not: ['paid'] } },
   { key: 'fin.depreciation', stmt: 'PL', spec: { any: ['depreciation and amortisation expenses', 'depreciation and amortization expense', 'depreciation and amortisation'] } },
   { key: 'fin.otherExpenses', stmt: 'PL', spec: { any: ['other expenses'] } },
   { key: 'fin.totalExpenses', stmt: 'PL', spec: { any: ['total expenses'] } },
@@ -91,6 +100,16 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.cfo', stmt: 'CF', spec: { any: ['net cash from operating activities', 'net cash generated from operating activities', 'net cash flow from operating activities', 'net cash used in operating activities'], minScore: 0.8 } },
   { key: 'fin.cfi', stmt: 'CF', spec: { any: ['net cash from used in investing activities', 'net cash used in investing activities', 'net cash from investing activities', 'net cash used in investment activities'], minScore: 0.8 } },
   { key: 'fin.cff', stmt: 'CF', spec: { any: ['net cash from used in financing activities', 'net cash from financing activities', 'net cash used in financing activities'], minScore: 0.8 } },
+  // the block's total printed without "Net": "Cash Flow From Investing Activities (B)"
+  ...(['operating', 'investing', 'financing'] as const).map(
+    (a): RowRule => ({
+      key: a === 'operating' ? 'fin.cfo' : a === 'investing' ? 'fin.cfi' : 'fin.cff',
+      stmt: 'CF',
+      fallback: true,
+      figuresOnly: true,
+      spec: { any: [`cash flow from ${a} activities`, `cash flows from ${a} activities`], not: ['before', 'after', 'change', 'adjust'] },
+    }),
+  ),
   { key: 'fin.capex', stmt: 'CF', spec: { any: ['payments for purchase of property, plant and equipment', 'payments for purchase of intangible assets and capital work in progress', 'purchase of property, plant and equipment'], not: ['right of use', 'proceeds', 'sale'], minScore: 0.8 }, sum: true },
   {
     key: 'fin.closingCash',
@@ -133,12 +152,17 @@ export function balanceSheetSections(pages: ParsedPage[]): Map<string, BsSection
   let cur: BsSection | null = null;
   for (const page of pages) {
     for (const ln of page.lines) {
-      const t = ln.text.replace(LIST_MARKER, '').replace(/^\(?[A-Z]\)?[.)]?\s+/, '').trim();
+      // headings numbered without a stop ("2 Non-Current Liabilities", "II ASSETS") as well
+      const t = ln.text
+        .replace(LIST_MARKER, '')
+        .replace(/^\(?[A-Z]\)?[.)]?\s+/, '')
+        .replace(/^(?:\d{1,2}|[IVX]{1,4})\s+(?=[A-Za-z])/, '')
+        .trim();
       const hasFigures = /\d/.test(t);
       const head = /^(total\s+)?(non[-\s]*current|current)\s+(assets|liabilities)\b/i.exec(t);
       // a heading opens a section; its "Total ..." line is the last line of it
       if (head && !head[1] && !hasFigures) cur = `${/non/i.test(head[2]) ? 'non-current' : 'current'} ${head[3].toLowerCase()}` as BsSection;
-      else if (!hasFigures && /^(equity|equity and liabilities|shareholders'? funds)$/i.test(t)) cur = 'equity';
+      else if (!hasFigures && /^(equity|equity and liabilities|shareholder'?s'? funds?)$/i.test(t.replace(/[’‘]/g, "'"))) cur = 'equity';
       if (cur) out.set(`${page.pageNo}:${ln.y.toFixed(1)}`, cur);
       if (head && head[1]) cur = null;
     }
@@ -151,11 +175,17 @@ function withoutSubHeading(label: string): string {
   return label.replace(/^\s*financial\s+(?:assets|liabilities)\b\s*[:\-–]?\s*/i, '');
 }
 
-/** "Basic" / "Diluted" rows under an earnings per share heading, or labelled "(₹ per share)". */
+/**
+ * "Basic" / "Diluted" rows under an earnings per share heading, or labelled "(₹ per share)". A row
+ * restated for a later bonus issue or split ("- Basic (post bonus) II.X") is the same row: the
+ * statements count shares as they stand after it. A row before it ("(pre bonus)") is not read.
+ */
 function epsRowScore(row: TRow, kind: 'basic' | 'diluted'): number {
   const bare = row.label
     .replace(LIST_MARKER, '')
     .replace(/\((?:in\s*)?(?:₹|rs\.?|inr)[^)]*\)|\(₹\s*per\s*(?:equity\s*)?share\)/gi, ' ')
+    .replace(/\(\s*(?:post|after|adjusted\s+for)[\s-]*(?:the\s+)?(?:bonus|split|sub[\s-]*division)(?:\s+issue)?\s*\)/gi, ' ')
+    .replace(/\s[IVX]{1,4}\.(?:[IVX]{1,5}|\d{1,2})\s*$/i, ' ')
     .replace(/[^A-Za-z ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -270,13 +300,14 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       const t = st.table;
       let matches = t.rows.filter((r) => score(r) > 0);
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
+      if (rule.figuresOnly) matches = matches.filter((r) => hasFigures(t, r));
       // each line read, with the caption it is printed under when the caption has no figure itself
       let rows: { r: TRow; under?: string }[];
       if (matches.length) {
         const picked = rule.sum ? matches : [matches.sort((a, b) => score(b) - score(a))[0]];
         rows = picked.flatMap((p) => (hasFigures(t, p) ? [{ r: p }] : subLines(t, p).map((r) => ({ r, under: p.label.trim() }))));
       } else {
-        const h = rule.section || rule.perShare ? null : linesUnderHeading(t, rule);
+        const h = rule.section || rule.perShare || rule.figuresOnly ? null : linesUnderHeading(t, rule);
         if (!h) continue;
         rows = h.rows.map((r) => ({ r, under: h.heading.trim() }));
       }
@@ -562,7 +593,8 @@ const KPI_RULES: KpiRule[] = [
   { key: 'kpi.ebitda', spec: { any: ['ebitda'], not: ['margin'] } },
   { key: 'kpi.ebitdaMargin', spec: { any: ['ebitda margin'] }, pct: true },
   { key: 'fin.pat', spec: { any: ['pat', 'profit after tax'], not: ['margin'] } },
-  { key: 'kpi.patMargin', spec: { any: ['pat margin', 'profit after tax margin'] }, pct: true },
+  // "Profit for the year / period margin", "Net profit margin"; never a gross, operating or EBITDA margin
+  { key: 'kpi.patMargin', spec: { any: ['pat margin', 'profit after tax margin', 'profit margin'], not: ['gross', 'operating', 'ebit'] }, pct: true },
   { key: 'kpi.roce', spec: { any: ['roce', 'return on capital employed'] }, pct: true },
   { key: 'kpi.roe', spec: { any: ['roe', 'return on equity'] }, pct: true },
   { key: 'kpi.fixedAssetTurnover', spec: { any: ['net tangible fixed asset turnover'], minScore: 0.75 } },
@@ -588,6 +620,8 @@ function kpiLabel(label: string): { label: string; scale: MoneyScale | null; pct
     .replace(/\s*\(\s*%\s+of\b[^)]*\)?.*$/i, '')
     .replace(/([A-Za-z)])\d{1,2}\b/g, '$1') // footnote numbers glued to a word: "EBITDA2", "Margin (%)3"
     .replace(/₹\s*(in\s+)?(million|crore|lakhs?)/gi, ' ')
+    // "EBITDA (Rs. in Lakhs)", "PAT (INR in million)"
+    .replace(/\(\s*(?:Rs\.?|INR)\s*(?:in\s+)?(?:million|crores?|lakhs?)\s*\)/gi, ' ')
     .replace(/\bno\.? of days\b/gi, ' ')
     .replace(/\brefer note \d+#?/gi, ' ')
     .replace(/\(\s*(?:%|in %|₹|times|x)\s*\)/gi, ' ')
@@ -614,6 +648,8 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[]): numbe
         const above = first.table;
         t = { ...t, scale: t.scale ?? above.scale, columns: t.columns.map((c, i) => ({ ...c, period: above.columns[i].period })) };
       } else if (t.columns.filter((c) => c.period).length < 2) continue;
+      // the same period in two columns: one column per company, a comparison with listed peers
+      else if (repeatsPeriod(t)) continue;
       // KPI tables list our company only (peer comparison tables have company columns, no periods)
       const got = kpiRows(ctx, page, t, !!first);
       if (got && !first) first = { pageNo: page.pageNo, table: t };
@@ -621,6 +657,11 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[]): numbe
     }
   }
   return n;
+}
+
+function repeatsPeriod(t: Table): boolean {
+  const keys = t.columns.flatMap((c) => (c.period ? [c.period.key] : []));
+  return new Set(keys).size < keys.length;
 }
 
 /** Two tables with the same number of columns at the same places (a table continued on a new page). */
