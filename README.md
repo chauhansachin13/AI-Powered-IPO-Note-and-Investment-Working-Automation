@@ -4,7 +4,7 @@ AI assistant for IPO Workings and Investment Committee (IC) notes, with a source
 
 AUreka Hackathon by AU Small Finance Bank, problem statement UC2: *AI-Powered IPO Note and Investment Working Automation*. Reference case: the Tonbo Imaging India Limited IPO.
 
-Team: Sachin Chauhan, Nishaad Gangal.
+Team: Sachin Chauhan, Nishaad Gangal, Sriyansh Sharma and Dakshi Arora.
 
 **Live demo:** https://veriipo.netlify.app (runs in the browser; documents are not uploaded to a server. The optional language model features send only public page text, and only to the model you connect.)
 
