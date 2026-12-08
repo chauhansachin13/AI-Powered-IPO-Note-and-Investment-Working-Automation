@@ -63,6 +63,21 @@ const TABS: [string, string][] = [
   ['audit', 'Audit trail'],
 ];
 
+/** The side menu in the order the work is done: the summary, the review steps, then the tools. */
+const STEPS: [string, string][] = [
+  ['documents', 'Documents'],
+  ['fields', 'Extracted fields'],
+  ['exceptions', 'Exceptions'],
+  ['calculations', 'Calculations'],
+  ['policy', 'Policy checks'],
+  ['note', 'IC note'],
+];
+const TOOLS: [string, string][] = [
+  ['ask', 'Ask the documents'],
+  ['audit', 'Audit trail'],
+];
+const NOTE_STATE: Record<string, string> = { draft: 'Draft', submitted: 'Submitted', approved: 'Approved', returned: 'Returned' };
+
 function UserSwitch({ user, setUser }: { user: User; setUser: (id: string) => void }) {
   return (
     <label className="user-switch">
@@ -107,7 +122,8 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
   const r = ws.result;
   const issuer = String(r.fields['issuer.name']?.value ?? r.data.title);
   const badge: Record<string, string | null> = {
-    fields: String(r.stats.conflictsOpen + r.stats.missingCritical + r.stats.lowConfidence || '') || null,
+    // the same fields as "Needs attention" on the Extracted fields screen
+    fields: String(r.stats.conflictsOpen + r.stats.missingCritical + r.stats.missingNonCritical + r.stats.lowConfidence || '') || null,
     exceptions: String(r.stats.exceptionsOpen || '') || null,
     policy: canSee(user.role, 'CONFIDENTIAL') ? String(r.policy.records.filter((x) => x.status === 'fail' || x.status === 'manual-review').length || '') || null : null,
     documents: String(r.docs.filter((d) => d.docType === 'PUBLIC_SNAPSHOT' && d.approvalStatus === 'pending').length || '') || null,
@@ -134,10 +150,23 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
             <div className="muted small">As of {fmtDate(r.params.appraisalDate)}</div>
             <div className="muted small">Version {r.version}</div>
           </div>
-          {TABS.map(([k, label]) => (
+          <a href={`${base}/overview`} className={`side-link ${tab === 'overview' ? 'on' : ''}`}>
+            <span>Overview and next step</span>
+          </a>
+          <div className="side-group">Review steps</div>
+          {STEPS.map(([k, label], i) => (
+            <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`} title={badge[k] ? `${badge[k]} to look at` : undefined}>
+              <span>
+                <span className="side-num">{i + 1}</span>
+                {label}
+              </span>
+              {badge[k] ? <span className="badge">{badge[k]}</span> : k === 'note' ? <span className="side-state">{NOTE_STATE[r.state.note.status] ?? ''}</span> : null}
+            </a>
+          ))}
+          <div className="side-group">Tools</div>
+          {TOOLS.map(([k, label]) => (
             <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`}>
               <span>{label}</span>
-              {badge[k] && <span className="badge">{badge[k]}</span>}
             </a>
           ))}
           <a href="#/" className="side-link side-back">
@@ -209,6 +238,9 @@ export function App() {
         <span className="spacer" />
         <UserSwitch user={user} setUser={setUser} />
       </header>
+      <div className="narrow-note" role="note">
+        VeriIPO is laid out for a PC screen at least 1280 pixels wide. Widen the window, or zoom the browser out (Ctrl or Cmd and the minus key), to see every column.
+      </div>
       {blocked && (
         <div className="banner banner-warn">
           VeriIPO has been updated, and another tab still has the earlier version open. Close or reload that tab; this one continues on its own once it is closed.

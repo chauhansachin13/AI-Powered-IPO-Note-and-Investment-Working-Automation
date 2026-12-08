@@ -340,6 +340,9 @@ const FILTERS: [string, string][] = [
   ['not-applicable', 'Not applicable'],
 ];
 
+/** The filters shown as buttons above the table; the others are in the "Other statuses" menu. */
+const QUICK = ['all', 'attention', 'conflict', 'missing', 'low-confidence'];
+
 /** Whether a field belongs under a status filter; the list and the counts in the menu both use it. */
 function inFilter(f: FieldRecord, k: string): boolean {
   if (k === 'all') return true;
@@ -380,15 +383,19 @@ export function Fields({ initial }: { initial?: string }) {
         </div>
       </div>
       <div className="filters">
-        <input className="search" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}>
-          {FILTERS.map(([k, l]) => (
-            <option key={k} value={k}>
-              {l} ({count(k)})
-            </option>
+        <div className="seg" role="group" aria-label="Show fields">
+          {FILTERS.filter(([k]) => QUICK.includes(k)).map(([k, l]) => (
+            <button key={k} type="button" className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => setStatus(k)}>
+              {l}
+              <span className="seg-count">{count(k)}</span>
+            </button>
           ))}
-        </select>
-        <select value={group} onChange={(e) => setGroup(e.target.value)}>
+        </div>
+        <span className="muted small">{rows.length} shown</span>
+      </div>
+      <div className="filters">
+        <input className="search" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Field group">
           <option value="all">All groups</option>
           {groups.map((g) => (
             <option key={g} value={g}>
@@ -396,7 +403,14 @@ export function Fields({ initial }: { initial?: string }) {
             </option>
           ))}
         </select>
-        <span className="muted small">{rows.length} shown</span>
+        <select value={QUICK.includes(status) ? '' : status} onChange={(e) => setStatus(e.target.value || 'all')} aria-label="Other statuses">
+          <option value="">Other statuses</option>
+          {FILTERS.filter(([k]) => !QUICK.includes(k)).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l} ({count(k)})
+            </option>
+          ))}
+        </select>
       </div>
       {rows.length === 0 ? (
         <Empty>No fields match.</Empty>

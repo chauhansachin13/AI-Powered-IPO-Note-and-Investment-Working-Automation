@@ -158,6 +158,26 @@ export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]
   );
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The one thing to do next on this case, in the order the review is done. */
+function nextStep(result: ReturnType<typeof useWs>['result'], seePolicy: boolean): { text: string; tab?: string; q?: string; label?: string } {
+  const s = result.stats;
+  if (s.conflictsOpen > 0) return { text: `${plural(s.conflictsOpen, 'value has sources that disagree', 'values have sources that disagree')}. Choose the right reading for each.`, tab: 'fields', q: 'conflict', label: 'Open the conflicts' };
+  if (s.missingCritical > 0)
+    return { text: `${plural(s.missingCritical, 'critical value was', 'critical values were')} not found in the documents. Add the missing document, enter the value with its source page, or use Find with AI.`, tab: 'fields', q: 'missing', label: 'Open the missing values' };
+  if (s.lowConfidence > 0) return { text: `${plural(s.lowConfidence, 'value was', 'values were')} read with low confidence. Confirm or correct ${s.lowConfidence === 1 ? 'it' : 'them'} against the source page.`, tab: 'fields', q: 'low-confidence', label: 'Open these values' };
+  const serious = result.exceptions.filter((e) => e.status === 'open' && (e.severity === 'critical' || e.severity === 'high')).length;
+  if (serious > 0) return { text: `${plural(serious, 'critical or high exception is', 'critical or high exceptions are')} open. Resolve or accept each one with a reason.`, tab: 'exceptions', label: 'Open the exceptions' };
+  const policy = result.policy.records.filter((r) => r.status === 'fail' || r.status === 'manual-review').length;
+  if (seePolicy && policy > 0) return { text: `${plural(policy, 'policy check fails or needs', 'policy checks fail or need')} a manual review. Record the decision or the approval needed.`, tab: 'policy', label: 'Open the policy checks' };
+  const note = result.state.note.status;
+  if (note === 'returned') return { text: 'The reviewer returned the IC note. Read the comments, correct the note and submit it again.', tab: 'note', label: 'Open the IC note' };
+  if (note === 'submitted') return { text: 'The IC note has been submitted and is waiting for the reviewer.', tab: 'note', label: 'Open the IC note' };
+  if (note === 'approved') return { text: 'The IC note is approved. Download the IPO Working and the IC note under Outputs below.' };
+  return { text: 'The values and checks are in order. Read the IC note and submit it for review.', tab: 'note', label: 'Open the IC note' };
+}
+
 export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
   const { result, can } = useWs();
   const { see, idx } = useAccess();
@@ -170,6 +190,7 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
   const open = result.exceptions.filter((e) => e.status === 'open');
   const issuer = String(result.fields['issuer.name']?.value ?? result.data.title);
   const sec = result.note.sections.filter((x) => x.applicable);
+  const next = nextStep(result, see('CONFIDENTIAL'));
 
   return (
     <div className="page">
@@ -185,6 +206,16 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
         {can('parameter-changed') && (
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             Change parameters
+          </button>
+        )}
+      </div>
+
+      <div className="next-step">
+        <span className="next-step-label">Next step</span>
+        <span className="next-step-text">{next.text}</span>
+        {next.tab && (
+          <button type="button" className="btn btn-primary" onClick={() => go(next.tab!, next.q)}>
+            {next.label}
           </button>
         )}
       </div>

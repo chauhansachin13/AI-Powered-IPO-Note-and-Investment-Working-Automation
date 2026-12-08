@@ -2,7 +2,7 @@
 // register, parse (with OCR for scanned pages) and extract them in the browser. Nothing leaves
 // the browser: files and the case are kept in IndexedDB.
 
-import { useState } from 'react';
+import { type DragEvent, useState } from 'react';
 import type { Candidate, Confidentiality, DocType, FieldNote, ReviewEvent, SourceDocument, User } from '../../engine/types';
 import type { CaseData } from '../../engine/pipeline';
 import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } from '../../engine/catalog/sources';
@@ -33,6 +33,17 @@ interface Item {
 }
 
 const TYPES = Object.keys(DOC_TYPE_LABELS) as DocType[];
+
+/** The documents a full appraisal uses, shown beside the drop area with whether each has been added. */
+const CHECKLIST: { type: DocType; use: string; required?: boolean }[] = [
+  { type: 'RHP', use: 'Most values come from it', required: true },
+  { type: 'PRICE_BAND_AD', use: 'Price band, lot size, P/E and market value' },
+  { type: 'EXCHANGE_ISSUE_INFO', use: 'Dates and issue size from NSE or BSE' },
+  { type: 'ANCHOR_ALLOCATION', use: 'Anchor investors, shares and amount' },
+  { type: 'ABRIDGED_PROSPECTUS', use: 'A second source for the key figures' },
+  { type: 'INVESTMENT_POLICY', use: 'Needed for the policy checks' },
+  { type: 'EXPOSURE_SUMMARY', use: 'Needed for the exposure limits' },
+];
 const READABLE = /\.(pdf|json|xlsx)$/i;
 let n = 0;
 
@@ -70,13 +81,14 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const [loadingSample, setLoadingSample] = useState(false);
   const [notAdded, setNotAdded] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [over, setOver] = useState(false);
   const allowed = can(user.role, 'document-ingested');
   const problems = checkParameters({ appraisalDate: date, amountCrore: amount });
 
   const upd = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
-  const addFiles = async (files: FileList | null) => {
-    if (!files) return;
+  const addFiles = async (files: ArrayLike<File> | null) => {
+    if (!files || !files.length) return;
     const add: Item[] = [];
     const no: string[] = [];
     for (const f of Array.from(files)) {
@@ -216,8 +228,26 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       </div>
     );
 
+  const dropProps = {
+    onDragOver: (e: DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+      setOver(true);
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (e: DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      setOver(false);
+      if (!busy) void addFiles(Array.from(e.dataTransfer.files));
+    },
+  };
+
   return (
-    <div className="page">
+    <div className="page" {...dropProps}>
       <div className="page-head">
         <div>
           <h2>New case</h2>
@@ -249,15 +279,44 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         </div>
       </section>
       <section className="panel">
-        <div className="actions-row">
-          <label className="btn">
-            Add files
-            <input type="file" multiple accept=".pdf,.json,.xlsx" hidden onChange={(e) => addFiles(e.target.files)} disabled={busy} />
-          </label>
-          <button type="button" className="btn" onClick={loadSample} disabled={busy || loadingSample}>
-            {loadingSample ? 'Loading...' : 'Use the reference case files'}
-          </button>
-          <span className="muted small">PDF, JSON snapshot or XLSX. The type is guessed from the file name; check it before ingesting.</span>
+        <div className="intake">
+          <div className={`drop ${over ? 'drop-on' : ''}`}>
+            <div className="drop-title">{over ? 'Drop the files to add them' : 'Drag the case files here'}</div>
+            <div className="actions-row">
+              <label className={`btn ${busy ? 'btn-off' : ''}`}>
+                Choose files
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.json,.xlsx"
+                  hidden
+                  disabled={busy}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    void addFiles(files);
+                  }}
+                />
+              </label>
+              <button type="button" className="btn" onClick={loadSample} disabled={busy || loadingSample}>
+                {loadingSample ? 'Loading...' : 'Use the reference case files'}
+              </button>
+            </div>
+            <div className="muted small">PDF, JSON snapshot or XLSX. The type of each file is guessed from its name; check it in the table before you ingest.</div>
+          </div>
+          <div className="doc-check">
+            <div className="doc-check-head">Documents for a full appraisal</div>
+            {CHECKLIST.map((c) => {
+              const have = items.some((it) => it.docType === c.type);
+              return (
+                <div key={c.type} className="doc-check-row">
+                  <Chip tone={have ? 'ok' : c.required ? 'bad' : 'muted'}>{have ? 'Added' : c.required ? 'Needed' : 'Not added'}</Chip>
+                  <span className="doc-check-name">{DOC_TYPE_LABELS[c.type]}</span>
+                  <span className="muted small">{c.use}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
         {items.length > 0 && (
           <div className="table-scroll">
