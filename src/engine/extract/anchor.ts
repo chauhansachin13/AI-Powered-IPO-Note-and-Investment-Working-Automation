@@ -15,8 +15,8 @@ import { decideLayouts, joinWrapped, Run } from './rowLayout';
 const VALUE_LINE = /^(?:(\d{1,3})\.?\s+)?(.*?)\s*(\d{1,3}(?:,\d{2,3})+|\d{1,3})\s+(\d{1,3}\.\d{2})%\s+([\d,]+(?:\.\d{2})?)\s+([\d,]+\.\d{2})$/;
 // "TOTAL <shares> [<%>] <amount>": the percentage, its % sign and the paise are not always printed
 const TOTAL_LINE = /^TOTAL\s+([\d,]+)(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+([\d,]+(?:\.\d{2})?)$/i;
-/** A line as the TOTAL pattern reads it: without the bars and rules OCR adds at the end of a scanned row. */
-const totalText = (s: string) => s.trim().replace(/[\s|\][_—-]+$/, '');
+/** A line as the TOTAL pattern reads it: without the bars and rules OCR adds between and after the figures of a scanned row ("Total 84,99,483 | 100.00% ..."). */
+const totalText = (s: string) => s.trim().replace(/\s*\|\s*/g, ' ').replace(/[\s|\][_—-]+$/, '');
 /** A serial number in its own cell: "7", "7.", "(7)". */
 const SERIAL = /^\(?\d{1,3}[.)]?$/;
 /** Text in the name column that is a heading or a sentence, not part of a name. */
@@ -309,10 +309,12 @@ export function extractAnchor(ctx: ExtractContext): void {
   const pages = P.pages;
   // a scanned letter may read the date's comma as a full stop ("October 29. 2026")
   const ocrConf = (page: ParsedPage, base: number) => (page.source === 'ocr' ? Math.min(0.9, ((page.ocrConfidence ?? 70) / 100) * 1.05) : base);
-  let h = firstFlat(P, /(?:Board of Directors|IPO Committee)[^.]{0,80}?meeting held on ([A-Za-z]+ \d{1,2}[,.] ?\d{4})/i);
-  const dateHit = h ?? firstFlat(P, /^Date:\s*([A-Za-z]+ \d{1,2}[,.] ?\d{4})/im);
+  let h = firstFlat(P, /(?:Board of (?:Directors|the Company)|Board|[IT1l]PO Committee|Committee of (?:the )?Board)[^.]{0,80}?meeting held on ([A-Za-z]+ \d{1,2}(?:[,.] ?| )\d{4})/i);
+  // the letter's own date; page text is searched with its line breaks folded into spaces, so the
+  // label is found wherever it sits on the page, not only at the start
+  const dateHit = h ?? firstFlat(P, /\bDate\s*:\s*([A-Za-z]+ \d{1,2}(?:[,.] ?| )\d{4})/i);
   if (dateHit)
-    add(ctx, 'anchor.date', parseDate(dateHit.match[1].replace(/(\d)[,.] ?(\d{4})$/, '$1, $2')), {
+    add(ctx, 'anchor.date', parseDate(dateHit.match[1].replace(/(\d)(?:[,.] ?| )(\d{4})$/, '$1, $2')), {
       raw: dateHit.match[0], page: dateHit.page, excerpt: dateHit.excerpt, bbox: lineBox(dateHit.lines), confidence: ocrConf(dateHit.page, 0.96), method: 'pattern',
     });
   // the rupee sign may be OCR'd as X / T / Z / % / ¥ or written "Rs.", "Shares" as "Sharcs" and "Equity"
@@ -320,7 +322,7 @@ export function extractAnchor(ctx: ExtractContext): void {
   // value clause may sit between the shares and the investors
   h = firstFlat(
     P,
-    /allocation of (\d{1,3}(?:[.,]\d{2,3})+|\d{4,}) [EF]'?quity Shar\w{1,3}(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:the |an )?Anchor Investor Allocation Price of\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
+    /allocation of (\d{1,3}(?:[.,]\d{2,3})+|\d{4,}) [EF]'?quity Shar\w{1,3}(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:the |an )?Anchor Investor Allocation Price(?: of)?\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
   );
   let openShares: number | null = null;
   let openPrice: number | null = null;
@@ -494,18 +496,19 @@ export function extractAnchor(ctx: ExtractContext): void {
       `Anchor allocation table: ${pt.rows} rows on page${pt.pages.length > 1 ? 's' : ''} ${pt.pages.join(', ')} could be checked by arithmetic (shares x allocation price = amount). They add up to ${pt.shares.toLocaleString('en-IN')} of the ${openShares!.toLocaleString('en-IN')} shares allocated, so at least one row did not read; the table and the number of anchor investors are not stated from this reading.`,
     );
   }
-  h = firstFlat(P, /([\d,]+) Equity Shares \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*were allocated to (\d+) domestic Mutual Funds?/i);
+  h = firstFlat(P, /([\d,]+)(?: Equity Shares)? \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:[a-z]+ )?\(?(\d+)\)? domestic Mutual Funds?/i);
   if (h) {
     const base = { page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), method: 'pattern' as const };
-    add(ctx, 'anchor.mfShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: 0.97 });
-    add(ctx, 'anchor.mfPct', +h.match[2], { ...base, raw: h.match[2], confidence: 0.97, precision: 0.01 });
-    add(ctx, 'anchor.mfCount', +h.match[3], { ...base, raw: h.match[3], confidence: 0.95 });
+    // a sentence read from a scanned page is only as sure as the OCR of that page
+    add(ctx, 'anchor.mfShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: ocrConf(h.page, 0.97) });
+    add(ctx, 'anchor.mfPct', +h.match[2], { ...base, raw: h.match[2], confidence: ocrConf(h.page, 0.97), precision: 0.01 });
+    add(ctx, 'anchor.mfCount', +h.match[3], { ...base, raw: h.match[3], confidence: ocrConf(h.page, 0.95) });
   }
-  h = firstFlat(P, /([\d,]+) Equity Shares \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*were allocated to (\d+) Life Insurance/i);
+  h = firstFlat(P, /([\d,]+)(?: Equity Shares)? \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:[a-z]+ )?\(?(\d+)\)? Life Insurance/i);
   if (h) {
     const base = { page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), method: 'pattern' as const };
-    add(ctx, 'anchor.insuranceShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: 0.97 });
-    add(ctx, 'anchor.insurancePct', +h.match[2], { ...base, raw: h.match[2], confidence: 0.97, precision: 0.01 });
+    add(ctx, 'anchor.insuranceShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: ocrConf(h.page, 0.97) });
+    add(ctx, 'anchor.insurancePct', +h.match[2], { ...base, raw: h.match[2], confidence: ocrConf(h.page, 0.97), precision: 0.01 });
   }
   // the mutual fund sub-table total corroborates the sentence
   const t1 = totals.find((t) => t.table === 1 && t.legible);

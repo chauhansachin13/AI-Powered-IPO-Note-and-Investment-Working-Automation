@@ -41,9 +41,12 @@ const SAME_WORD: Record<string, string> = {
 export function tokens(s: string): string[] {
   return norm(s)
     .split(' ')
+    // "Depreciation/Amortization/Impairment" lists three or more words; two ("Debt/Equity") is a ratio
+    .flatMap((t) => (/^[a-z]+(?:\/[a-z]+){2,}$/.test(t) ? t.split('/') : [t]))
     .map((t) => t.replace(/^[-.]+|[-.]+$/g, ''))
     .map((t) => SAME_WORD[t] ?? t)
-    .filter((t) => t.length > 0 && !STOP.has(t));
+    // a lone sign left by line arithmetic ("TOTAL ASSETS (A)+(B)") is not a word
+    .filter((t) => t.length > 0 && !STOP.has(t) && !/^[+/]+$/.test(t));
 }
 
 /**

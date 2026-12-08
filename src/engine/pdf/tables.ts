@@ -28,6 +28,8 @@ export interface TRow {
 
 export interface TColumn {
   right: number;
+  /** Right edges of nil markers ("-") printed in the middle of the column rather than at its right. */
+  alts?: number[];
   x0: number;
   x1: number;
   header: string;
@@ -47,8 +49,11 @@ export interface Table {
   bbox: [number, number, number, number];
 }
 
-/** "(iii) Trade payables", "i) Borrowings", "2. Revenue": a numbered item starts, not a wrapped label. */
-export const LIST_MARKER = /^(?:\(?(?:[ivx]{1,5}|[a-h]|\d{1,2})\)|(?:[ivx]{1,5}|\d{1,2})\.)\s*(?=\S)/i;
+/**
+ * "(iii) Trade payables", "i) Borrowings", "2. Revenue", "a. Inventories": a numbered item starts,
+ * not a wrapped label. A letter with a full stop needs a space after it, so "e.g." is not an item.
+ */
+export const LIST_MARKER = /^(?:\(?(?:[ivx]{1,5}|[a-h]|\d{1,2})\)\s*|(?:[ivx]{1,5}|\d{1,2})\.\s*|[a-h]\.\s+)(?=\S)/i;
 
 export interface ReadOptions {
   minNumericCols?: number; // a line needs this many numeric cells to count as a data row
@@ -135,7 +140,7 @@ export function readTables(page: ParsedPage, opts: ReadOptions = {}): Table[] {
     if (cur.length && lastDataIdx >= 0) {
       const gapY = lines[lastDataIdx].y - lines[i].y;
       const between = i - lastDataIdx - 1;
-      if (gapY > spacing * 4.2 || between > 6) {
+      if ((gapY > spacing * 4.2 && !wrappedLabelRun(lines, lastDataIdx, i, spacing)) || between > 6) {
         blocks.push(cur);
         cur = [];
       }
@@ -166,6 +171,41 @@ export function readTables(page: ParsedPage, opts: ReadOptions = {}): Table[] {
   return tables;
 }
 
+/**
+ * The lines between two figure lines are the wrapped label of the row above when they sit in the
+ * label column, left of that row's first figure, with ordinary line spacing ("Cash flows from
+ * 64,268.90 ..." then "operating activities", "before changes in", "following assets and",
+ * "liabilities"). Those lines are part of the table, not the gap before the next one.
+ */
+function wrappedLabelRun(lines: Line[], from: number, to: number, spacing: number): boolean {
+  const figures = numericCellsOf(lines[from], null);
+  if (!figures.length) return false;
+  const labelRight = Math.min(...figures.map((c) => c.x0)) - 2;
+  for (let k = from + 1; k <= to; k++) {
+    if (lines[k - 1].y - lines[k].y > spacing * 1.8) return false;
+    if (k === to) break;
+    const ln = lines[k];
+    if (isYearHeaderLine(ln) || numericCellsOf(ln, null).length || ln.x1 > labelRight) return false;
+  }
+  return true;
+}
+
+/**
+ * Header text read as one run over several columns ("September 30, 2026 September 30, 2025" over two
+ * columns): split after each year when there is exactly one year per column, else null.
+ */
+function splitByYear(text: string, n: number): string[] | null {
+  const parts = text.match(/.*?\b(?:19|20)\d{2}\b\)?/g);
+  if (!parts || parts.length !== n) return null;
+  const rest = text.slice(parts.join('').length).trim();
+  const out = parts.map((x) => x.trim());
+  if (rest) out[n - 1] = `${out[n - 1]} ${rest}`;
+  return out;
+}
+
+/** A label that stops on a joining word or mark ("Net cash flow generated/(used) in") goes on to the next line. */
+const OPEN_ENDED = /(?:[,(/\-]|\b(?:and|of|the|from|for|to|in|by|with|on|or|at))$/i;
+
 function buildTable(page: ParsedPage, block: number[], tol: number, spacing: number, dataFlags?: boolean[]): Table | null {
   const lines = page.lines;
   const first = block[0];
@@ -184,7 +224,28 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   if (cols.length > 1 && leftCells.every((c) => /^\d{1,3}\.?$/.test(c.text)) && leftMost.c - pageLeft < 40) {
     cols = cols.slice(1);
   }
-  const columns: TColumn[] = cols.map((k) => ({ right: k.c, x0: Infinity, x1: -Infinity, header: '', period: null }));
+  // A nil marker ("-") printed in the middle of a column whose figures are right-aligned forms a
+  // cluster of its own a little left of the figures. A cluster made only of nil markers, next to a
+  // cluster of figures on its right that never shares a row with it, is that same column.
+  const cellsAt = (k: { c: number }) => block.flatMap((i) => numericCellsOf(lines[i], null).filter((c) => Math.abs(c.x1 - k.c) <= tol).map((c) => ({ i, c })));
+  const isNil = (c: Cell) => {
+    const p = parseNumber(c.text);
+    return p.isDash || p.isNA;
+  };
+  const merged = cols.map((k) => ({ ...k, alts: [] as number[] }));
+  for (let ki = 0; ki < merged.length - 1; ) {
+    const k = merged[ki];
+    const next = merged[ki + 1];
+    const cells = cellsAt(k);
+    const nextCells = cellsAt(next);
+    const sameRow = nextCells.some((x) => cells.some((y) => y.i === x.i));
+    if (cells.length && cells.every((x) => isNil(x.c)) && nextCells.some((x) => !isNil(x.c)) && next.c - k.c <= 60 && !sameRow) {
+      next.alts.push(k.c, ...k.alts);
+      merged.splice(ki, 1);
+    } else ki++;
+  }
+  cols = merged;
+  const columns: TColumn[] = merged.map((k) => ({ right: k.c, ...(k.alts.length ? { alts: k.alts } : {}), x0: Infinity, x1: -Infinity, header: '', period: null }));
   const zoneLeft = () => Math.min(...columns.map((c) => c.x0));
 
   // assign cells
@@ -203,7 +264,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       let best = -1;
       let bestD = Infinity;
       columns.forEach((col, ci) => {
-        const d = Math.abs(c.x1 - col.right);
+        const d = Math.min(Math.abs(c.x1 - col.right), ...(col.alts ?? []).map((a) => Math.abs(c.x1 - a)));
         if (d < bestD) {
           bestD = d;
           best = ci;
@@ -228,7 +289,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
         const looksContinuation =
           prev &&
           pendingLabel.length === 0 &&
-          /^[a-z(]/.test(labelText) &&
+          (/^[a-z(]/.test(labelText) || OPEN_ENDED.test(prev.label.trim())) &&
           !LIST_MARKER.test(labelText) &&
           prevLabelY - ln.y < spacing * 1.6;
         if (looksContinuation) {
@@ -257,13 +318,14 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       else if (close.length && label) {
         // a close pending line above a labelled row: either a heading or the first half of the label
         const joined = close.map((p) => p.text).join(' ');
-        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || /^[a-z]/.test(label)) label = `${joined} ${label}`;
+        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || (/^[a-z]/.test(label) && !LIST_MARKER.test(label))) label = `${joined} ${label}`;
         else group = joined;
       }
       pendingLabel = [];
     }
     rows.push({
-      label: label.replace(/\s+/g, ' ').trim(),
+      // letter-spaced capitals ("T O T A L") read as the word they spell
+      label: label.replace(/\s+/g, ' ').trim().replace(/\b(?:[A-Z] ){2,}[A-Z]\b/g, (m) => m.replace(/ /g, '')),
       group,
       values: assigned,
       extra,
@@ -282,7 +344,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     for (let i = last + 1; i < lines.length && i <= last + 3; i++) {
       const ln = lines[i];
       const t = ln.text.trim();
-      if (numericCellsOf(ln, null).length || !/^[a-z(]/.test(t) || LIST_MARKER.test(t) || prevLabelY - ln.y >= spacing * 1.6) break;
+      if (numericCellsOf(ln, null).length || !(/^[a-z(]/.test(t) || OPEN_ENDED.test(lastRow.label.trim())) || LIST_MARKER.test(t) || prevLabelY - ln.y >= spacing * 1.6) break;
       if (ln.x0 > lastRow.x0 + 60) break; // not in the label column
       lastRow.label = `${lastRow.label} ${t}`.replace(/\s+/g, ' ').trim();
       prevLabelY = ln.y;
@@ -319,7 +381,9 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     for (const c of hl.cells) {
       if (c.x1 < left - 4) continue;
       const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - 10, col.right + 4) ? ci : -1)).filter((ci) => ci >= 0);
+      const parts = overl.length > 1 ? splitByYear(c.text, overl.length) : null;
       if (overl.length === 1) own[overl[0]].push(c.text);
+      else if (parts) overl.forEach((ci, k) => own[ci].push(parts[k]));
       else for (const ci of overl) span[ci].push(c.text);
     }
   }

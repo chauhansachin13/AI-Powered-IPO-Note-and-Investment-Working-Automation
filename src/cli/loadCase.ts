@@ -1,12 +1,14 @@
 // Node helpers: read a case manifest, register and parse its documents (with an on-disk parse
-// cache keyed by checksum and OCR language, so OCR runs once), and extract candidates.
+// cache keyed by checksum, OCR language and parser version, so OCR runs once), and extract candidates.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DocType, ParsedDocument, SourceDocument } from '../engine/types';
 import { registerDocument } from '../engine/ingest/registry';
 import { ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
-import { REPO_ROOT } from './nodePlatform';
+import { REPO_ROOT, ocrPageSegMode } from './nodePlatform';
+import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
+import { assignSections } from '../engine/pdf/sections';
 
 export interface ManifestDoc {
   path: string;
@@ -39,8 +41,9 @@ export function readManifest(file: string): CaseManifest {
   return JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, file), 'utf8'));
 }
 
-// Bump when parsing changes so cached parses are recomputed.
-export const PARSER_VERSION = 'p3';
+// Bump when parsing changes so cached parses are recomputed (p4: OCR page segmentation mode set;
+// p5: words Tesseract read twice are dropped, and touching OCR words keep their space).
+export const PARSER_VERSION = 'p5';
 const CACHE = path.join(REPO_ROOT, '.cache', 'parsed');
 
 export interface LoadedDoc {
@@ -67,11 +70,14 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     notes: m.notes,
   });
   const lang = ocrLanguageFor(doc.fileName).lang ?? 'none';
-  const key = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}.json`;
+  const psm = ocrPageSegMode();
+  const key = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}${psm !== OCR_PAGE_SEG_MODE ? `-psm${psm}` : ''}.json`;
   const cacheFile = path.join(CACHE, key);
   // VERIIPO_NO_CACHE=1 parses again (the evaluation uses it to time a cold run with OCR)
   if (!process.env.VERIIPO_NO_CACHE && fs.existsSync(cacheFile)) {
     const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    // sections come from the page text alone: found again, so a change to how they are found applies
+    Object.assign(c.parsed, assignSections(c.parsed.pages));
     Object.assign(doc, c.docPatch, { versionDate: m.versionDate ?? c.docPatch.versionDate ?? null });
     return { doc, parsed: c.parsed, bytes, manifest: m, fromCache: true };
   }

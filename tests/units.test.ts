@@ -6,17 +6,23 @@
 import { describe, expect, it } from 'vitest';
 import { agreesAtPrecision, fmtCrore, fmtIndian, fmtPct, parseNumber, round } from '../src/engine/util/numbers';
 import { checkWeekdayDate } from '../src/engine/util/dates';
-import { fmtValue } from '../src/engine/resolve/reconcile';
+import { fmtValue, oneDigitApart } from '../src/engine/resolve/reconcile';
 import { ratingRank } from '../src/engine/policy/engine';
 import { DEMO_USERS, can, makeEvent, makerCheckerConflict, replay } from '../src/engine/review/events';
 import { DEFAULT_PARAMS, checkParameters, describeParameters, formatParam } from '../src/engine/params';
-import { periodName } from '../src/engine/catalog/periods';
-import { plural, sentences } from '../src/engine/util/text';
+import { periodFromHeader, periodName } from '../src/engine/catalog/periods';
+import { plural, sentences, tokens } from '../src/engine/util/text';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { ocrLanguageFor, parseDocument } from '../src/engine/ingest/parse';
 import { canonicalJson, hashChain, recordedOnEarlierCopy, sealEvents, verifyChain, verifyStoredChain } from '../src/engine/output/audit';
 import { canSee, maxLevel } from '../src/engine/security/access';
-import type { ReviewEvent, SourceDocument } from '../src/engine/types';
+import type { ParsedPage, ReviewEvent, SourceDocument } from '../src/engine/types';
+import type { OcrLine, OcrWord } from '../src/engine/platform';
+import { dropRepeatedWords } from '../src/engine/ocr/tesseractResult';
+import { ocrToLines } from '../src/engine/pdf/load';
+import { parseToc } from '../src/engine/pdf/sections';
+import { readTables } from '../src/engine/pdf/tables';
+import type { Cell, Line } from '../src/engine/types';
 
 const [analyst, reviewer, approver, auditor, viewer] = DEMO_USERS;
 
@@ -383,6 +389,126 @@ describe('OCR language by newspaper edition', () => {
       expect(r.lang, f).toBe('eng');
       expect(r.note, f).toMatch(/English OCR/);
     }
+  });
+});
+
+describe('OCR words to text', () => {
+  const word = (text: string, x0: number, x1: number, y0 = 850, y1 = 882, conf = 96): OcrWord => ({ text, conf, x0, y0, x1, y1 });
+  const line = (words: OcrWord[]): OcrLine => ({
+    text: words.map((w) => w.text).join(' '),
+    conf: 90,
+    x0: Math.min(...words.map((w) => w.x0)),
+    y0: Math.min(...words.map((w) => w.y0)),
+    x1: Math.max(...words.map((w) => w.x1)),
+    y1: Math.max(...words.map((w) => w.y1)),
+    words,
+  });
+  it('drops a line Tesseract read a second time inside words it had already read', () => {
+    const text = line([word('Capital', 317, 444), word('market', 461, 586), word('exposure:', 599, 774)]);
+    // the descenders of the two letters "p", read again as a line of their own
+    const repeat = line([word('P', 367, 386, 862, 895, 69), word('P', 643, 662, 860, 893, 81)]);
+    const kept = dropRepeatedWords([text, repeat]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].text).toBe('Capital market exposure:');
+    // a short word beside a longer one, not inside it, stays
+    const footnote = line([word('(1)', 446, 470, 840, 860)]);
+    expect(dropRepeatedWords([text, footnote])).toHaveLength(2);
+  });
+  it('keeps the space between words whose boxes touch', () => {
+    const page = { width: 2381, height: 3368, confidence: 95, text: '', lines: [line([word('40%', 1196, 1279), word('of', 1294, 1327), word('net', 1327, 1398, 848), word('worth.', 1413, 1525)])] };
+    expect(ocrToLines(page, 4, 842).map((l) => l.text)).toEqual(['40% of net worth.']);
+  });
+});
+
+describe('table of contents', () => {
+  const page = (text: string, pageNo = 3) => ({ pageNo, text, lines: [] }) as unknown as ParsedPage;
+  it('reads a contents page headed "Table of Content", with section numbers after a dash', () => {
+    const toc = parseToc([
+      page(
+        [
+          'Table of Content',
+          'SECTION I – GENERAL.......................................1',
+          'SECTION – III INTRODUCTION................................54',
+          'SUMMARY OF FINANCIAL INFORMATION ..........................56',
+          'SECTION VII- ISSUE RELATED INFORMATION ...................370',
+        ].join('\n'),
+      ),
+    ]);
+    expect(toc.map((e) => [e.title, e.printed, e.level])).toEqual([
+      ['SECTION I – GENERAL', 1, 1],
+      ['SECTION – III INTRODUCTION', 54, 1],
+      ['SUMMARY OF FINANCIAL INFORMATION', 56, 2],
+      ['SECTION VII- ISSUE RELATED INFORMATION', 370, 1],
+    ]);
+  });
+});
+
+describe('statement tables', () => {
+  // one line of a statement page: the label at the left, figures right-aligned in three columns
+  const RIGHTS = [360, 450, 540];
+  const ln = (y: number, label: string, figures: string[] = []): Line => {
+    const cells: Cell[] = [];
+    if (label) cells.push({ text: label, x0: 40, x1: 40 + label.length * 5, y, h: 9 });
+    figures.forEach((f, k) => cells.push({ text: f, x0: RIGHTS[k] - f.length * 5, x1: RIGHTS[k], y, h: 9 }));
+    return { y, h: 9, x0: Math.min(...cells.map((c) => c.x0)), x1: Math.max(...cells.map((c) => c.x1)), text: cells.map((c) => c.text).join(' '), cells };
+  };
+  const header = (y: number, cells: [string, number, number][]): Line => ({
+    y,
+    h: 9,
+    x0: Math.min(...cells.map((c) => c[1])),
+    x1: Math.max(...cells.map((c) => c[2])),
+    text: cells.map((c) => c[0]).join(' '),
+    cells: cells.map(([text, x0, x1]) => ({ text, x0, x1, y, h: 9 })),
+  });
+  const page = (lines: Line[]) => ({ pageNo: 94, printedPage: '90', width: 600, height: 800, lines, text: '(in ₹ million)' }) as unknown as ParsedPage;
+
+  it('reads numeric dates in column headers in day, month, year order', () => {
+    expect(periodFromHeader('30.09.2026', '')?.key).toBe('6M2026-09');
+    expect(periodFromHeader('As at 31.03.2026', '')?.key).toBe('FY2026');
+    expect(periodFromHeader('31/03/2024', '')?.key).toBe('FY2024');
+  });
+
+  it('keeps a label wrapped over several lines in one table, and splits a header printed over two columns', () => {
+    const tables = readTables(
+      page([
+        header(700, [['Particulars', 40, 95], ['September 30, 2026 September 30, 2025', 310, 452], ['March 31, 2026', 480, 542]]),
+        ln(680, 'Profit before tax', ['100.00', '90.00', '200.00']),
+        ln(668, 'Cash flows from', ['64.10', '60.40', '132.50']),
+        ln(656, 'operating activities'),
+        ln(644, 'before changes in'),
+        ln(632, 'following assets and'),
+        ln(620, 'liabilities'),
+        ln(608, 'Trade receivables', ['(4.25)', '(6.11)', '(10.67)']),
+        ln(596, 'Net cash flow generated/(used) in', ['89.97', '24.35', '124.77']),
+        ln(584, 'Investing activities (B)'),
+        ln(572, 'Inventories', ['9.82', '1.11', '(3.56)']),
+      ]),
+    );
+    expect(tables).toHaveLength(1);
+    expect(tables[0].columns.map((c) => c.period?.key)).toEqual(['6M2026-09', '6M2025-09', 'FY2026']);
+    expect(tables[0].rows.map((r) => r.label)).toEqual([
+      'Profit before tax',
+      'Cash flows from operating activities before changes in following assets and liabilities',
+      'Trade receivables',
+      'Net cash flow generated/(used) in Investing activities (B)',
+      'Inventories',
+    ]);
+  });
+
+  it('reads a slash-separated list of words as words, and keeps a ratio of two as one', () => {
+    expect(tokens('Depreciation/Amortization/Impairment')).toEqual(['depreciation', 'amortisation', 'impairment']);
+    expect(tokens('Debt/Equity')).toEqual(['debt/equity']);
+  });
+});
+
+describe('OCR readings outvoted', () => {
+  it('treats figures one digit apart as a possible misread, and others as different figures', () => {
+    expect(oneDigitApart(8094830000, 8084830000)).toBe(true);
+    expect(oneDigitApart(81.62, 8.62)).toBe(true);
+    expect(oneDigitApart(81.62, 74.57)).toBe(false);
+    expect(oneDigitApart(100, 100)).toBe(false);
+    expect(oneDigitApart(-5, 5)).toBe(false);
+    expect(oneDigitApart('8094.83', 8084.83)).toBe(false);
   });
 });
 

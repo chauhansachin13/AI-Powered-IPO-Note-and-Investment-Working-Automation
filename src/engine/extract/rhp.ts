@@ -89,6 +89,9 @@ interface ColumnNames {
  * within a few lines, with text in the heading's columns, passing over unit lines ("SIZE",
  * "(IN ₹ LAKHS)"). Null when there is no such heading.
  */
+/** A unit line under a cover-table heading: "(₹ In Lakh)", "Size (₹ in Lakhs)", "(in ₹ million)", "SIZE". */
+const UNIT_LINE = /^(?:SIZE\s*)?(?:\(\s*(?:IN\s+)?(?:₹|RS\.?|INR)?\s*(?:IN\s+)?(?:LAKHS?|CRORES?|MILLIONS?)?\s*\))?$/i;
+
 function coverCellUnder(ctx: ExtractContext, heading: RegExp): { text: string; page: ParsedPage; line: Line } | null {
   for (const page of pagesIn(ctx.parsed, COVER)) {
     const L = page.lines;
@@ -101,10 +104,51 @@ function coverCellUnder(ctx: ExtractContext, heading: RegExp): { text: string; p
           .map((x) => x.text)
           .join(' ')
           .trim();
-        if (!t || /^(?:\(?\s*IN ₹[^)]*\)?|SIZE(?:\s*\(IN ₹[^)]*\))?|\(?IN (?:₹ )?(?:LAKHS?|CRORES?|MILLION)\)?)$/i.test(t)) continue;
+        if (!t || UNIT_LINE.test(t) || /^(?:\(?\s*IN ₹[^)]*\)?|SIZE(?:\s*\(IN ₹[^)]*\))?|\(?IN (?:₹ )?(?:LAKHS?|CRORES?|MILLION)\)?)$/i.test(t)) continue;
         return { text: t, page, line: L[j] };
       }
       return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * The whole text of a cover-table cell that runs over several lines ("Fresh Issue of up to" /
+ * "49,02,000 Equity Shares" / "of face value of ₹ 10 each"), read down the column under its heading
+ * until a line with nothing in the column. The column reaches halfway to the neighbouring headings,
+ * as a cell is often wider than its heading. Unit lines before the first text are passed over.
+ */
+function coverColumnText(ctx: ExtractContext, heading: RegExp, maxLines = 6): TextHit | null {
+  for (const page of pagesIn(ctx.parsed, COVER)) {
+    const L = page.lines;
+    for (let i = 0; i < L.length; i++) {
+      const cells = [...L[i].cells].sort((a, b) => a.x0 - b.x0);
+      const k = cells.findIndex((x) => heading.test(x.text.trim()));
+      if (k < 0) continue;
+      const c = cells[k];
+      const left = k > 0 ? (cells[k - 1].x1 + c.x0) / 2 : -Infinity;
+      const right = k + 1 < cells.length ? (c.x1 + cells[k + 1].x0) / 2 : Infinity;
+      const parts: string[] = [];
+      const used: Line[] = [];
+      for (let j = i + 1; j < L.length && j <= i + maxLines + 2 && used.length < maxLines; j++) {
+        const t = L[j].cells
+          .filter((x) => (x.x0 + x.x1) / 2 > left && (x.x0 + x.x1) / 2 < right)
+          .map((x) => x.text)
+          .join(' ')
+          .trim();
+        if (!t) {
+          if (used.length) break;
+          continue;
+        }
+        if (!used.length && UNIT_LINE.test(t)) continue;
+        parts.push(t);
+        used.push(L[j]);
+      }
+      if (!used.length) return null;
+      const text = parts.join(' ').replace(/\s+/g, ' ');
+      const match = /[\s\S]*/.exec(text)!;
+      return { page, match, lines: used, excerpt: text };
     }
   }
   return null;
@@ -189,20 +233,32 @@ function cover(ctx: ExtractContext) {
   }
 
   // issue type
-  const fresh = firstFlat(P, /FRESH ISSUE (?:OF )?UP ?TO ([\d,]+) EQUITY SHARES/i, COVER);
+  let fresh = firstFlat(P, /FRESH ISSUE (?:OF )?UP ?TO ([\d,]+) EQUITY SHARES/i, COVER);
+  if (!fresh) {
+    // the cover table of an SME offer document, where the cell runs over several lines:
+    // "Fresh Issue of up to" / "49,02,000 Equity Shares" / "of face value of ₹ 10 each"
+    const cell = coverColumnText(ctx, /^FRESH ISSUE(?: SIZE)?\b/i);
+    const m = cell ? /^FRESH ISSUE (?:OF )?UP ?TO ([\d,]+) EQUITY SHARES/i.exec(cell.excerpt) : null;
+    if (cell && m) fresh = { ...cell, match: m, excerpt: `Details of the issue: fresh issue size - ${cell.excerpt}` };
+  }
   // a fresh issue sized as an amount ("a fresh issue of [●] equity shares ... aggregating up to
   // ₹3,550.03 million"): its share count depends on the final price, so none is read here
   const freshAmount = fresh
     ? null
     : firstFlat(P, /FRESH\s+ISSUE OF (?:UP TO )?\[\s*[●•]?\s*\]\s*EQUITY SHARES.{0,160}?AGGREGATING (?:UP )?TO ₹\s?([\d,]+(?:\.\d+)?)\s*(MILLION|CRORE|LAKH)/i, COVER);
+  // the cover table cell "Fresh Issue | Up to [●] Equity Shares ...", its columns run together in the
+  // page text so the amount cannot be told apart: there is a fresh issue, its size set by the price
+  const freshUnpriced = fresh || freshAmount ? null : firstFlat(P, /FRESH\s+ISSUE (?:OF )?UP ?TO \[\s*[●•]?\s*\]\s*EQUITY/i, COVER);
   const ofsCell = coverCellUnder(ctx, /^OFFER FOR SALE(?: SIZE)?\b/i);
   const ofsNil = ofsCell && /^(?:Nil|NA|N\.A\.|Not applicable|-)$/i.test(ofsCell.text) ? ofsCell : null;
-  const allFresh = firstFlat(P, /NOT APPLICABLE AS THE ENTIRE (?:ISSUE|OFFER) (?:CONSTITUTES|COMPRISES|IS) (?:A )?FRESH ISSUE/i, COVER);
+  const allFresh =
+    firstFlat(P, /NOT APPLICABLE AS THE ENTIRE (?:ISSUE|OFFER) (?:CONSTITUTES|COMPRISES|IS) (?:A )?FRESH ISSUE/i, COVER) ??
+    firstFlat(P, /DETAILS OF (?:THE )?OFFER FOR SALE\s*:?\s*NOT APPLICABLE/i, COVER);
   const noOfs = !!ofsNil || !!allFresh;
   const ofs = noOfs ? null : firstFlat(P, /OFFER FOR SALE/i, COVER);
   const typeHit = firstFlat(P, /DETAILS OF THE OFFER TO PUBLIC.{0,200}?(Offer for Sale|Fresh Issue(?: and Offer for Sale)?)/i, COVER) ?? fresh ?? freshAmount ?? ofs;
   if (typeHit) {
-    const hasFresh = !!(fresh || freshAmount);
+    const hasFresh = !!(fresh || freshAmount || freshUnpriced);
     const type = hasFresh && ofs ? 'Fresh issue and offer for sale' : hasFresh ? 'Fresh issue' : 'Offer for sale';
     addHit(ctx, 'issue.type', type, typeHit, 0.95);
     if (hasFresh && noOfs) {
@@ -220,6 +276,12 @@ function cover(ctx: ExtractContext) {
         ctx,
         ['issue.freshIssueShares'],
         `Fresh issue stated as an amount (up to ₹${freshAmount.match[1]} ${freshAmount.match[2].toLowerCase()}, page ${freshAmount.page.pageNo}); the number of new shares depends on the final price and is taken from the price band advertisement.`,
+      );
+    } else if (freshUnpriced) {
+      noteUnread(
+        ctx,
+        ['issue.freshIssueShares'],
+        `Fresh issue of up to [●] equity shares on the cover (page ${freshUnpriced.page.pageNo}); the number of new shares depends on the final price and is taken from the price band advertisement.`,
       );
     } else {
       const na = firstFlat(P, /Offer for\s+Not\s+Sale\s+applicable|FRESH ISSUE SIZE.{0,80}?Not\s+applicable/i, COVER) ?? typeHit;
@@ -247,12 +309,16 @@ function cover(ctx: ExtractContext) {
     addHit(ctx, 'issue.faceValue', +best, hit, 0.98, { notes: [`Stated ${counts.get(best)} times on the cover pages`] });
   }
 
-  // allocation percentages
-  h = firstFlat(P, /not more than (\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be (?:available for allocation|allocated)[^.]{0,120}?(?:Qualified Institutional Buyers|QIBs)/i, COVER);
+  // allocation percentages: "not more than 50% ... QIBs, not less than 15% ... NIIs, not less than
+  // 35% ... retail" under Regulation 6(1); the bounds turn round under Regulation 6(2) ("not less than
+  // 75% ... QIBs, not more than 15% ... not more than 10%"). Categories may be abbreviated (NIBs,
+  // RIBs), and a line break may split "Non-Institutional" after its hyphen.
+  const BOUND = '(?:not more than|not less than|at least|up to)';
+  h = firstFlat(P, new RegExp(`${BOUND} (\\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be (?:available for allocation|allocated)[^.]{0,120}?(?:Qualified Institutional Buyers|QIBs)`, 'i'), COVER);
   if (h) addHit(ctx, 'issue.qibPortionPct', +h.match[1], h, 0.96);
-  h = firstFlat(P, /not less than (\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be available for allocation(?: on a proportionate basis)? to Non[- ]?Institutional/i, COVER);
+  h = firstFlat(P, new RegExp(`${BOUND} (\\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be available for allocation(?: on a proportionate basis)? to (?:Non-?\\s?Institutional|NIBs?\\b|NIIs?\\b)`, 'i'), COVER);
   if (h) addHit(ctx, 'issue.niiPortionPct', +h.match[1], h, 0.96);
-  h = firstFlat(P, /not less than (\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be available for allocation(?: on a proportionate basis)? to (?:Retail|Individual)/i, COVER);
+  h = firstFlat(P, new RegExp(`${BOUND} (\\d{1,2})% of the (?:Net )?(?:Offer|Issue) shall be available for allocation(?: on a proportionate basis)? to (?:Retail|Individual|RIBs?\\b|RIIs?\\b)`, 'i'), COVER);
   if (h) addHit(ctx, 'issue.retailPortionPct', +h.match[1], h, 0.96);
 
   // listing
@@ -265,18 +331,30 @@ function cover(ctx: ExtractContext) {
 
   // book running lead managers and registrar (cover tables): read by column where the table has a
   // "Contact person" column, else from the flat text
-  const brlmCol = coverNameColumn(ctx, /^(?:DETAILS OF (?:THE )?)?BOOK RUNNING LEAD MANAGERS?(?: TO THE (?:OFFER|ISSUE))?$/i, /^REGISTRAR TO THE (?:OFFER|ISSUE)/i);
-  const regCol = coverNameColumn(ctx, /^REGISTRAR TO THE (?:OFFER|ISSUE)$/i, /^BID\s*\/\s*(?:OFFER|ISSUE)|^ANCHOR INVESTOR/i);
-  if (brlmCol) addColumnHit(ctx, 'issue.brlms', Array.from(new Set(brlmCol.names)), brlmCol, 'Details of the book running lead managers');
+  // headings with or without "DETAILS OF THE" ("DETAILS OF THE REGISTRAR TO THE ISSUE")
+  const brlmCol = coverNameColumn(ctx, /^(?:DETAILS OF (?:THE )?)?BOOK RUNNING LEAD MANAGERS?(?: TO THE (?:OFFER|ISSUE))?$/i, /^(?:DETAILS OF (?:THE )?)?REGISTRAR TO THE (?:OFFER|ISSUE)/i);
+  const regCol = coverNameColumn(ctx, /^(?:DETAILS OF (?:THE )?)?REGISTRAR TO THE (?:OFFER|ISSUE)$/i, /^BID\s*\/\s*(?:OFFER|ISSUE)|^ANCHOR INVESTOR|^(?:OFFER|ISSUE) PROGRAMME/i);
+  const brlmBlock = brlmCol && regCol ? null : firstFlat(P, /BOOK RUNNING LEAD MANAGERS?(.{0,1400}?)REGISTRAR TO THE (?:OFFER|ISSUE)(.{0,500}?)(?:BID\/(?:OFFER|ISSUE) PERIOD|BID\/ (?:OFFER|ISSUE)|$)/i, COVER);
+  let blockReg: string | null = null;
+  if (brlmBlock) {
+    const regText = brlmBlock.match[2].replace(/NAME OF (?:THE )?REGISTRAR|CONTACT PERSON|TELEPHONE AND E-?\s?MAIL|E-?\s?MAIL AND TELEPHONE|E-?MAIL/gi, ' ');
+    blockReg = /([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,4} (?:Limited|Ltd\.?|Private Limited))/.exec(regText)?.[1] ?? null;
+  }
+  // the registrar's column sits next to the lead managers' in the cover table, and a column read can
+  // run into it: a name that is the registrar's is not a lead manager
+  const registrar = regCol?.names[0] ?? blockReg;
+  const firm = (n: string) => n.toUpperCase().replace(/\b(?:PRIVATE|PVT|LIMITED|LTD)\b/g, '').replace(/[^A-Z0-9]/g, '');
+  const notRegistrar = (n: string) => !registrar || firm(n) !== firm(registrar);
+  if (brlmCol) {
+    const names = Array.from(new Set(brlmCol.names)).filter(notRegistrar);
+    if (names.length) addColumnHit(ctx, 'issue.brlms', names, brlmCol, 'Details of the book running lead managers');
+  }
   if (regCol) addColumnHit(ctx, 'issue.registrar', regCol.names[0], regCol, 'Registrar to the offer');
-  const brlmBlock = brlmCol && regCol ? null : firstFlat(P, /BOOK RUNNING LEAD MANAGERS?(.{0,1400}?)REGISTRAR TO THE OFFER(.{0,500}?)(?:BID\/OFFER PERIOD|BID\/ OFFER|$)/i, COVER);
   if (brlmBlock) {
     const names = Array.from(brlmBlock.match[1].replace(/\(formerly known as[^)]*\)/gi, ' ').matchAll(/([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,5} (?:Limited|Ltd\.?))/g)).map((m) => m[1].trim());
-    const uniq = Array.from(new Set(names)).filter((n) => !/^(Lodha|Centrium|Cnergy|Place|Floor)/.test(n));
+    const uniq = Array.from(new Set(names)).filter((n) => !/^(Lodha|Centrium|Cnergy|Place|Floor)/.test(n)).filter(notRegistrar);
     if (uniq.length && !brlmCol) addHit(ctx, 'issue.brlms', uniq, brlmBlock, 0.9);
-    const regText = brlmBlock.match[2].replace(/NAME OF (?:THE )?REGISTRAR|CONTACT PERSON|TELEPHONE AND E-?\s?MAIL|E-?\s?MAIL AND TELEPHONE|E-?MAIL/gi, ' ');
-    const reg = /([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,4} (?:Limited|Ltd\.?|Private Limited))/.exec(regText);
-    if (reg && !regCol) addHit(ctx, 'issue.registrar', reg[1], brlmBlock, 0.9);
+    if (blockReg && !regCol) addHit(ctx, 'issue.registrar', blockReg, brlmBlock, 0.9);
   }
 
   sellingShareholders(ctx);
@@ -449,24 +527,24 @@ function sellingShareholders(ctx: ExtractContext) {
 
 function theOffer(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/^THE OFFER$/i);
+  const S = sec(/^THE (?:OFFER|ISSUE)$/i);
   let h = firstFlat(P, /Offer for Sale\s*\(\d\)\s*Up to ([\d,]+) Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.ofsShares', intOf(h.match[1]), h, 0.97);
   h = firstFlat(P, /Fresh Issue\s*(?:\(\d\))*\s*Up to ([\d,]+) Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.freshIssueShares', intOf(h.match[1]), h, 0.97);
   h = firstFlat(P, /Employee Reservation Portion\s*(?:\(\d\))*\s*Up to ([\d,]+) Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.employeeReservationShares', intOf(h.match[1]), h, 0.97);
-  h = firstFlat(P, /Equity Shares outstanding prior to and after the Offer[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
+  h = firstFlat(P, /Equity Shares outstanding prior to and after the (?:Offer|Issue)[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
   if (h) {
     addHit(ctx, 'cap.preIssueShares', intOf(h.match[1]), h, 0.97);
     addHit(ctx, 'cap.postIssueShares', intOf(h.match[1]), h, 0.97, { notes: ['Offer for sale only: share count unchanged by the offer'] });
   } else {
-    h = firstFlat(P, /Equity Shares outstanding prior to the Offer[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
+    h = firstFlat(P, /Equity Shares outstanding prior to the (?:Offer|Issue)[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
     if (h) addHit(ctx, 'cap.preIssueShares', intOf(h.match[1]), h, 0.97);
-    h = firstFlat(P, /Equity Shares outstanding after the Offer[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
+    h = firstFlat(P, /Equity Shares outstanding after the (?:Offer|Issue)[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
     if (h) addHit(ctx, 'cap.postIssueShares', intOf(h.match[1]), h, 0.97);
   }
-  h = firstFlat(P, /Use of proceeds of the Offer\s+(.{20,220}?\.)/i, S);
+  h = firstFlat(P, /Use of proceeds of the (?:Offer|Issue)\s+(.{20,220}?\.)/i, S);
   if (h) addHit(ctx, 'objects.summary', cleanProse(h.match[1]), h, 0.93);
 }
 
@@ -507,6 +585,35 @@ function capitalStructure(ctx: ExtractContext) {
   }
   employeeTrustRow(ctx);
   promoterTableTotal(ctx);
+  postIssueFromFreshIssue(ctx);
+}
+
+/**
+ * SME offer documents often leave the post-issue line blank ("[●] Equity Shares", to be filled in
+ * once the price is fixed) even when the fresh issue is a fixed number of shares. The post-issue
+ * count is then the pre-issue count plus the fresh issue (shares sold in an offer for sale already
+ * exist, so they do not add to it). Read only when the document states both counts and no
+ * post-issue count of its own.
+ */
+function postIssueFromFreshIssue(ctx: ExtractContext) {
+  const own = (key: string) => ctx.out.filter((c) => c.fieldKey === key && c.citation.docId === ctx.doc.docId);
+  if (own('cap.postIssueShares').length) return;
+  const pre = own('cap.preIssueShares')[0];
+  const fresh = own('issue.freshIssueShares').find((c) => typeof c.value === 'number' && c.value > 0);
+  if (!pre || !fresh || typeof pre.value !== 'number' || typeof fresh.value !== 'number') return;
+  const page = ctx.parsed.pages.find((p) => p.pageNo === pre.citation.page) ?? null;
+  const n = (v: number) => v.toLocaleString('en-IN');
+  add(ctx, 'cap.postIssueShares', pre.value + fresh.value, {
+    raw: `${n(pre.value)} + ${n(fresh.value)}`,
+    page,
+    excerpt: `${n(pre.value)} equity shares before the issue (page ${pre.citation.page}) plus the fresh issue of up to ${n(fresh.value)} equity shares (page ${fresh.citation.page})`,
+    bbox: pre.citation.bbox,
+    locator: 'Capital Structure: before the issue, plus the fresh issue',
+    confidence: 0.9,
+    method: 'derived-in-source',
+    derivedFrom: ['cap.preIssueShares', 'issue.freshIssueShares'],
+    notes: ['The document leaves the post-issue line blank; this is the pre-issue count plus the fresh issue, so it assumes the fresh issue is taken up in full.'],
+  });
 }
 
 /**
@@ -558,6 +665,33 @@ export function employeeTrustRow(ctx: ExtractContext) {
  * promoter group and nothing else ("Total", "Total (A + B)"). Sub-totals ("Total (A)") are passed
  * over; a wider total ("Total (A+B+C+D)", with directors and key managers) ends the search.
  */
+/**
+ * The text of a table row whose cells sit on more than one line: figures centred against a cell that
+ * wraps ("1,14,38,500 100%" half a line below "Total (A) + (B)", because the post-issue count wraps
+ * as "1,14,38,50" over "0"). Lines just below that hold only figures are taken into the row, and
+ * cells in one column are joined top to bottom.
+ */
+function wrappedRowText(lines: Line[], i: number): string {
+  const parts = [lines[i]];
+  for (let j = i + 1; j < lines.length && j <= i + 3; j++) {
+    const ln = lines[j];
+    if (parts[parts.length - 1].y - ln.y >= Math.max(lines[i].h, 6)) break;
+    if (!/^[\d(][\d,.%()*\s-]*$/.test(ln.text.trim())) break;
+    parts.push(ln);
+  }
+  if (parts.length === 1) return lines[i].text.trim();
+  const cols: { x0: number; x1: number; items: { text: string; y: number }[] }[] = [];
+  for (const c of parts.flatMap((l) => l.cells.map((x) => ({ x0: x.x0, x1: x.x1, text: x.text.trim(), y: l.y }))).sort((a, b) => a.x0 - b.x0)) {
+    const col = cols.find((k) => c.x0 < k.x1 - 1 && c.x1 > k.x0 + 1);
+    if (col) {
+      col.items.push(c);
+      col.x0 = Math.min(col.x0, c.x0);
+      col.x1 = Math.max(col.x1, c.x1);
+    } else cols.push({ x0: c.x0, x1: c.x1, items: [c] });
+  }
+  return cols.map((k) => k.items.sort((a, b) => b.y - a.y).map((x) => x.text).join('')).join(' ');
+}
+
 function promoterTableTotal(ctx: ExtractContext) {
   let seen = false;
   let pagesAfter = 0;
@@ -566,17 +700,23 @@ function promoterTableTotal(ctx: ExtractContext) {
     for (let i = 0; i < page.lines.length; i++) {
       const t = page.lines[i].text.trim();
       if (!seen) {
-        if (/^(?:(?:\d{1,2}|[ivx]{1,5})\.\s*)?(?:Details of (?:the )?(?:Pre[- ]and[- ]Post[- ]Issue )?)?Shareholding of (?:our )?Promoters?\b/i.test(t)) seen = true;
+        // "4. Shareholding of our Promoters", "(iv) Shareholding of our Promoters and Promoter Group"
+        if (/^(?:\(?(?:\d{1,2}|[ivx]{1,5}|[a-h])[.)]\s*)?(?:Details of (?:the )?(?:Pre[- ]and[- ]Post[- ]Issue )?)?Shareholding of (?:(?:our|the) )?Promoters?\b/i.test(t)) seen = true;
         continue;
       }
       if (!/^Total\b/i.test(t)) continue;
-      if (/^Total\s*(?:\(\s*[A-Z]\s*\)|[–-]\s*[A-Z])\s/i.test(t)) continue; // a sub-total of one group ("Total (A)", "Total – A")
-      const m = /^Total(?:\s*\(\s*A\s*\)?\s*\+\s*\(?\s*B\s*\))?(?: (?:shareholding of )?(?:the )?Promoters?\s*(?:&|and)\s*Promoter Group(?: Shareholding)?)?\s+([\d,]{7,})\s+(\d{1,3}\.\d{2})%?(?:\s|$)/i.exec(t);
+      const row = wrappedRowText(page.lines, i);
+      if (/^Total\s*(?:\(\s*[A-Z]\s*\)|[–-]\s*[A-Z])\s(?!\s*\+)/i.test(t)) continue; // a sub-total of one group ("Total (A)", "Total – A"), not "Total (A) + (B)"
+      // the total of a table with no percentage column (the build-up of a promoter's shares, printed
+      // under the same heading before the shareholding table) is not the shareholding total
+      if (!/\s(?:\d{1,3}\.\d{2}%?|100%)(?:\s|$)/.test(row)) continue;
+      // the percentage with two decimals, or a whole "100%"
+      const m = /^Total(?:\s*\(\s*A\s*\)?\s*\+\s*\(?\s*B\s*\))?(?: (?:shareholding of )?(?:the )?Promoters?\s*(?:&|and)\s*Promoter Group(?: Shareholding)?)?\s+([\d,]{7,})\s+(\d{1,3}\.\d{2}|100(?=%))%?(?:\s|$)/i.exec(row);
       if (m && isWholeGroupedNumber(m[1])) {
         const box = lineBox([page.lines[i]]);
         const locator = 'Capital Structure: shareholding of our Promoters and Promoter Group';
-        add(ctx, 'cap.promoterPreShares', intOf(m[1]), { raw: m[1], page, excerpt: `Shareholding of our Promoters and Promoter Group — ${t}`, bbox: box, locator, confidence: confidenceForPage(page, 0.9), method: 'table' });
-        add(ctx, 'cap.promoterPrePct', +m[2], { raw: m[2], page, excerpt: `Shareholding of our Promoters and Promoter Group — ${t}`, bbox: box, locator, confidence: confidenceForPage(page, 0.9), method: 'table', precision: 0.01 });
+        add(ctx, 'cap.promoterPreShares', intOf(m[1]), { raw: m[1], page, excerpt: `Shareholding of our Promoters and Promoter Group — ${row}`, bbox: box, locator, confidence: confidenceForPage(page, 0.9), method: 'table' });
+        add(ctx, 'cap.promoterPrePct', +m[2], { raw: m[2], page, excerpt: `Shareholding of our Promoters and Promoter Group — ${row}`, bbox: box, locator, confidence: confidenceForPage(page, 0.9), method: 'table', precision: 0.01 });
       }
       return;
     }
@@ -588,11 +728,15 @@ function marketMaker(ctx: ExtractContext) {
   const P = ctx.parsed;
   const name =
     firstFlat(P, /\bMarket Maker\s+(?:The )?Market Maker (?:to|of) (?:the|this) (?:Issue|Offer),?\s+(?:in this case\s+)?being\s+([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
-    firstFlat(P, /\bMarket Maker (?:to|of) the (?:Issue|Offer)\s*[:\-–]\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/);
+    firstFlat(P, /\bMarket Maker (?:to|of) the (?:Issue|Offer)\s*[:\-–]\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
+    // "... a Market Making Agreement dated October 30, 2026, with the following Market Maker, duly
+    // registered with NSE Emerge to fulfil the obligations of Market Making: Basan Equity Broking Limited"
+    firstFlat(P, /\bMarket Making Agreement dated [A-Z][a-z]+ \d{1,2},? \d{4},? with the following Market Maker\b[^:]{0,140}:\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/);
   if (name) addHit(ctx, 'issue.marketMaker', name.match[1].replace(/\s+/g, ' ').trim(), name, 0.93);
   const res =
     firstFlat(P, /Market Maker Reservation(?: Portion)?\s+(?:The )?reserved portion of (?:up ?to )?([\d,]+) Equity Shares/i) ??
-    firstFlat(P, /(?:Up ?to )?([\d,]{5,}) Equity Shares[^.]{0,120}?reserved as (?:the )?Market Maker Portion/i, sec(/CAPITAL STRUCTURE/i));
+    firstFlat(P, /(?:Up ?to )?([\d,]{5,}) Equity Shares[^.]{0,120}?reserved as (?:the )?Market Maker Portion/i, sec(/CAPITAL STRUCTURE/i)) ??
+    firstFlat(P, /Market Maker Reservation Portion\s+Up ?to ([\d,]{5,}) Equity Shares/i, sec(/^THE (?:OFFER|ISSUE)$/i));
   if (res) addHit(ctx, 'issue.marketMakerShares', intOf(res.match[1]), res, 0.93);
 }
 
@@ -638,13 +782,17 @@ function objects(ctx: ExtractContext) {
 
 function programme(ctx: ExtractContext) {
   const P = ctx.parsed;
-  let h = firstFlat(P, /BID\/\s?OFFER OPENS ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS OF THE OFFER|OFFER STRUCTURE/i });
+  let h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) OPENS ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i });
   if (h) addHit(ctx, 'issue.openDate', parseDate(h.match[1]), h, 0.97);
-  h = firstFlat(P, /BID\/\s?OFFER CLOSES ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS OF THE OFFER|OFFER STRUCTURE/i });
+  h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) CLOSES ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i });
   if (h) addHit(ctx, 'issue.closeDate', parseDate(h.match[1]), h, 0.97);
   h =
-    firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS OF THE OFFER|OFFER STRUCTURE/i }) ??
-    firstFlat(P, /Anchor Investor Bidding\s+The date being\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /DEFINITIONS/i });
+    firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i }) ??
+    firstFlat(P, /Anchor Investor Bidding\s+The date being\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /DEFINITIONS/i }) ??
+    // "The Anchor Investor Bid/Offer Period shall be Wednesday, November 18, 2026, i.e., one Working Day prior to ..."
+    firstFlat(P, /Anchor Investor Bid\/\s?(?:Offer|Issue) Period shall be\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i }) ??
+    // the programme on the cover: "ANCHOR INVESTOR BIDDING DATE WEDNESDAY, NOVEMBER 18, 2026"
+    firstFlat(P, /ANCHOR INVESTOR BIDDING DATE\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i, COVER);
   if (h) addHit(ctx, 'issue.anchorBidDate', parseDate(h.match[1]), h, 0.96);
 }
 
@@ -685,12 +833,20 @@ const AGENCY = '\\b(?:CRISIL|Crisil|ICRA|CARE|India Ratings|IND|Acuit[eé]|ACUIT
 const OUTLOOK = 'Stable|Positive|Negative|Developing|STABLE|POSITIVE|NEGATIVE|DEVELOPING';
 const GRADE = '(?<![A-Za-z0-9])(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?)(?![A-Za-z0-9+-])';
 
+/** Rating symbols that carry an agency's prefix rather than its name ("IND BBB+/Stable"). */
+const AGENCY_OF_PREFIX: Record<string, string> = { IND: 'India Ratings' };
+
 /** The rating agency, by its full name when the RHP gives it anywhere ("CRISIL" -> "CRISIL Ratings Limited"). */
 function agencyHit(ctx: ExtractContext, short: string, h: TextHit, conf: number) {
-  const brand = short.replace(/s$/i, '').replace(/[eé]$/i, '[eé]');
+  const alias = AGENCY_OF_PREFIX[short.toUpperCase()];
+  const brand = (alias ?? short).replace(/s$/i, '').replace(/[eé]$/i, '[eé]');
   const full = firstFlat(ctx.parsed, new RegExp(`\\b(${brand}s?(?: Ratings?)?(?: (?:and|&) Research)?(?: India)?(?: Private)? Limited)\\b`, 'i'));
   if (full && full.match[1].split(' ').length >= 3) {
     addHit(ctx, 'rating.agency', full.match[1], h, conf, { notes: [`Full name as given on page ${full.page.pageNo} of the RHP`] });
+  } else if (alias) {
+    // the prefix of the rating symbol names the agency; its name as the RHP writes it, where it does
+    const named = firstFlat(ctx.parsed, new RegExp(`\\b(${alias}(?: (?:and|&) Research)?)\\b`, 'i'));
+    addHit(ctx, 'rating.agency', named ? named.match[1] : alias, h, conf, { notes: [`"${short}" in the rating symbol is the prefix used by ${alias}${named ? `, named on page ${named.page.pageNo} of the RHP` : ''}`] });
   } else addHit(ctx, 'rating.agency', short, h, conf);
 }
 
@@ -754,7 +910,7 @@ function risks(ctx: ExtractContext) {
 
 function contingentLiabilities(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/CONTINGENT LIABILITIES/i);
+  const S = sec(/CONTINGENT LIABILIT(?:Y|IES)/i);
   const page = pagesIn(P, S)[0];
   if (!page) return;
   const asAt = /as at ([A-Za-z]+ \d{1,2}, \d{4})/i.exec(page.text);
@@ -798,7 +954,8 @@ function basisForOfferPrice(ctx: ExtractContext) {
   const heading = (re: string, optionalMarker = false) => new RegExp(`^${optionalMarker ? `(?:${M})?` : M}${re}`, 'i');
   const H_EPS = heading('Basic and Diluted Earnings');
   const H_PE = heading(String.raw`Price\s*(?:\/\s*)?Earning`);
-  const H_PEERPE = heading(String.raw`Industry Peer Group P\/E`, true);
+  // "Industry Peer Group P/E ratio", "Industry Peer Group Price / Earnings (P/E) ratio"
+  const H_PEERPE = heading(String.raw`Industry (?:Peer Group )?(?:P\/E|Price\s*\/?\s*Earnings?\b)`, true);
   const H_RONW = heading('Return on Net Worth');
   const H_NAV = heading('Net Asset Value');
   const H_PEERS = heading('Comparison of accounting ratios', true);
@@ -831,7 +988,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
         parts[parts.length - 1].lines.push(ln);
         continue;
       }
-      if (block === 'eps' && /\bBasic\s*(?:\/|&|and)\s*Diluted EPS\b/i.test(t)) epsCombined = true;
+      if (block === 'eps' && /\bBasic\s*(?:\/|&|and)\s*Diluted(?:\s+EPS\b|\s*\((?:₹|Rs\.?|INR)\)|\s+Weights?\b)/i.test(t)) epsCombined = true;
       if (block === 'peerpe') {
         // "Highest 31.20", "Lowest (Gaja Alternative Asset Management Limited) 20.24", "Average 39.89"
         const pm = /^(Highest|Lowest|Average)(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)$/i.exec(t);
@@ -860,7 +1017,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
           if (weightRow) vals = [vals[0]];
           if (block === 'eps') {
             // one column for both ("Basic/ Diluted EPS"): the same figure is the basic and the diluted EPS
-            if (weightRow && epsCombined) vals = [vals[0], vals[0]];
+            if (epsCombined && vals.length === 1) vals = [vals[0], vals[0]];
             if (vals[0]) add(ctx, 'fin.epsBasic', vals[0].v, { period: pk, raw: vals[0].raw, page, excerpt: `Basis for Offer Price (a) EPS — ${t}`, bbox: box, locator: 'Basis for Offer Price: basic and diluted EPS', confidence: confidenceForPage(page, 0.95), method: 'table', precision: 0.01 });
             if (vals[1]) add(ctx, 'fin.epsDiluted', vals[1].v, { period: pk, raw: vals[1].raw, page, excerpt: `Basis for Offer Price (a) EPS — ${t}`, bbox: box, locator: 'Basis for Offer Price: basic and diluted EPS', confidence: confidenceForPage(page, 0.95), method: 'table', precision: 0.01 });
           } else {
@@ -1013,7 +1170,7 @@ export function extractRhp(ctx: ExtractContext): void {
   contingentLiabilities(ctx);
   basisForOfferPrice(ctx);
   const scale = documentScale(ctx);
-  const summary = pagesIn(ctx.parsed, sec(/SUMMARY FINANCIAL INFORMATION/i));
+  const summary = pagesIn(ctx.parsed, sec(/SUMMARY (?:OF )?FINANCIAL INFORMATION/i));
   if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
   const restated = pagesIn(ctx.parsed, sec(/RESTATED (CONSOLIDATED|STANDALONE)? ?FINANCIAL (STATEMENTS|INFORMATION)/i)).slice(0, 14);
   if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);

@@ -39,7 +39,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.cash', stmt: 'BS', spec: { any: ['cash and bank balances', 'cash and cash equivalents'], not: ['beginning', 'end of', 'increase', 'decrease'] } },
   { key: 'fin.otherBankBalances', stmt: 'BS', spec: { any: ['other bank balances', 'bank balances other than cash and cash equivalents'] } },
   { key: 'fin.currentAssets', stmt: 'BS', spec: { any: ['total current assets'] } },
-  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'] } },
+  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'], not: ['current'] } },
   // Indian GAAP balance sheets (SME issuers): "Share Capital" and "Reserves and Surplus"
   { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital', 'share capital'], not: ['preference', 'application', 'suspense'], minScore: 0.8 } },
   { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity', 'reserves and surplus'], minScore: 0.78 } },
@@ -146,6 +146,11 @@ export function balanceSheetSections(pages: ParsedPage[]): Map<string, BsSection
   return out;
 }
 
+/** "Financial Liabilities Borrowings": the Ind AS sub-heading printed on the line of its first item. */
+function withoutSubHeading(label: string): string {
+  return label.replace(/^\s*financial\s+(?:assets|liabilities)\b\s*[:\-–]?\s*/i, '');
+}
+
 /** "Basic" / "Diluted" rows under an earnings per share heading, or labelled "(₹ per share)". */
 function epsRowScore(row: TRow, kind: 'basic' | 'diluted'): number {
   const bare = row.label
@@ -250,9 +255,11 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   for (const st of tables) if (st.stmt === 'BS' && !bsPages.includes(st.page)) bsPages.push(st.page);
   const sections = balanceSheetSections(bsPages);
   const emitted = new Set<string>();
+  // values emitted per field and period, for the totals worked out from their parts below
+  const values = new Map<string, { value: number; precision: number; hit: Hit }>();
   for (const rule of STATEMENT_RULES) {
     const score = (r: TRow): number => {
-      const s = matchLabel(r.label, rule.spec);
+      const s = Math.max(matchLabel(r.label, rule.spec), rule.stmt === 'BS' ? matchLabel(withoutSubHeading(r.label), rule.spec) : 0);
       if (s > 0 || !rule.perShare) return s;
       return epsRowScore(r, rule.key === 'fin.epsDiluted' ? 'diluted' : 'basic');
     };
@@ -329,11 +336,114 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
             : undefined,
       });
       emitted.add(`${rule.key}@${pk}`);
+      if (!values.has(`${rule.key}@${pk}`)) values.set(`${rule.key}@${pk}`, { value: total, precision, hit: hits[0] });
       n++;
     }
   }
   n += shareholdersFundsTotal(ctx, tables, locatorPrefix, confidence, emitted);
   n += sectionTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
+  n += grandTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
+  n += equityFromParts(ctx, values, locatorPrefix, confidence, emitted);
+  return n;
+}
+
+/**
+ * Indian GAAP balance sheets end each side with a bare "Total" (or "T O T A L"): one under equity and
+ * liabilities, one under the assets. A balance sheet balances, so where a total on the liabilities side
+ * equals a total on the assets side in every period both print, they are total equity and
+ * liabilities and total assets. (A heading's own "Total" adds up only that heading, so it is not
+ * equal to one on the other side.)
+ */
+function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Map<string, BsSection>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  const bare: { st: StatementTable; row: TRow; side: 'assets' | 'liabilities' }[] = [];
+  for (const st of tables) {
+    if (st.stmt !== 'BS' || !st.table.scale) continue;
+    for (const row of st.table.rows) {
+      if (norm(row.label) !== 'total') continue;
+      const sec = sections.get(`${st.page.pageNo}:${row.y.toFixed(1)}`);
+      if (!sec || sec === 'equity') continue;
+      bare.push({ st, row, side: sec.endsWith('assets') ? 'assets' : 'liabilities' });
+    }
+  }
+  const byPeriod = (x: (typeof bare)[number]) => {
+    const m = new Map<string, { value: number; ci: number }>();
+    x.st.table.columns.forEach((col, ci) => {
+      const v = x.row.values[ci]?.parsed.value;
+      if (col.period && v != null) m.set(col.period.key, { value: v, ci });
+    });
+    return m;
+  };
+  let n = 0;
+  for (const liab of bare.filter((x) => x.side === 'liabilities')) {
+    const lv = byPeriod(liab);
+    const assets = bare.find((x) => {
+      if (x.side !== 'assets') return false;
+      const av = byPeriod(x);
+      const common = [...lv.keys()].filter((k) => av.has(k));
+      return common.length >= Math.min(2, lv.size) && common.every((k) => Math.abs(lv.get(k)!.value - av.get(k)!.value) <= 0.011);
+    });
+    if (!assets) continue;
+    const av = byPeriod(assets);
+    for (const [key, x, m] of [['fin.totalEquityAndLiabilities', liab, lv], ['fin.totalAssets', assets, av]] as const) {
+      const scale = x.st.table.scale!;
+      for (const [pk, { ci }] of m) {
+        if (!lv.has(pk) || !av.has(pk) || emitted.has(`${key}@${pk}`)) continue;
+        const tc = x.row.values[ci]!;
+        add(ctx, key, Number(shiftDecimal(tc.parsed.value!, SCALE_EXP[scale]).toFixed(4)), {
+          period: pk,
+          raw: tc.text,
+          page: x.st.page,
+          excerpt: `${key === 'fin.totalAssets' ? 'Assets' : 'Equity and liabilities'} — Total: ${tc.text} (₹ ${scale.toLowerCase()})`,
+          bbox: [x.row.x0, x.row.y - 2, x.row.x1, x.row.yTop],
+          locator: `${locatorPrefix}: balance sheet total`,
+          confidence: confidenceForPage(x.st.page, confidence - 0.02),
+          method: 'table',
+          precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+          notes: [`The bare "Total" closing the ${key === 'fin.totalAssets' ? 'assets' : 'equity and liabilities'}, equal to the total on the other side of the balance sheet`],
+        });
+        emitted.add(`${key}@${pk}`);
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+/**
+ * Total equity where an Indian GAAP balance sheet prints no line for it: share capital plus reserves
+ * and surplus, both read from the same statement for the period.
+ */
+function equityFromParts(ctx: ExtractContext, values: Map<string, { value: number; precision: number; hit: Hit }>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  let n = 0;
+  for (const [k, cap] of values) {
+    const m = /^fin\.shareCapital@(.+)$/.exec(k);
+    if (!m) continue;
+    const pk = m[1];
+    const other = values.get(`fin.otherEquity@${pk}`);
+    if (!other || emitted.has(`fin.totalEquity@${pk}`)) continue;
+    // Indian GAAP only, where shareholders' funds are exactly these two lines; an Ind AS balance sheet
+    // prints its own total equity, which may also hold non-controlling interests
+    if (!/reserves?\s*(?:&|and)\s*surplus/i.test(other.hit.row.label)) continue;
+    const scale = cap.hit.st.table.scale;
+    const unit = scale ? ` (₹ ${scale.toLowerCase()})` : '';
+    const a = cap.hit.row.values[cap.hit.ci]!.text;
+    const b = other.hit.row.values[other.hit.ci]!.text;
+    add(ctx, 'fin.totalEquity', Number((cap.value + other.value).toFixed(4)), {
+      period: pk,
+      raw: `${a} + ${b}`,
+      page: cap.hit.st.page,
+      excerpt: `${rowExcerpt(cap.hit.st.table, cap.hit.row, cap.hit.ci)} + ${rowExcerpt(other.hit.st.table, other.hit.row, other.hit.ci)}${unit}`,
+      bbox: [Math.min(cap.hit.row.x0, other.hit.row.x0), Math.min(cap.hit.row.y, other.hit.row.y) - 2, Math.max(cap.hit.row.x1, other.hit.row.x1), Math.max(cap.hit.row.yTop, other.hit.row.yTop)],
+      locator: `${locatorPrefix}: share capital and other equity`,
+      confidence: confidenceForPage(cap.hit.st.page, confidence - 0.03),
+      method: 'derived-in-source',
+      precision: Math.max(cap.precision, other.precision),
+      derivedFrom: ['fin.shareCapital', 'fin.otherEquity'],
+      notes: ['The balance sheet prints no total for equity; this is share capital plus other equity (reserves and surplus) on the same statement'],
+    });
+    emitted.add(`fin.totalEquity@${pk}`);
+    n++;
+  }
   return n;
 }
 
@@ -471,8 +581,11 @@ function kpiLabel(label: string): { label: string; scale: MoneyScale | null; pct
   const pct = /%|\bper\s?cent\b/i.test(label);
   const money = scale !== null || /₹|\brs\.?(?=\s|$|\))|\binr\b/i.test(label);
   const clean = label
-    .replace(/^\d{1,2}\s+/, '')
+    .replace(/^\d{1,2}\.?\s+/, '')
     .replace(/\(\d{1,2}\)/g, ' ')
+    // the definition after the name: "EBITDA Margin as a percentage of Total Income", "PAT Margin (% of Total Income)"
+    .replace(/\s+as\s+(?:a\s+)?(?:%\s+)?(?:a\s+)?(?:percentage|%)\s+of\b.*$/i, '')
+    .replace(/\s*\(\s*%\s+of\b[^)]*\)?.*$/i, '')
     .replace(/([A-Za-z)])\d{1,2}\b/g, '$1') // footnote numbers glued to a word: "EBITDA2", "Margin (%)3"
     .replace(/₹\s*(in\s+)?(million|crore|lakhs?)/gi, ' ')
     .replace(/\bno\.? of days\b/gi, ' ')

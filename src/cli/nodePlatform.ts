@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { Platform, RenderedPage } from '../engine/platform';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
+import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, '..', '..');
@@ -16,10 +17,18 @@ const LANG_PATH = path.join(REPO_ROOT, 'public', 'tessdata');
 
 const workers = new Map<string, Promise<Worker>>();
 
+/** The page segmentation mode in use; VERIIPO_OCR_PSM overrides it to compare modes on the same cases. */
+export function ocrPageSegMode(): string {
+  return process.env.VERIIPO_OCR_PSM || OCR_PAGE_SEG_MODE;
+}
+
 function workerFor(lang: string): Promise<Worker> {
   let w = workers.get(lang);
   if (!w) {
-    w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any);
+    w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any).then(async (worker) => {
+      await worker.setParameters({ tessedit_pageseg_mode: ocrPageSegMode() as any });
+      return worker;
+    });
     workers.set(lang, w);
   }
   return w;

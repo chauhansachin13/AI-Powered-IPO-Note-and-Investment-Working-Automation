@@ -3,7 +3,7 @@
 import type { Line, ParsedDocument, ParsedPage } from '../types';
 import { platform, OcrPage } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
-import { buildSections, parseToc, printedIndex, sectionOf } from './sections';
+import { assignSections } from './sections';
 
 export interface PdfParseOptions {
   /** 'auto' runs OCR on pages without a usable text layer. */
@@ -75,11 +75,8 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     page.cleanup?.();
   }
   await pdf.destroy?.();
-  const index = printedIndex(pages);
-  const toc = parseToc(pages);
-  const sections = buildSections(pages, toc, index);
-  for (const p of pages) p.section = sectionOf(sections, p.pageNo);
-  return { docId, pages, printedPageIndex: index, sections, warnings };
+  const { printedPageIndex, sections } = assignSections(pages);
+  return { docId, pages, printedPageIndex, sections, warnings };
 }
 
 /** Page skew from Tesseract's own line grouping: median least-squares slope of word bottoms. */
@@ -113,16 +110,19 @@ export function ocrToLines(res: OcrPage, scale: number, pageHeightPt: number): L
   const items: RawItem[] = [];
   const skew = estimateSkew(res);
   for (const ln of res.lines) {
-    for (const w of ln.words) {
+    const words = ln.words.filter((w) => w.text.trim());
+    words.forEach((w, k) => {
       const t = w.text.trim();
-      if (!t) continue;
       const hPx = Math.max(1, w.y1 - w.y0);
       const yBottom = w.y1 - skew * ((w.x0 + w.x1) / 2); // shear-corrected
       const y = pageHeightPt - yBottom / scale + (hPx * 0.15) / scale; // approximate baseline
       items.push({ str: t, x: w.x0 / scale, y, w: (w.x1 - w.x0) / scale, h: hPx / scale, conf: w.conf });
-      // explicit spacer so words on the same line join with a space
-      items.push({ str: ' ', x: w.x1 / scale, y, w: 0.5, h: hPx / scale });
-    }
+      // explicit spacer so words on the same line join with a space; placed just before the next
+      // word, as Tesseract's boxes may touch or overlap ("of" ending where "net" starts)
+      const next = words[k + 1];
+      const sx = Math.max(w.x0 + 0.5, Math.min(w.x1, next ? next.x0 : w.x1) - 0.05) / scale;
+      items.push({ str: ' ', x: sx, y, w: 0.5, h: hPx / scale });
+    });
   }
   return buildLines(items);
 }

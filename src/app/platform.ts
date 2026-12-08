@@ -6,6 +6,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
+import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -22,8 +23,8 @@ const ocrWorkers = new Map<string, Promise<any>>();
 async function ocrWorker(lang: string) {
   let w = ocrWorkers.get(lang);
   if (!w) {
-    w = import('tesseract.js').then(({ createWorker }) =>
-      createWorker(lang, 1, {
+    w = import('tesseract.js').then(async ({ createWorker }) => {
+      const worker = await createWorker(lang, 1, {
         workerPath: '/tesseract/worker.min.js',
         corePath: '/tesseract/',
         langPath: '/tessdata',
@@ -31,8 +32,10 @@ async function ocrWorker(lang: string) {
         cacheMethod: 'none',
         workerBlobURL: false,
         logger: () => {},
-      } as any),
-    );
+      } as any);
+      await worker.setParameters({ tessedit_pageseg_mode: OCR_PAGE_SEG_MODE as any });
+      return worker;
+    });
     ocrWorkers.set(lang, w);
   }
   return w;

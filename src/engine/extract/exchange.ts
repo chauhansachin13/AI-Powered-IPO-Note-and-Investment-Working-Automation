@@ -38,7 +38,7 @@ export function companyList(text: string): string[] {
 
 export function extractExchangeParameters(ctx: ExtractContext): void {
   const P = ctx.parsed;
-  const post = /anchor reservation portion|Post-Anchor/i.test(P.pages.map((p) => p.text).join('\n'));
+  const post = /anchor reservation portion|Post[- ]?Anchor/i.test(P.pages.map((p) => p.text).join('\n'));
   ctx.doc.versionLabel = post ? 'post-anchor' : 'pre-anchor';
 
   let h = first(P, /^Security symbol\s+([A-Z0-9&-]{2,20})$/im);
@@ -71,10 +71,11 @@ export function extractExchangeParameters(ctx: ExtractContext): void {
       noteUnread(ctx, ['issue.totalOfferShares'], `Issue size is stated partly as an amount ("${t.slice(0, 160)}"); the number of shares offered depends on the final price and is not read from this circular.`);
     }
     // SME issues: "(including Market Maker portion of 2,22,400 Equity Shares and Anchor Allocation
-    // 10,24,000 Equity Shares)"; the anchor figure is the allocation made, so only after it is made
+    // 10,24,000 Equity Shares)", or "Anchor Allocation portion of 13,86,000 Equity Shares"; the
+    // anchor figure is the allocation made, so only after it is made
     const mm = /Market Maker (?:Reservation )?portion of (?:up ?to )?([\d,]+)\s+Equity Shares/i.exec(t);
     if (mm) kvHit(ctx, 'issue.marketMakerShares', intOf(mm[1]), size, 0.95);
-    const anc = /Anchor Allocation (?:of )?([\d,]+)\s+Equity Shares/i.exec(t);
+    const anc = /Anchor Allocation (?:portion )?(?:of )?([\d,]+)\s+Equity Shares/i.exec(t);
     if (anc && post) kvHit(ctx, 'anchor.shares', intOf(anc[1]), size, 0.95);
   }
   h = firstFlat(P, /Employee Reservation Portion of up to ([\d,]+)\s+Equity Shares/i);

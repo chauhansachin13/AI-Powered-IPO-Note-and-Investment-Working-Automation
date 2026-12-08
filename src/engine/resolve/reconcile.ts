@@ -128,6 +128,17 @@ function byAuthority(a: Candidate, b: Candidate): number {
   return a.id < b.id ? -1 : 1;
 }
 
+/** Two figures whose digits differ by one changed, missing or extra digit (8,094.83 and 8,084.83; 81.62 and 8.62). */
+export function oneDigitApart(a: FieldValue, b: FieldValue): boolean {
+  if (typeof a !== 'number' || typeof b !== 'number' || a === b || Math.sign(a) !== Math.sign(b)) return false;
+  const x = String(Math.abs(a));
+  const y = String(Math.abs(b));
+  if (x.length === y.length) return [...x].filter((ch, i) => ch !== y[i]).length === 1;
+  if (Math.abs(x.length - y.length) !== 1) return false;
+  const [long, short] = x.length > y.length ? [x, y] : [y, x];
+  return [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short);
+}
+
 function isWeak(c: Candidate): boolean {
   return c.method === 'ocr' && c.confidence < WEAK_CONF;
 }
@@ -246,6 +257,26 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
               detail: `OCR reading ${fmtValue(m.value, def.unit)} (confidence ${m.confidence.toFixed(2)}) disagrees with ${fmtValue(stronger.rep.value, def.unit)} from ${stronger.rep.citation.fileName}; treated as a misread`,
             });
         }
+      }
+    }
+    // Only OCR readings of a figure (the same advertisement in several newspapers): two or more
+    // documents that read it the same outvote a single reading one digit away from theirs, the way
+    // OCR misreads a figure. Readings further apart stay a conflict for the reviewer.
+    if (clusters.length > 1) {
+      for (const k of [...clusters]) {
+        if (!k.weak || k.members.length !== 1) continue;
+        const m = k.members[0];
+        const majority = clusters.find(
+          (o) => o !== k && new Set(o.members.map((x) => x.citation.docId)).size >= 2 && o.members.every((x) => x.hierarchyRank <= m.hierarchyRank) && oneDigitApart(o.rep.value, m.value),
+        );
+        if (!majority) continue;
+        clusters.splice(clusters.indexOf(k), 1);
+        const n = new Set(majority.members.map((x) => x.citation.docId)).size;
+        setAside.push({
+          candidateId: m.id,
+          reason: 'ocr-outlier',
+          detail: `OCR reading ${fmtValue(m.value, def.unit)} (confidence ${m.confidence.toFixed(2)}) is one digit away from ${fmtValue(majority.rep.value, def.unit)}, read the same in ${n} other documents; treated as a misread`,
+        });
       }
     }
     for (const s of setAside) {

@@ -101,6 +101,14 @@ export function periodFromHeader(header: string, context = ''): Period | null {
     }
   }
   if (!year) {
+    // "30.09.2026", "31/03/2026", "30-09-2026": day, month and year, in the order Indian documents use
+    const nd = /\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})\b/.exec(h);
+    if (nd && +nd[1] >= 1 && +nd[1] <= 31 && +nd[2] >= 1 && +nd[2] <= 12) {
+      month = +nd[2];
+      year = +nd[3];
+    }
+  }
+  if (!year) {
     const fy = /\b(?:fiscal|fy|financial year|f\.y\.)\s*'?(\d{2,4})\b/i.exec(h);
     if (fy) {
       year = fy[1].length === 2 ? 2000 + +fy[1] : +fy[1];

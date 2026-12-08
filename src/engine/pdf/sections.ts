@@ -11,12 +11,15 @@ export interface TocEntry {
 const TOC_LINE = /^(.{3,140}?)\s*(?:\.{2,}|…+|\s{2,}|\.\s)\s*\.*\s*(\d{1,4})\s*$/;
 
 export function parseToc(pages: ParsedPage[]): TocEntry[] {
-  const tocPages = pages.slice(0, 20).filter((p) => /table of contents|^\s*contents\s*$/im.test(p.text));
+  // "Table of Contents", or "Table of Content" as some SME prospectuses print it
+  const tocPages = pages.slice(0, 20).filter((p) => /table of contents?\b|^\s*contents\s*$/im.test(p.text));
   const entries: TocEntry[] = [];
   for (const p of tocPages) {
     const lines = p.text.split('\n');
     for (let i = 0; i < lines.length; i++) {
       let ln = lines[i].trim();
+      // the heading itself, which would otherwise be joined to the first entry as a wrapped title
+      if (/^(?:table of contents?|contents)$/i.test(ln.replace(/\s+/g, ' '))) continue;
       let m = TOC_LINE.exec(ln);
       if (!m && i + 1 < lines.length) {
         // title wrapped onto the next line: "MANAGEMENT'S DISCUSSION AND ANALYSIS OF ... OF\nOPERATIONS ..... 405"
@@ -29,8 +32,9 @@ export function parseToc(pages: ParsedPage[]): TocEntry[] {
       }
       if (!m) continue;
       const title = m[1].replace(/[.\s]+$/, '').replace(/\s+/g, ' ').trim();
-      if (!/[A-Za-z]{3,}/.test(title) || /table of contents/i.test(title)) continue;
-      entries.push({ title, printed: +m[2], level: /^section\s+[ivxlc\d]+/i.test(title) ? 1 : 2 });
+      if (!/[A-Za-z]{3,}/.test(title) || /table of contents?\b/i.test(title)) continue;
+      // "SECTION III - INTRODUCTION", "SECTION - III INTRODUCTION", "SECTION VII- ISSUE RELATED INFORMATION"
+      entries.push({ title, printed: +m[2], level: /^section\s*[-–—]?\s*[ivxlc\d]+\b/i.test(title) ? 1 : 2 });
     }
   }
   return entries;
@@ -88,4 +92,16 @@ export function sectionOf(sections: SectionRange[], page: number): string | null
   let best: SectionRange | null = null;
   for (const s of sections) if (page >= s.startPage && page <= s.endPage && (!best || s.level >= best.level)) best = s;
   return best?.title ?? null;
+}
+
+/**
+ * Section names for every page, from the table of contents and the printed page numbers. Run when a
+ * document is parsed and again when a parse is read back from a cache, so a change to how sections
+ * are found applies without parsing (and OCR) again.
+ */
+export function assignSections(pages: ParsedPage[]): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
+  const printedPageIndex = printedIndex(pages);
+  const sections = buildSections(pages, parseToc(pages), printedPageIndex);
+  for (const p of pages) p.section = sectionOf(sections, p.pageNo);
+  return { printedPageIndex, sections };
 }
