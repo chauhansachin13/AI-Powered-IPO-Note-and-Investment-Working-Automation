@@ -38,3 +38,6 @@ scratch-*.ts
 
 *-app.zip
 *-api.zip
+
+# the bank's data package, when the organisers provide it: never in git, never sent to a model
+data/package/

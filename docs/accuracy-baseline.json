@@ -1,0 +1,201 @@
+{
+  "updatedAt": "2026-12-13T16:04:09.941Z",
+  "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
+  "eval": {
+    "Extraction accuracy on the hand-checked gold set (102 values)": {
+      "result": "100.0% (102/102)",
+      "status": "met",
+      "num": 102,
+      "den": 102
+    },
+    "Numerical accuracy: calculations re-derived independently": {
+      "result": "100.0% (24/24)",
+      "status": "met",
+      "num": 24,
+      "den": 24
+    },
+    "Numerical accuracy: issuer-reported figures matched by recalculation": {
+      "result": "100.0% (44/44)",
+      "status": "met",
+      "num": 44,
+      "den": 44
+    },
+    "Traceability: values in use with a source page": {
+      "result": "100.0% (323 values)",
+      "status": "met",
+      "pct": 100
+    },
+    "Policy compliance: rule outcomes as expected (2 scenarios)": {
+      "result": "100.0% (26/26)",
+      "status": "met",
+      "num": 26,
+      "den": 26
+    },
+    "Note sections populated": {
+      "result": "93.8%",
+      "status": "met",
+      "pct": 93.8
+    },
+    "Productivity gain (estimate, assumptions below)": {
+      "result": "88.1%",
+      "status": "met",
+      "pct": 88.1
+    }
+  },
+  "holdout": {
+    "cases": [
+      "ajpack",
+      "atomberg",
+      "crystal",
+      "eaaa",
+      "fibe",
+      "foodlink",
+      "lalbaba",
+      "mahacoal",
+      "matangi",
+      "maxwell",
+      "swara",
+      "watrana"
+    ],
+    "byCase": {
+      "ajpack": {
+        "gold": 77,
+        "correct": 77,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 86.7,
+        "calcsComputed": 94,
+        "criticalMissing": 6
+      },
+      "atomberg": {
+        "gold": 65,
+        "correct": 65,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 87.5,
+        "calcsComputed": 73,
+        "criticalMissing": 4
+      },
+      "crystal": {
+        "gold": 79,
+        "correct": 78,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 1,
+        "sectionsPct": 87.5,
+        "calcsComputed": 126,
+        "criticalMissing": 3
+      },
+      "eaaa": {
+        "gold": 68,
+        "correct": 68,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 81.3,
+        "calcsComputed": 121,
+        "criticalMissing": 4
+      },
+      "fibe": {
+        "gold": 66,
+        "correct": 66,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 93.8,
+        "calcsComputed": 111,
+        "criticalMissing": 1
+      },
+      "foodlink": {
+        "gold": 71,
+        "correct": 71,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 81.3,
+        "calcsComputed": 86,
+        "criticalMissing": 3
+      },
+      "lalbaba": {
+        "gold": 70,
+        "correct": 69,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 1,
+        "sectionsPct": 93.8,
+        "calcsComputed": 101,
+        "criticalMissing": 1
+      },
+      "mahacoal": {
+        "gold": 76,
+        "correct": 75,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 1,
+        "sectionsPct": 81.3,
+        "calcsComputed": 116,
+        "criticalMissing": 7
+      },
+      "matangi": {
+        "gold": 75,
+        "correct": 75,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 68.8,
+        "calcsComputed": 79,
+        "criticalMissing": 7
+      },
+      "maxwell": {
+        "gold": 68,
+        "correct": 68,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 80,
+        "calcsComputed": 118,
+        "criticalMissing": 7
+      },
+      "swara": {
+        "gold": 71,
+        "correct": 71,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 0,
+        "sectionsPct": 87.5,
+        "calcsComputed": 97,
+        "criticalMissing": 3
+      },
+      "watrana": {
+        "gold": 72,
+        "correct": 71,
+        "wrongReliable": 0,
+        "wrongFlagged": 0,
+        "disagree": 0,
+        "missing": 1,
+        "sectionsPct": 73.3,
+        "calcsComputed": 82,
+        "criticalMissing": 8
+      }
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-13T16:04:09.942Z",
+      "event": "recorded"
+    }
+  ]
+}
