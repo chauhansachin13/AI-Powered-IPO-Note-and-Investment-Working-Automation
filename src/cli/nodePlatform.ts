@@ -2,14 +2,15 @@
 // rendering and Tesseract.js with language data served from the local repo.
 
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { createWorker, type Worker } from 'tesseract.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Platform, RenderedPage } from '../engine/platform';
+import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
+import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, '..', '..');
@@ -22,16 +23,47 @@ export function ocrPageSegMode(): string {
   return process.env.VERIIPO_OCR_PSM || OCR_PAGE_SEG_MODE;
 }
 
-function workerFor(lang: string): Promise<Worker> {
-  let w = workers.get(lang);
+function workerFor(lang: string, layout: OcrLayout = 'page'): Promise<Worker> {
+  const key = `${lang}|${layout}`;
+  let w = workers.get(key);
   if (!w) {
     w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any).then(async (worker) => {
-      await worker.setParameters({ tessedit_pageseg_mode: ocrPageSegMode() as any });
+      await worker.setParameters({ tessedit_pageseg_mode: (layout === 'sparse' ? OCR_SPARSE_SEG_MODE : ocrPageSegMode()) as any });
       return worker;
     });
-    workers.set(lang, w);
+    workers.set(key, w);
   }
   return w;
+}
+
+/**
+ * Cloud OCR for the command line: VERIIPO_OCR=azure with AZURE_DI_ENDPOINT and AZURE_DI_KEY set (the
+ * key is read from the environment only and is never written anywhere). Used to measure the cloud
+ * service on the same cases; without it every scanned page is read by Tesseract, as before.
+ */
+export function cloudOcrRequested(): boolean {
+  return process.env.VERIIPO_OCR === 'azure';
+}
+
+async function toJpeg(png: Buffer): Promise<Uint8Array> {
+  const img = await loadImage(png);
+  const canvas = createCanvas(img.width, img.height);
+  canvas.getContext('2d').drawImage(img, 0, 0);
+  let q = Math.round(AZURE_JPEG_QUALITY * 100);
+  let jpg = canvas.toBuffer('image/jpeg', q);
+  while (jpg.length > AZURE_MAX_IMAGE_BYTES && q > 60) {
+    q -= 6;
+    jpg = canvas.toBuffer('image/jpeg', q);
+  }
+  return new Uint8Array(jpg);
+}
+
+async function azureCloudOcr(image: unknown) {
+  const endpoint = process.env.AZURE_DI_ENDPOINT ?? '';
+  const key = process.env.AZURE_DI_KEY ?? '';
+  if (!endpoint || !key) throw new Error('AZURE_DI_ENDPOINT and AZURE_DI_KEY are not set');
+  const result = await azureRead(fetch as unknown as AzureFetch, endpoint, key, await toJpeg(image as Buffer), 'image/jpeg');
+  return azureReadToOcrPage(result);
 }
 
 export async function terminateOcr(): Promise<void> {
@@ -61,13 +93,29 @@ export function nodePlatform(): Platform {
       await page.render({ canvasContext: ctx as any, viewport: vp, canvas: canvas as any }).promise;
       return { image: canvas.toBuffer('image/png'), width: canvas.width, height: canvas.height };
     },
-    async ocr(image: unknown, lang: string) {
-      const worker = await workerFor(lang);
+    async ocr(image: unknown, lang: string, opts) {
+      const worker = await workerFor(lang, opts?.layout);
       const res = await worker.recognize(image as Buffer, {}, { text: true, blocks: true } as any);
       const d: any = res.data;
       // image size: derive from the largest word box when not provided
       return tesseractToOcrPage(d, 0, 0);
     },
+    async keepRegions(image: unknown, boxes) {
+      const img = await loadImage(image as Buffer);
+      const canvas = createCanvas(img.width, img.height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (const b of boxes) {
+        const x = Math.max(0, b.x0);
+        const y = Math.max(0, b.y0);
+        const w = Math.min(img.width, b.x1) - x;
+        const h = Math.min(img.height, b.y1) - y;
+        if (w > 0 && h > 0) ctx.drawImage(img, x, y, w, h, x, y, w, h);
+      }
+      return canvas.toBuffer('image/png');
+    },
+    ...(cloudOcrRequested() ? { cloudOcr: azureCloudOcr } : {}),
     async renderPdf(dd: object): Promise<Uint8Array> {
       const mod: any = await import('pdfmake');
       const pdfmake = mod.default ?? mod;

@@ -1,0 +1,11 @@
+{
+  "name": "veriipo-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VeriIPO server side on Azure Static Web Apps: cloud OCR of one page image with Azure Document Intelligence. The key stays on the server.",
+  "main": "src/functions/*.js",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@azure/functions": "^4.5.0"
+  }
+}

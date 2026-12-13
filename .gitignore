@@ -34,3 +34,6 @@ data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chennai*
 
 # scratch scripts
 scratch-*.ts
+
+*-app.zip
+*-api.zip

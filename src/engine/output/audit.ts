@@ -167,6 +167,8 @@ export async function buildAuditExport(result: CaseResult, user: ExportUser, gen
       sizeBytes: d.sizeBytes,
       pages: d.pageCount,
       ocrPages: d.ocrPages,
+      // pages whose image was sent to the cloud OCR service; absent when none was
+      ...(d.cloudOcrPages?.length ? { cloudOcrPages: d.cloudOcrPages } : {}),
       ingestedAt: d.ingestedAt,
       ingestedBy: d.ingestedBy,
       retrievedAt: d.retrievedAt ?? null,

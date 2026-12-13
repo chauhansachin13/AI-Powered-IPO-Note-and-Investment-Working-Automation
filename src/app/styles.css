@@ -1195,6 +1195,28 @@ table.sheet th {
   justify-content: center;
   margin: 4px 0;
 }
+/* the cloud OCR choice: a plain checkbox with its explanation, left-aligned under the drop text */
+.cloud-ocr {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  text-align: left;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.cloud-ocr input {
+  margin-top: 3px;
+  flex: none;
+}
+.cloud-ocr span {
+  display: block;
+}
+.cloud-ocr-title {
+  font-weight: 600;
+  font-size: 13px;
+}
 .btn-off {
   opacity: 0.5;
   pointer-events: none;

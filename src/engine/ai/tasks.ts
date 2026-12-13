@@ -8,13 +8,13 @@
 // Nothing here changes the case. Results go to a person, who decides what to keep.
 
 import type { Citation, Confidentiality, FieldRecord, FieldValue, NoteSection, SourceDocument, Unit } from '../types';
-import { FIELD_MAP } from '../catalog/fields';
+import { FIELDS, FIELD_MAP } from '../catalog/fields';
 import { type AccessIndex, maxLevel } from '../security/access';
 import { DOC_TYPE_LABELS } from '../catalog/sources';
 import { periodFromKey } from '../catalog/periods';
 import { MONTH_NAMES } from '../util/dates';
 import { type CorpusPage, spanBox } from './corpus';
-import { PageIndex } from './search';
+import { type Hit, PageIndex, fuseRanks } from './search';
 import type { AiCall, AiCitation, AiContent, AiReply } from './claude';
 import { type FigureCheck, type Span, canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate, supportedFigures } from './text';
 
@@ -63,15 +63,19 @@ export class CaseCorpus {
   }
   /** Top pages for a query; `first` pages are placed ahead of the search results. */
   search(query: string, k: number, first: CorpusPage[] = []): { pages: CorpusPage[]; hits: PageHit[] } {
+    return this.select(this.index.search(expandQuery(query), k * 4), k, first);
+  }
+  /** The pages to send for a ranked list of pages (best first); `first` pages are placed ahead of them. */
+  select(scored: Hit[], k: number, first: CorpusPage[] = []): { pages: CorpusPage[]; hits: PageHit[] } {
     const pages: CorpusPage[] = [];
     const hits: PageHit[] = [];
     const add = (p: CorpusPage, score: number, room = k) => {
       if (pages.length >= room || pages.includes(p)) return;
       pages.push(p);
-      hits.push({ docId: p.docId, page: p.page, score: Math.round(score * 100) / 100 });
+      // BM25 scores run to tens; fused scores are small fractions and keep more places
+      hits.push({ docId: p.docId, page: p.page, score: Math.abs(score) < 1 ? Math.round(score * 1e4) / 1e4 : Math.round(score * 100) / 100 });
     };
     for (const p of first) add(p, Infinity);
-    const scored = this.index.search(expandQuery(query), k * 4);
     const top = scored[0]?.score ?? 0;
     const scoreOf = new Map(scored.map((h) => [this.pages[h.i], h.score]));
     // The prospectus has hundreds of pages and would otherwise take every place, so up to three places
@@ -358,7 +362,52 @@ export interface FindResult extends ReplyMeta {
 const SCALE_WORD: Record<number, RegExp> = { 1e7: /crore/i, 1e6: /million/i, 1e5: /lakh|lac/i, 1e9: /billion/i };
 const SCALE_NAME: Record<number, string> = { 1e7: '₹ crore', 1e6: '₹ million', 1e5: '₹ lakh', 1e9: '₹ billion', 1: '₹' };
 
-export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, siblings: FieldRecord[], call: AiCall, opts: { signal?: AbortSignal; k?: number } = {}): Promise<FindResult> {
+// A financial statement prints its lines together on one page, under the statement's name. Each
+// family is the fields of one statement, in catalogue order (first key to last key), with the names
+// the statement goes by.
+const STATEMENTS: { from: string; to: string; names: string }[] = [
+  { from: 'fin.revenue', to: 'fin.epsDiluted', names: 'statement of profit and loss' },
+  { from: 'fin.ppe', to: 'fin.totalEquityAndLiabilities', names: 'statement of assets and liabilities balance sheet' },
+  { from: 'fin.cfo', to: 'fin.closingCash', names: 'statement of cash flows' },
+];
+/** Values printed in tables with others of their kind: statements, key indicators and the basis for the offer price. */
+const TABLE_GROUPS = new Set(['financial', 'kpi', 'valuation']);
+const FAMILY_WORDS = new Map<string, string>();
+{
+  const keys = FIELDS.map((d) => d.key);
+  for (const st of STATEMENTS) {
+    const members = FIELDS.slice(keys.indexOf(st.from), keys.indexOf(st.to) + 1);
+    const words = `${st.names} ${members.map((d) => d.label).join(' ')}`;
+    for (const d of members) FAMILY_WORDS.set(d.key, words);
+  }
+  for (const d of FIELDS) {
+    if (FAMILY_WORDS.has(d.key) || !TABLE_GROUPS.has(d.group)) continue;
+    FAMILY_WORDS.set(d.key, FIELDS.filter((x) => x.group === d.group).map((x) => x.label).join(' '));
+  }
+}
+
+/** The words of the table a field's value is printed in (its statement, or its group); null for a value that is not in such a table. */
+export function familyWords(fieldKey: string): string | null {
+  return FAMILY_WORDS.get(fieldKey) ?? null;
+}
+
+/**
+ * The pages sent to the model for one field. Research on extraction from long financial documents
+ * finds that getting the right page in front of the model matters more than anything after it (Han
+ * et al. 2026; Kobeissi and Langlais 2026), and one search often misses it: asked for "Total
+ * assets for the fiscal year ended March 31, 2026", BM25 prefers the running text that uses those
+ * words to the balance sheet, which prints the period as a column date. So up to three searches are
+ * made and merged by reciprocal rank fusion:
+ *   1. the field's label and meaning with the period in words;
+ *   2. the same without the period;
+ *   3. for a value printed in a table with others of its kind, the words of that table (the
+ *      statement's name and line names), counted twice: the page carrying most of them is the
+ *      statement itself.
+ * On the ten cases the page that states the value was among the six sent for 701 of 727 gold
+ * values (96.4%) when no page was known beforehand, against 646 (88.9%) with the first search
+ * alone (docs/EVALUATION.md, section 12).
+ */
+export function findPages(corpus: CaseCorpus, f: Pick<FieldRecord, 'fieldKey' | 'label' | 'period'>, siblings: Pick<FieldRecord, 'candidates'>[], k = 6): { pages: CorpusPage[]; hits: PageHit[] } {
   const def = FIELD_MAP[f.fieldKey];
   // Pages where the same field was read for another period come first: the value for this period is often on the same page.
   const known: CorpusPage[] = [];
@@ -367,8 +416,21 @@ export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, sibling
       const p = c.citation.page ? corpus.page(c.citation.docId, c.citation.page) : undefined;
       if (p && !known.includes(p) && known.length < 2) known.push(p);
     }
-  const query = [f.label, def?.description ?? '', periodWords(f.period)].join(' ');
-  const { pages, hits } = corpus.search(query, opts.k ?? 6, known);
+  const own = `${f.label} ${def?.description ?? ''}`;
+  const depth = Math.max(80, k * 12);
+  const rank = (q: string) => corpus.index.search(expandQuery(q), depth);
+  const rankings = [rank(`${own} ${periodWords(f.period)}`), rank(own)];
+  const weights = [1, 1];
+  const family = familyWords(f.fieldKey);
+  if (family) {
+    rankings.push(rank(family));
+    weights.push(2);
+  }
+  return corpus.select(fuseRanks(rankings, weights).slice(0, k * 4), k, known);
+}
+
+export async function findFieldValue(corpus: CaseCorpus, f: FieldRecord, siblings: FieldRecord[], call: AiCall, opts: { signal?: AbortSignal; k?: number } = {}): Promise<FindResult> {
+  const { pages, hits } = findPages(corpus, f, siblings, opts.k ?? 6);
   if (!pages.length) throw new Error('No public page matches this field. Enter the value by hand with its source.');
   const reply = await call({ system: FIND_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: findPrompt(f) }], signal: opts.signal });
   const lines = answerLines(reply);

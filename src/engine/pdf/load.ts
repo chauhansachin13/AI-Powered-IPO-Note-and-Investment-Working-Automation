@@ -4,6 +4,8 @@ import type { Line, ParsedDocument, ParsedPage } from '../types';
 import { platform, OcrPage } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
 import { assignSections } from './sections';
+import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
+import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
 
 export interface PdfParseOptions {
   /** 'auto' runs OCR on pages without a usable text layer. */
@@ -11,6 +13,12 @@ export interface PdfParseOptions {
   ocrLang?: string; // e.g. 'eng' or 'eng+hin'
   /** Target width in pixels for the OCR render. */
   ocrTargetWidth?: number;
+  /**
+   * 'cloud' reads a scanned page with the platform's cloud OCR when it has one, and with the OCR in
+   * the application when it has none or the cloud call fails. The caller decides whether the
+   * document may leave the machine (parseDocument asks for it only for a PUBLIC document).
+   */
+  ocrEngine?: 'local' | 'cloud';
   maxPages?: number;
   onProgress?: (done: number, total: number, phase: 'text' | 'ocr') => void;
 }
@@ -53,13 +61,29 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     let text = linesToText(lines);
     let source: 'text' | 'ocr' = 'text';
     let ocrConfidence: number | undefined;
+    let ocrEngine: 'local' | 'cloud' | undefined;
     const needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
     if (needsOcr && opts.ocr !== 'off') {
       try {
         const target = opts.ocrTargetWidth ?? 2600;
         const scale = Math.max(1, Math.min(4, target / vp.width));
         const rendered = await pf.renderPage(page, scale);
-        const res = await pf.ocr(rendered.image, opts.ocrLang ?? 'eng');
+        let res: OcrPage | null = null;
+        if (opts.ocrEngine === 'cloud' && pf.cloudOcr) {
+          try {
+            res = await pf.cloudOcr(rendered.image);
+            ocrEngine = 'cloud';
+          } catch (e) {
+            // the page is still read, by the OCR in the application, and the reader is told
+            warnings.push(`Cloud OCR failed on page ${i} (${(e as Error).message}); the page was read by the OCR in the application instead.`);
+          }
+        }
+        if (!res) {
+          const lang = opts.ocrLang ?? 'eng';
+          res = await pf.ocr(rendered.image, lang);
+          ocrEngine = 'local';
+          if (lang === 'eng') res = await rupeeSecondReading(res, rendered.image, warnings, i);
+        }
         lines = ocrToLines(res, scale, vp.height);
         text = linesToText(lines);
         source = 'ocr';
@@ -80,12 +104,34 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       text,
       source,
       ocrConfidence,
+      ...(source === 'ocr' && ocrEngine ? { ocrEngine } : {}),
     });
     page.cleanup?.();
   }
   await pdf.destroy?.();
   const { printedPageIndex, sections } = assignSections(pages);
   return { docId, pages, printedPageIndex, sections, warnings };
+}
+
+/**
+ * The English model cannot print the rupee sign (ocr/rupee.ts). The lines holding an amount that
+ * may start with a misread sign are read again with the Hindi model, which knows the sign, and the
+ * English reading is corrected where the two agree on it. A failure here leaves the first reading
+ * as it is.
+ */
+async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number): Promise<OcrPage> {
+  const pf = platform();
+  if (!pf.keepRegions) return res;
+  const regions = rupeeCheckRegions(res);
+  if (!regions.length) return res;
+  try {
+    // what is left on that image is scattered lines, not a page: read as sparse text
+    const second = await pf.ocr(await pf.keepRegions(image, regions), RUPEE_SECOND_READING_LANG, { layout: 'sparse' });
+    return applyRupeeSecondReading(res, second).page;
+  } catch (e) {
+    warnings.push(`The second OCR reading for rupee signs failed on page ${pageNo}: ${(e as Error).message}`);
+    return res;
+  }
 }
 
 /** Page skew from Tesseract's own line grouping: median least-squares slope of word bottoms. */

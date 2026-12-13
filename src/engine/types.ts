@@ -58,6 +58,8 @@ export interface SourceDocument {
   ingestedBy: string;
   pageCount: number;
   ocrPages: number[];
+  /** Of ocrPages, those read by the cloud OCR service; absent when none was. */
+  cloudOcrPages?: number[];
   hierarchyRank: number; // 1 = highest authority
   retrievedAt?: string | null; // snapshots: when the data was captured
   dataAsOf?: string | null; // snapshots: the time the data refers to
@@ -99,6 +101,8 @@ export interface ParsedPage {
   text: string;
   source: 'text' | 'ocr';
   ocrConfidence?: number;
+  /** Which OCR read the page: the one in the application ('local') or the cloud service. */
+  ocrEngine?: 'local' | 'cloud';
   section?: string | null;
 }
 

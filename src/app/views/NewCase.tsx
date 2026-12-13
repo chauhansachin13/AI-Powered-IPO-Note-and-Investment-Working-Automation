@@ -1,8 +1,10 @@
 // New case: upload the offer documents, filings, snapshots, policy and exposure files, then
 // register, parse (with OCR for scanned pages) and extract them in the browser. Nothing leaves
-// the browser: files and the case are kept in IndexedDB.
+// the browser: files and the case are kept in IndexedDB. The one exception is a choice the analyst
+// makes here: with cloud OCR turned on, the scanned pages of documents classed Public are read by
+// the OCR service of this site (see ../cloudOcr.ts); every other page is still read in the browser.
 
-import { type DragEvent, useState } from 'react';
+import { type DragEvent, useEffect, useState } from 'react';
 import type { Candidate, Confidentiality, DocType, FieldNote, ReviewEvent, SourceDocument, User } from '../../engine/types';
 import type { CaseData } from '../../engine/pipeline';
 import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } from '../../engine/catalog/sources';
@@ -13,6 +15,8 @@ import { DEFAULT_PARAMS, checkParameters } from '../../engine/params';
 import { saveCase, saveFile, savePages } from '../store';
 import { PAGES_FORMAT, type PagesFile, aiReadable, compactPages } from '../../engine/ai/corpus';
 import { ensurePlatform } from '../platform';
+import { cloudOcrAvailable } from '../cloudOcr';
+import { AZURE_READ_NAME } from '../../engine/ocr/azureRead';
 import { Chip, Row } from '../ui';
 import { can } from '../../engine/review/events';
 import { LEVELS } from '../../engine/security/access';
@@ -82,6 +86,18 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const [notAdded, setNotAdded] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [over, setOver] = useState(false);
+  // cloud OCR: offered only where this site has it; off for every new case until turned on
+  const [cloudSite, setCloudSite] = useState(false);
+  const [cloudOcr, setCloudOcr] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void cloudOcrAvailable().then((ok) => {
+      if (live) setCloudSite(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const allowed = can(user.role, 'document-ingested');
   const problems = checkParameters({ appraisalDate: date, amountCrore: amount });
 
@@ -172,6 +188,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         upd(it.key, { state: 'reading' });
         try {
           const parsed = await parseDocument(doc, it.bytes, {
+            cloudOcr: cloudSite && cloudOcr,
             onProgress: (done, total, phase) => upd(it.key, { state: `${phase === 'ocr' ? 'OCR' : 'reading'} page ${done} of ${total}` }),
           });
           upd(it.key, { state: 'extracting' });
@@ -190,10 +207,10 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             if (recs.length) pages.docs[doc.docId] = recs;
           }
           toStore.push([doc.docId, it.bytes]);
-          ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, values: ctx.out.length } });
+          ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, ...(doc.cloudOcrPages?.length ? { cloudOcrPages: doc.cloudOcrPages.length } : {}), values: ctx.out.length } });
           const n = doc.pageCount || 1;
           const unit = doc.mediaType === 'application/pdf' ? 'page' : doc.mediaType.includes('sheet') ? 'sheet' : 'file';
-          upd(it.key, { state: `done: ${ctx.out.length} ${ctx.out.length === 1 ? 'value' : 'values'} from ${n} ${unit}${n === 1 || unit === 'file' ? '' : 's'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR` : ''}` });
+          upd(it.key, { state: `done: ${ctx.out.length} ${ctx.out.length === 1 ? 'value' : 'values'} from ${n} ${unit}${n === 1 || unit === 'file' ? '' : 's'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR${doc.cloudOcrPages?.length ? ` (${doc.cloudOcrPages.length} in the cloud)` : ''}` : ''}` });
         } catch (e) {
           failed.push(it.name);
           upd(it.key, { state: 'failed', error: String((e as Error).message ?? e) });
@@ -303,6 +320,18 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
               </button>
             </div>
             <div className="muted small">PDF, JSON snapshot or XLSX. The type of each file is guessed from its name; check it in the table before you ingest.</div>
+            {cloudSite && (
+              <label className="cloud-ocr">
+                <input type="checkbox" checked={cloudOcr} disabled={busy} onChange={(e) => setCloudOcr(e.target.checked)} />
+                <span>
+                  <span className="cloud-ocr-title">Read scanned pages of public documents with cloud OCR</span>
+                  <span className="muted small">
+                    Off: every page is read in this browser. On: an image of each scanned page of a document classed Public is sent to {AZURE_READ_NAME}, which reads newspaper scans and the rupee sign more accurately; the service deletes its result within 24 hours. Pages of
+                    internal and confidential documents are never sent. Each document's record shows which pages were read this way.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
           <div className="doc-check">
             <div className="doc-check-head">Documents for a full appraisal</div>

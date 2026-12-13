@@ -9,7 +9,15 @@ export function tesseractToOcrPage(data: any, width: number, height: number): Oc
       for (const l of p.lines ?? []) {
         const words: OcrWord[] = (l.words ?? [])
           .filter((w: any) => (w.text ?? '').trim())
-          .map((w: any) => ({ text: w.text, conf: w.confidence ?? 0, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }));
+          .map((w: any) => ({
+            text: w.text,
+            conf: w.confidence ?? 0,
+            x0: w.bbox.x0,
+            y0: w.bbox.y0,
+            x1: w.bbox.x1,
+            y1: w.bbox.y1,
+            ...(Array.isArray(w.symbols) && w.symbols.length ? { symbols: w.symbols.map((c: any) => ({ text: c.text ?? '', conf: c.confidence ?? 0 })) } : {}),
+          }));
         if (!words.length) continue;
         lines.push({
           text: (l.text ?? '').trim(),

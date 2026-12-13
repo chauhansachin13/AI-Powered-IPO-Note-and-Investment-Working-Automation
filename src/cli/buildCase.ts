@@ -74,7 +74,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
       pageText[L.doc.docId] = {};
       for (const p of L.parsed.pages) if (cited.has(p.pageNo)) pageText[L.doc.docId][p.pageNo] = p.text;
     }
-    ev({ type: 'document-ingested', at: ingestedAt, actor: actor(m.createdBy), target: { kind: 'document', id: L.doc.docId }, payload: { fileName: L.doc.fileName, docType: L.doc.docType, sha256: L.doc.checksumSha256, pages: L.doc.pageCount, ocrPages: L.doc.ocrPages.length, values: ctx.out.length } });
+    ev({ type: 'document-ingested', at: ingestedAt, actor: actor(m.createdBy), target: { kind: 'document', id: L.doc.docId }, payload: { fileName: L.doc.fileName, docType: L.doc.docType, sha256: L.doc.checksumSha256, pages: L.doc.pageCount, ocrPages: L.doc.ocrPages.length, ...(L.doc.cloudOcrPages?.length ? { cloudOcrPages: L.doc.cloudOcrPages.length } : {}), values: ctx.out.length } });
     minute = Math.min(29, minute + 1);
   }
   let am = 16;

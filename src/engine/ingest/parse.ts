@@ -5,11 +5,18 @@ import type { ParsedDocument, SourceDocument } from '../types';
 import { parsePdf, PdfParseOptions } from '../pdf/load';
 import { readWorkbook, workbookText } from './workbook';
 import type { Snapshot } from '../extract/snapshot';
+import { AZURE_READ_NAME } from '../ocr/azureRead';
 
 export interface ParseOptions {
   ocr?: PdfParseOptions['ocr'];
   /** Override the OCR language ('eng', 'kan+eng'); null means "do not OCR". */
   ocrLang?: string | null;
+  /**
+   * Read scanned pages with the cloud OCR service where the platform has one. It applies to a
+   * PUBLIC document only: a page of any other document is read by the OCR in the application, so
+   * nothing internal or confidential is sent anywhere.
+   */
+  cloudOcr?: boolean;
   onProgress?: PdfParseOptions['onProgress'];
 }
 
@@ -23,6 +30,16 @@ const LANG_HINTS: [RegExp, string | null, string][] = [
   // so without data for the language the scanned pages are still read with English OCR.
   [/marathi|loksatta|sakal|gujarat|sandesh|tamil|telugu|bengali|anandabazar|malayalam/i, 'eng', 'Regional-language edition: no OCR data for its language is bundled, so scanned pages are read with English OCR and text in the regional script is not read'],
 ];
+
+/** "1, 2, 5" for a few pages; the first and last with a count for many. */
+function listPages(pages: number[]): string {
+  return pages.length <= 12 ? pages.join(', ') : `${pages[0]} to ${pages[pages.length - 1]} (${pages.length} pages)`;
+}
+
+/** Cloud OCR is used only when asked for and only for a document classed PUBLIC. */
+export function cloudOcrAllowed(doc: Pick<SourceDocument, 'confidentiality'>, opts: Pick<ParseOptions, 'cloudOcr'>): boolean {
+  return !!opts.cloudOcr && doc.confidentiality === 'PUBLIC';
+}
 
 export function ocrLanguageFor(fileName: string): { lang: string | null; note: string | null } {
   for (const [re, lang, note] of LANG_HINTS) if (re.test(fileName)) return { lang, note };
@@ -77,10 +94,18 @@ export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts
     const hint = ocrLanguageFor(doc.fileName);
     const lang = opts.ocrLang !== undefined ? opts.ocrLang : hint.lang;
     const ocr = lang === null ? 'off' : opts.ocr ?? 'auto';
-    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', onProgress: opts.onProgress });
+    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', ocrEngine: cloudOcrAllowed(doc, opts) ? 'cloud' : 'local', onProgress: opts.onProgress });
     doc.pageCount = parsed.pages.length;
     doc.ocrPages = parsed.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNo);
-    if (hint.note) parsed.warnings.push(hint.note);
+    const cloudPages = parsed.pages.filter((p) => p.source === 'ocr' && p.ocrEngine === 'cloud').map((p) => p.pageNo);
+    if (cloudPages.length) {
+      doc.cloudOcrPages = cloudPages;
+      // on the record with the document: which pages left the application, and to where
+      parsed.warnings.push(`${cloudPages.length === 1 ? `Page ${cloudPages[0]} was` : `Pages ${listPages(cloudPages)} were`} read by ${AZURE_READ_NAME}, a cloud OCR service: the page image was sent to it. The document is classed PUBLIC.`);
+    } else delete doc.cloudOcrPages;
+    // the note on the OCR language is about the OCR in the application: it does not apply when the
+    // cloud service, which reads every script, read every scanned page
+    if (hint.note && !(cloudPages.length && cloudPages.length === doc.ocrPages.length)) parsed.warnings.push(hint.note);
     const textless = parsed.pages.filter((p) => p.text.replace(/\s/g, '').length < 20).length;
     if (textless && lang === null) parsed.warnings.push(`${textless} of ${parsed.pages.length} pages have no text layer and were not OCR'd.`);
     if (!doc.versionDate) doc.versionDate = dateFromFileName(doc.fileName);

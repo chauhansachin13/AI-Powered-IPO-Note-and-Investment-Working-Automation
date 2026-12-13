@@ -262,7 +262,7 @@ export function buildNote(input: NoteInput): IcNote {
       title: 'Documents used (source hierarchy rank: 1 is highest)',
       columns: ['Document', 'Type', 'Version / data as of', 'Rank', 'Pages (OCR)', 'Confidentiality', 'SHA-256'],
       rows: docs.map((d) => ({
-        cells: [d.title, DOC_TYPE_LABELS[d.docType], d.docType === 'PUBLIC_SNAPSHOT' ? `${fmtDateTime(d.dataAsOf)}; retrieved ${fmtDateTime(d.retrievedAt)}${d.approvalStatus ? `; ${d.approvalStatus}` : ''}` : `${d.versionLabel}${d.versionDate ? `, ${fmtDate(d.versionDate)}` : ''}`, String(d.hierarchyRank), d.pageCount ? `${d.pageCount}${d.ocrPages.length ? ` (${d.ocrPages.length})` : ''}` : '-', d.confidentiality, d.checksumSha256.slice(0, 16)],
+        cells: [d.title, DOC_TYPE_LABELS[d.docType], d.docType === 'PUBLIC_SNAPSHOT' ? `${fmtDateTime(d.dataAsOf)}; retrieved ${fmtDateTime(d.retrievedAt)}${d.approvalStatus ? `; ${d.approvalStatus}` : ''}` : `${d.versionLabel}${d.versionDate ? `, ${fmtDate(d.versionDate)}` : ''}`, String(d.hierarchyRank), d.pageCount ? `${d.pageCount}${d.ocrPages.length ? ` (${d.ocrPages.length}${d.cloudOcrPages?.length ? `, ${d.cloudOcrPages.length} by cloud OCR` : ''})` : ''}` : '-', d.confidentiality, d.checksumSha256.slice(0, 16)],
         refs: [`doc:${d.docId}`],
       })),
     }),

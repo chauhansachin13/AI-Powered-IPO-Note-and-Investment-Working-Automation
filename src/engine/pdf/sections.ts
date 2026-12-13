@@ -1,4 +1,12 @@
 // Table-of-contents parsing and section ranges.
+//
+// A prospectus is read chapter by chapter, so every reader depends on knowing where each chapter
+// starts. The first route is the contents list with the page numbers printed on the pages. When
+// that route cannot be followed (a contents layout or a page-number style not seen before), the
+// chapters are found from their headings on the pages themselves: work on the structure of
+// financial prospectuses (the FinTOC shared tasks, FNP workshop 2019 to 2022) treats a contents
+// list and the titles detected in the body as two views of the same structure, and each can stand
+// in for the other.
 
 import type { ParsedPage, SectionRange } from '../types';
 
@@ -63,6 +71,24 @@ export function pageOffset(pages: ParsedPage[]): number | null {
   return best;
 }
 
+/** Section ranges from their starts, in document order: a section ends just before the next one of the same or a higher level. */
+function ranges(resolved: { title: string; level: number; start: number }[], pageCount: number): SectionRange[] {
+  const out: SectionRange[] = [];
+  for (let i = 0; i < resolved.length; i++) {
+    const e = resolved[i];
+    // the section ends just before the next entry of the same or a higher level
+    let end = pageCount;
+    for (let j = i + 1; j < resolved.length; j++) {
+      if (resolved[j].level <= e.level || e.level === 2) {
+        end = Math.max(e.start, resolved[j].start - (resolved[j].start > e.start ? 1 : 0));
+        break;
+      }
+    }
+    out.push({ title: e.title, startPage: e.start, endPage: Math.min(end, pageCount), level: e.level });
+  }
+  return out;
+}
+
 export function buildSections(pages: ParsedPage[], toc: TocEntry[], index: Record<string, number>): SectionRange[] {
   if (!toc.length) return [];
   const off = pageOffset(pages);
@@ -72,20 +98,193 @@ export function buildSections(pages: ParsedPage[], toc: TocEntry[], index: Recor
       return phys ? { ...e, start: phys } : null;
     })
     .filter((x): x is TocEntry & { start: number } => !!x);
-  const out: SectionRange[] = [];
-  for (let i = 0; i < resolved.length; i++) {
-    const e = resolved[i];
-    // the section ends just before the next entry of the same or a higher level
-    let end = pages.length;
-    for (let j = i + 1; j < resolved.length; j++) {
-      if (resolved[j].level <= e.level || e.level === 2) {
-        end = Math.max(e.start, resolved[j].start - (resolved[j].start > e.start ? 1 : 0));
-        break;
+  return ranges(resolved, pages.length);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chapters from the headings on the pages
+// ---------------------------------------------------------------------------------------------
+
+/** A chapter heading starts on the first or second line of its page (a section title may sit above it). */
+export const HEADING_LINES = 4;
+/** A heading may run over this many lines. */
+const HEADING_SPAN = 3;
+/** A line in capitals at least this long that is not a heading is one that wraps: the next line is its ending, not a heading. */
+const WRAPPED_LINE_CHARS = 45;
+/** Only a long document (a prospectus) is given chapters from its headings. */
+export const HEADINGS_MIN_PAGES = 100;
+/** Fewer headings than this is not a chapter structure. */
+export const HEADINGS_MIN_FOUND = 8;
+
+/** How titles are compared: capitals, punctuation and spacing ignored. */
+export function titleKey(s: string): string {
+  return s
+    .toUpperCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[^A-Z0-9']+/g, ' ')
+    .trim();
+}
+
+const SECTION_LINE = /^SECTION [IVXLC\d]+ \S/;
+
+// Chapter titles of an Indian offer document, in the order the SEBI (ICDR) Regulations lay them
+// out, in the wordings issuers use (offer or issue, singular or plural). Used when the document's
+// own contents list cannot be read; matched against the whole heading line (titleKey form).
+const STANDARD_CHAPTERS: RegExp[] = [
+  /^DEFINITIONS AND ABBREVIATIONS?$/,
+  /^CERTAIN CONVENTIONS\b.{0,120}$/,
+  /^FORWARD LOOKING STATEMENTS?$/,
+  /^SUMMARY OF THE (OFFER|ISSUE) DOCUMENT$/,
+  /^(OFFER|ISSUE) DOCUMENT SUMMARY$/,
+  /^RISK FACTORS?$/,
+  /^THE (OFFER|ISSUE)$/,
+  /^SUMMARY (OF )?(THE )?(RESTATED )?(CONSOLIDATED |STANDALONE )?FINANCIAL (INFORMATION|STATEMENTS?)$/,
+  /^SUMMARY OF CONTINGENT LIABILIT(Y|IES)$/,
+  /^SUMMARY OF RELATED PARTY TRANSACTIONS$/,
+  /^GENERAL INFORMATION$/,
+  /^CAPITAL STRUCTURE$/,
+  /^OBJECTS? OF THE (OFFER|ISSUE)$/,
+  /^BASIS (FOR|OF) (THE )?(OFFER|ISSUE) PRICE$/,
+  /^STATEMENT OF (POSSIBLE )?(SPECIAL )?(DIRECT )?TAX BENEFITS\b.{0,80}$/,
+  /^INDUSTRY OVERVIEW$/,
+  /^(OUR BUSINESS|BUSINESS OVERVIEW)$/,
+  /^KEY (INDUSTRY )?REGULATIONS( AND POLICIES)?( IN INDIA)?$/,
+  /^(OUR )?HISTORY AND (CERTAIN )?(OTHER )?CORPORATE (MATTERS|STRUCTURE)$/,
+  /^OUR MANAGEMENT$/,
+  /^OUR PROMOTERS?( AND)? PROMOTER GROUP$/,
+  /^(OUR )?GROUP (COMPAN(Y|IES)|ENTIT(Y|IES))$/,
+  /^OUR PRINCIPAL SHAREHOLDERS$/,
+  /^OUR SUBSIDIAR(Y|IES)$/,
+  /^DIVIDEND POLICY$/,
+  // not the bare "FINANCIAL INFORMATION": that is the title of the part, and the last line of longer headings
+  /^RESTATED (CONSOLIDATED |STANDALONE )?(SUMMARY )?FINANCIAL (INFORMATION|STATEMENTS?)$/,
+  /^FINANCIAL (INFORMATION|STATEMENTS?) AS RESTATED$/,
+  /^FINANCIAL INFORMATION OF (THE|OUR) COMPANY$/,
+  /^(UNAUDITED )?PRO ?FORMA (CONSOLIDATED |CONDENSED |COMBINED )*FINANCIAL (INFORMATION|STATEMENTS?)$/,
+  /^RELATED PARTY TRANSACTIONS$/,
+  /^OTHER FINANCIAL INFORMATION$/,
+  /^CAPITALI[SZ]ATION STATEMENT$/,
+  /^(CERTIFICATE ON |STATEMENT OF )?FINANCIAL INDEBTEDNESS$/,
+  /^MANAGEMENT('S|S)? DISCUSSION AND ANALYSIS OF\b.{0,80}$/,
+  /^OUTSTANDING LITIGATIONS? AND (OTHER )?MATERIAL DEVELOPMENTS?$/,
+  /^GOVERNMENT AND (OTHER )?(STATUTORY )?APPROVALS$/,
+  /^OTHER REGULATORY AND STATUTORY DISCLOSURES$/,
+  /^TERMS (OF|FOR) THE (OFFER|ISSUE)$/,
+  /^(OFFER|ISSUE) STRUCTURE$/,
+  /^(OFFER|ISSUE) PROCEDURE$/,
+  /^RESTRICTIONS? ON FOREIGN OWNERSHIP OF INDIAN SECURITIES$/,
+  /^(MAIN PROVISIONS OF|DESCRIPTION OF EQUITY SHARES AND TERMS OF) (THE |OUR )?ARTICLES? OF ASSOCIATION\b.{0,40}$/,
+  /^MATERIAL CONTRACTS AND DOCUMENTS FOR INSPECTION$/,
+  /^DECLARATIONS?$/,
+];
+
+const CONTENTS_PAGE = /table of contents?\b|^\s*contents\s*$/im;
+/** A line of the contents list: a title, leader dots and a page number. */
+const CONTENTS_LINE = /(?:\.{2,}|…)\s*\d{1,4}\s*$/;
+
+/** A line that can be (part of) a chapter heading: printed in capitals, with words in it, and not a line of the contents list. */
+function capitals(t: string): boolean {
+  return /[A-Z]{3,}/.test(t) && t === t.toUpperCase() && !CONTENTS_LINE.test(t);
+}
+
+/**
+ * The headings at the top of a page: `levelOf` says whether a line (or two or three lines read as
+ * one, for a heading that wraps) is a title, and at what level. The longest reading is tried first.
+ */
+function headingsAt(p: ParsedPage, levelOf: (key: string, lines: number) => number): { title: string; level: number }[] {
+  const top = p.lines.slice(0, HEADING_LINES + HEADING_SPAN - 1).map((l) => l.text.trim().replace(/\s+/g, ' '));
+  const out: { title: string; level: number }[] = [];
+  let i = 0;
+  while (i < HEADING_LINES && i < top.length) {
+    if (!capitals(top[i])) {
+      i++;
+      continue;
+    }
+    let used = 0;
+    for (let span = Math.min(HEADING_SPAN, top.length - i); span >= 1 && !used; span--) {
+      const part = top.slice(i, i + span);
+      if (!part.every(capitals)) continue;
+      const title = part.join(' ');
+      const level = levelOf(titleKey(title), span);
+      if (level) {
+        out.push({ title, level });
+        used = span;
       }
     }
-    out.push({ title: e.title, startPage: e.start, endPage: Math.min(end, pages.length), level: e.level });
+    if (used) i += used;
+    else if (top[i].length >= WRAPPED_LINE_CHARS) {
+      // a long line that is not a title, and the lines it runs on into
+      i++;
+      while (i < top.length && capitals(top[i])) i++;
+    } else i++;
   }
   return out;
+}
+
+/** Whether the page carries this title as a heading at its top. */
+export function pageStartsWith(p: ParsedPage | undefined, title: string): boolean {
+  if (!p) return false;
+  const want = titleKey(title);
+  return headingsAt(p, (key) => (key === want ? 1 : 0)).length > 0;
+}
+
+/**
+ * Chapters found from the headings printed on the pages: a line in capitals at the top of a page
+ * that is one of the document's own chapter titles (from its contents list, when that could be
+ * read: `toc`) or a standard chapter title of an offer document. The page numbers of the contents
+ * list are not used, so this works when they cannot be matched to the pages. A heading that repeats
+ * the title of the chapter the page is already in (a running header) does not start a new one.
+ */
+export function headingSections(pages: ParsedPage[], toc: TocEntry[]): SectionRange[] {
+  const known = new Map<string, TocEntry>();
+  for (const e of toc) if (!known.has(titleKey(e.title))) known.set(titleKey(e.title), e);
+  const levelOf = (key: string, lines: number): number => {
+    if (known.size) return known.get(key)?.level ?? 0;
+    // "SECTION III - INTRODUCTION" is taken on its own line: the chapter title under it is not part of it
+    if (lines === 1 && SECTION_LINE.test(key)) return 1;
+    return STANDARD_CHAPTERS.some((re) => re.test(key)) ? 2 : 0;
+  };
+  const starts: { title: string; level: number; start: number }[] = [];
+  const current: Record<number, string | null> = { 1: null, 2: null };
+  for (const p of pages) {
+    // the contents list names every chapter, and is not one
+    if (p.pageNo <= 20 && CONTENTS_PAGE.test(p.text)) continue;
+    for (const h of headingsAt(p, levelOf)) {
+      const key = titleKey(h.title);
+      if (current[h.level] === key) continue;
+      current[h.level] = key;
+      if (h.level === 1) current[2] = null;
+      starts.push({ title: h.title, level: h.level, start: p.pageNo });
+    }
+  }
+  return ranges(starts, pages.length);
+}
+
+/**
+ * How the chapters of a document are found. 'auto' is what the application does: the contents list
+ * and printed page numbers, checked against the headings on the pages. The other two are for
+ * testing the second route on documents where the first works: 'headings' takes the titles from the
+ * contents list but ignores its page numbers, 'headings-only' ignores the contents list altogether,
+ * and 'none' finds no chapters (what a reader is left with when neither route works).
+ */
+export type SectionRoute = 'auto' | 'headings' | 'headings-only' | 'none';
+
+/**
+ * The chapters of a document. For a long document the contents route is checked against the pages:
+ * a chapter is confirmed when the page it is said to start on carries its title. When the headings
+ * found on the pages give more than twice as many chapters as the contents route has confirmed
+ * (none at all when the contents list or the page numbers could not be read), the headings are used.
+ */
+export function findSections(pages: ParsedPage[], printedPageIndex: Record<string, number>, route: SectionRoute = 'auto'): SectionRange[] {
+  if (route === 'none') return [];
+  const toc = route === 'headings-only' ? [] : parseToc(pages);
+  if (route !== 'auto') return headingSections(pages, toc);
+  const byContents = buildSections(pages, toc, printedPageIndex);
+  if (pages.length < HEADINGS_MIN_PAGES) return byContents;
+  const confirmed = byContents.filter((s) => pageStartsWith(pages[s.startPage - 1], s.title)).length;
+  if (byContents.length && confirmed * 2 >= byContents.length) return byContents;
+  const byHeadings = headingSections(pages, toc);
+  return byHeadings.length >= HEADINGS_MIN_FOUND && byHeadings.length > confirmed * 2 ? byHeadings : byContents;
 }
 
 export function sectionOf(sections: SectionRange[], page: number): string | null {
@@ -99,9 +298,9 @@ export function sectionOf(sections: SectionRange[], page: number): string | null
  * document is parsed and again when a parse is read back from a cache, so a change to how sections
  * are found applies without parsing (and OCR) again.
  */
-export function assignSections(pages: ParsedPage[]): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
+export function assignSections(pages: ParsedPage[], route: SectionRoute = 'auto'): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
   const printedPageIndex = printedIndex(pages);
-  const sections = buildSections(pages, parseToc(pages), printedPageIndex);
+  const sections = findSections(pages, printedPageIndex, route);
   for (const p of pages) p.section = sectionOf(sections, p.pageNo);
   return { printedPageIndex, sections };
 }

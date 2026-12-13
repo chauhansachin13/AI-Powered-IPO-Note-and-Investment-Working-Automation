@@ -1,6 +1,7 @@
 // Page search for the language model layer: BM25 over the parsed text of every public page.
 // The model sees only the pages this search returns, so what it can cite is known in advance,
-// and the same question always sends the same pages.
+// and the same question always sends the same pages. Several searches for one thing are merged by
+// reciprocal rank fusion (fuseRanks).
 
 const STOP = new Set(
   'a an and are as at be been but by can could do does did for from had has have how if in into is it its of on or our shall should such than that the their them then there these this those to under upon was were what when where which while who whom why will with within would you your'.split(' '),
@@ -88,4 +89,20 @@ export class PageIndex {
       .sort((a, b2) => b2.score - a.score || a.i - b2.i)
       .slice(0, k);
   }
+}
+
+/**
+ * Reciprocal rank fusion (Cormack, Clarke and Büttcher, SIGIR 2009): several rankings of the same
+ * pages merged into one. A page scores weight / (k + rank) in each ranking that lists it, and the
+ * scores are added, so a page placed well by more than one ranking comes first; only the places
+ * count, never the raw scores, which rankings from different queries do not share. k = 60 as in
+ * the paper.
+ */
+export function fuseRanks(rankings: Hit[][], weights: number[] = [], k = 60): Hit[] {
+  const score = new Map<number, number>();
+  rankings.forEach((list, li) => {
+    const w = weights[li] ?? 1;
+    list.forEach((h, rank) => score.set(h.i, (score.get(h.i) ?? 0) + w / (k + rank + 1)));
+  });
+  return [...score.entries()].map(([i, s]) => ({ i, score: s })).sort((a, b) => b.score - a.score || a.i - b.i);
 }

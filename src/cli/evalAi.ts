@@ -13,7 +13,10 @@
 // run that was cut off: each request that has a reply in the file, saved by --replies in an earlier
 // run of the same case and model, is scored from that reply and not sent again; the others are sent),
 // --item <task:item> (send only this request; repeat it for more: "find:cap.preIssueShares",
-// "ask:price band" for the question with those words, "draft:Valuation"; each must name one request).
+// "ask:price band" for the question with those words, "draft:Valuation"; each must name one request),
+// --find-missing (with --case: the Find task looks up every gold value the engine left empty in
+// that case, in place of the fixed sample of fields; this is the lookup used the way an analyst
+// would use it on a new IPO, on the values the rules did not read).
 //
 // It runs the same code the app runs (callClaude, askDocuments, findFieldValue, draftNarrative) on
 // the case's public pages, and scores the answers against the hand-checked gold values:
@@ -215,8 +218,8 @@ async function main() {
     // a case from its manifest: the documents are parsed (or read from the parse cache) and the
     // page file is built the way scripts/prepare-web-case.ts builds it for the app
     if (!/^[a-z0-9-]+$/.test(caseName)) throw new Error(`--case takes a case name such as matangi, not ${caseName}`);
-    if (!CASE_ASK[caseName]) throw new Error(`No questions are set for ${caseName}: add them to CASE_ASK first, from its gold values.`);
-    asks = CASE_ASK[caseName];
+    if (!CASE_ASK[caseName] && (!only || only === 'ask')) throw new Error(`No questions are set for ${caseName}: add them to CASE_ASK first, from its gold values (or run one task with --only find or --only draft).`);
+    asks = CASE_ASK[caseName] ?? [];
     useNodePlatform();
     const built = await buildCaseData(path.join(REPO_ROOT, `data/cases/${caseName}.case.json`), (s) => (s.startsWith('  OCR') ? undefined : console.error(s)));
     data = built.data;
@@ -233,12 +236,24 @@ async function main() {
   const goldOf = (id: string) => gold.fields.find((g) => g.id === id);
   const idx = new AccessIndex(result);
 
+  // --find-missing: every gold value the engine left empty (a table or a list is not looked up)
+  const findMissing = flag('find-missing');
+  if (findMissing && !caseName) throw new Error('--find-missing needs --case <name>');
+  const findIds = findMissing
+    ? gold.fields
+        .filter((g) => {
+          const def = FIELD_MAP[splitFieldId(g.id).key];
+          const f = result.fields[g.id];
+          return !!def && def.unit !== 'TABLE' && def.unit !== 'LIST' && (!f || f.value === null || f.status === 'missing');
+        })
+        .map((g) => g.id)
+    : FIND;
   const findFields: FieldRecord[] = [];
   const notInGold: string[] = [];
   // fields the extractors did not even create (no financial statement period was read, so there is
   // no FY2026 record): built empty, the way the engine builds a missing field, and named in the report
   const builtEmpty: string[] = [];
-  for (const id of FIND) {
+  for (const id of findIds) {
     let f = result.fields[id];
     const { key, period } = splitFieldId(id);
     const def = FIELD_MAP[key];
@@ -394,6 +409,7 @@ async function main() {
   L.push(`# Live model check: ${modelName(model)}, effort ${effort}`);
   L.push('');
   L.push(`Run by \`npm run eval:ai${caseName ? ` -- --case ${caseName}` : ''}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })} against ${host.host}, on ${caseName ? `the public pages of ${data.title}` : "the reference case's public pages"} (${corpus.pages.length} pages), with adaptive thinking at effort ${effort}.`);
+  if (findMissing) L.push('', `Find was asked for every hand-checked value the engine left empty in this case (\`--find-missing\`): ${findFields.length} ${findFields.length === 1 ? 'value' : 'values'}.`);
   if (notInGold.length) L.push('', `Not asked to find, because the case has no such value: ${notInGold.join(', ')}.`);
   if (builtEmpty.length) L.push('', `The extractors did not create these fields at all (no financial statement period was read), so they were asked for as empty fields, built the way the engine builds a missing field: ${builtEmpty.join(', ')}.`);
   if (picked) L.push('', `Only ${picked.size === 1 ? 'this request was' : `these ${picked.size} requests were`} sent (\`--item\`), from the ${plan.length} of a full run: ${[...picked].map((k) => k.replace('\n', ': ')).join('; ')}.`);

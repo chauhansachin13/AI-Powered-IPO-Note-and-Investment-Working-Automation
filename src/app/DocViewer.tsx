@@ -324,7 +324,7 @@ export function DocViewer() {
                 <dt>Pages</dt>
                 <dd>
                   {doc.pageCount}
-                  {doc.ocrPages.length ? ` (OCR on ${doc.ocrPages.length})` : ''}
+                  {doc.ocrPages.length ? ` (OCR on ${doc.ocrPages.length}${doc.cloudOcrPages?.length ? `, ${doc.cloudOcrPages.length} by cloud OCR` : ''})` : ''}
                 </dd>
               </>
             )}

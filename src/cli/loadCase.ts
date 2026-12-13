@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
 import { registerDocument } from '../engine/ingest/registry';
-import { ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
-import { REPO_ROOT, ocrPageSegMode } from './nodePlatform';
+import { cloudOcrAllowed, ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
+import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
-import { assignSections } from '../engine/pdf/sections';
+import { type SectionRoute, assignSections } from '../engine/pdf/sections';
 import { detectPrintedPage } from '../engine/pdf/layout';
 import { textLayerNeedsOcr } from '../engine/pdf/load';
 
@@ -44,8 +44,9 @@ export function readManifest(file: string): CaseManifest {
 }
 
 // Bump when parsing changes so cached parses are recomputed (p4: OCR page segmentation mode set;
-// p5: words Tesseract read twice are dropped, and touching OCR words keep their space).
-export const PARSER_VERSION = 'p5';
+// p5: words Tesseract read twice are dropped, and touching OCR words keep their space; p6: amounts
+// on scanned pages get their rupee sign from a second reading).
+export const PARSER_VERSION = 'p6';
 const CACHE = path.join(REPO_ROOT, '.cache', 'parsed');
 
 export interface LoadedDoc {
@@ -54,6 +55,19 @@ export interface LoadedDoc {
   bytes: Uint8Array;
   manifest: ManifestDoc;
   fromCache: boolean;
+}
+
+/**
+ * VERIIPO_SECTIONS=headings or headings-only: chapters are found from the headings on the pages
+ * and not from the contents list; none: no chapters are found (see findSections). For measuring
+ * what the engine reads when a contents list cannot be followed; not set, the application's own
+ * rule is used.
+ */
+export function sectionRoute(): SectionRoute {
+  const v = process.env.VERIIPO_SECTIONS;
+  if (!v) return 'auto';
+  if (v !== 'headings' && v !== 'headings-only' && v !== 'none') throw new Error('VERIIPO_SECTIONS takes headings, headings-only or none');
+  return v;
 }
 
 export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedAt: string, log = (s: string) => console.error(s)): Promise<LoadedDoc> {
@@ -73,10 +87,18 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   });
   const lang = ocrLanguageFor(doc.fileName).lang ?? 'none';
   const psm = ocrPageSegMode();
-  const key = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}${psm !== OCR_PAGE_SEG_MODE ? `-psm${psm}` : ''}.json`;
-  const cacheFile = path.join(CACHE, key);
+  const localKey = `${PARSER_VERSION}-${doc.checksumSha256.slice(0, 24)}-${lang.replace('+', '_')}${psm !== OCR_PAGE_SEG_MODE ? `-psm${psm}` : ''}`;
+  // VERIIPO_OCR=azure: scanned pages of public documents are read by the cloud service, and that
+  // parse is cached beside the local one. A document already parsed without any OCR page reads the
+  // same either way, so its cached parse is used as it is.
+  const cloud = cloudOcrRequested() && cloudOcrAllowed(doc, { cloudOcr: true }) && lang !== 'none';
+  const localFile = path.join(CACHE, `${localKey}.json`);
+  const read = (f: string) => (!process.env.VERIIPO_NO_CACHE && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
+  const local = cloud ? read(localFile) : null;
+  const noScans = !!local && !(local.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' || textLayerNeedsOcr(p.text));
+  const cacheFile = cloud && !noScans ? path.join(CACHE, `${localKey}-azure.json`) : localFile;
   // VERIIPO_NO_CACHE=1 parses again (the evaluation uses it to time a cold run with OCR)
-  const c = !process.env.VERIIPO_NO_CACHE && fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : null;
+  const c = noScans ? local : read(cacheFile);
   // a cached page read from its text layer that would now be read by OCR (the test for a usable text
   // layer has changed since it was cached): the document is parsed again. A page whose OCR failed is
   // left as cached.
@@ -89,13 +111,14 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again
     for (const p of c.parsed.pages as ParsedPage[]) p.printedPage = detectPrintedPage(p.lines, p.height);
-    Object.assign(c.parsed, assignSections(c.parsed.pages));
+    Object.assign(c.parsed, assignSections(c.parsed.pages, sectionRoute()));
     Object.assign(doc, c.docPatch, { versionDate: m.versionDate ?? c.docPatch.versionDate ?? null });
     return { doc, parsed: c.parsed, bytes, manifest: m, fromCache: true };
   }
   const t0 = Date.now();
   const before = JSON.stringify(doc);
   const parsed = await parseDocument(doc, bytes, {
+    cloudOcr: cloud,
     onProgress: (d, t, phase) => {
       if (phase === 'ocr') log(`  OCR ${doc.fileName}: page ${d}/${t}`);
     },
@@ -107,5 +130,6 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   for (const k of Object.keys(after)) if (JSON.stringify(after[k]) !== JSON.stringify(b[k])) docPatch[k] = after[k];
   fs.mkdirSync(CACHE, { recursive: true });
   fs.writeFileSync(cacheFile, JSON.stringify({ docPatch, parsed }));
+  if (sectionRoute() !== 'auto') Object.assign(parsed, assignSections(parsed.pages, sectionRoute()));
   return { doc, parsed, bytes, manifest: m, fromCache: false };
 }

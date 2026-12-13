@@ -130,7 +130,12 @@ export function Documents() {
                   <td>{d.hierarchyRank}</td>
                   <td>
                     {d.pageCount || '-'}
-                    {d.ocrPages.length ? <div className="muted small">OCR {d.ocrPages.length}</div> : null}
+                    {d.ocrPages.length ? (
+                      <div className="muted small">
+                        OCR {d.ocrPages.length}
+                        {d.cloudOcrPages?.length ? ` (cloud ${d.cloudOcrPages.length})` : ''}
+                      </div>
+                    ) : null}
                   </td>
                   <td>{counts.get(d.docId) ?? 0}</td>
                   <td className="small">
