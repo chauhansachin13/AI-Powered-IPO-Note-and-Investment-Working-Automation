@@ -30,6 +30,7 @@ import type {
   SetAsideCandidate,
   SourceDocument,
   StalenessInfo,
+  FieldNote,
 } from '../types';
 import { FIELDS, FIELD_MAP, fieldId } from '../catalog/fields';
 import { DEFAULT_CONFIDENTIALITY } from '../catalog/sources';
@@ -43,6 +44,8 @@ export interface ResolveInput {
   params: CaseParameters;
   overrides?: Record<string, Override>;
   excludedDocIds?: string[];
+  /** notes of the extractors by document; those marked `absent` make a field with no value not applicable */
+  fieldNotes?: Record<string, FieldNote[]>;
 }
 
 export interface CasePeriods {
@@ -128,7 +131,7 @@ function byAuthority(a: Candidate, b: Candidate): number {
   return a.id < b.id ? -1 : 1;
 }
 
-/** Two figures whose digits differ by one changed, missing or extra digit (8,094.83 and 8,084.83; 81.62 and 8.62). */
+/** Two figures whose digits differ by one changed, missing or extra digit (7,153.46 and 7,143.46; 81.62 and 8.62). */
 export function oneDigitApart(a: FieldValue, b: FieldValue): boolean {
   if (typeof a !== 'number' || typeof b !== 'number' || a === b || Math.sign(a) !== Math.sign(b)) return false;
   const x = String(Math.abs(a));
@@ -376,7 +379,9 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
 
   // an anchor allocation filing in the case (and not set aside) means there is an anchor portion
   const anchorFiled = docs.some((d) => d.docType === 'ANCHOR_ALLOCATION' && !excluded.has(d.docId));
-  applyApplicability(fields, params.board, refMs, anchorFiled);
+  // what a document in use states not to exist
+  const absent = docs.filter((d) => !excluded.has(d.docId)).flatMap((d) => (input.fieldNotes?.[d.docId] ?? []).filter((n) => n.absent));
+  applyApplicability(fields, params.board, refMs, anchorFiled, absent);
   applyStaleness(fields, docMap, refTime);
   return { fields, periods, referenceTime: refTime, docUse };
 }
@@ -390,7 +395,7 @@ function num(fields: Record<string, FieldRecord>, id: string): number | null {
   return typeof v === 'number' ? v : null;
 }
 
-function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number, anchorFiled: boolean) {
+function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number, anchorFiled: boolean, absent: FieldNote[] = []) {
   const openDate = fields['issue.openDate']?.value as string | null;
   const listing = fields['mkt.listingDate'];
   const listed = listing && typeof listing.value === 'string' && toTime(listing.value) <= refMs && listing.status !== 'missing';
@@ -427,6 +432,14 @@ function applyApplicability(fields: Record<string, FieldRecord>, board: Board, r
           if (openDate && Date.parse(`${openDate}T10:00:00+05:30`) > refMs) na = `Bidding opens ${fmtDate(openDate)}, after the appraisal date`;
           break;
       }
+    // no source gives a value, and one states that there is nothing to give
+    if (!na && rec.status === 'missing' && !rec.period) {
+      const stated = absent.find((n) => n.keys.includes(rec.fieldKey));
+      if (stated) {
+        na = stated.text;
+        rec.statedAbsent = true;
+      }
+    }
     if (na) {
       rec.applicability = na;
       if (rec.status === 'missing' || rec.status === 'single-source' || rec.status === 'conflict' || rec.status === 'low-confidence' || rec.status === 'validated') {

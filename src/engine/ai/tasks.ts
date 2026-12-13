@@ -254,7 +254,7 @@ export function findPrompt(f: Pick<FieldRecord, 'label' | 'period' | 'unit' | 'f
     'unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
     'where: the source key and page, and in a few words what the figure refers to',
     '',
-    'After "value:" write only the value as printed (for example "value: 700" or "value: 3,626.48"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
+    'After "value:" write only the value as printed (for example "value: 700" or "value: 4,512.30"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
   ]
     .filter((x) => x !== null)
     .join('\n');

@@ -94,7 +94,7 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
     });
   const live = new Set(docs.map((d) => d.docId));
   const candidates = data.candidates.filter((c) => live.has(c.citation.docId));
-  const resolved = resolveFields({ docs, candidates, params, overrides: state.overrides, excludedDocIds: state.excludedDocIds });
+  const resolved = resolveFields({ docs, candidates, params, overrides: state.overrides, excludedDocIds: state.excludedDocIds, fieldNotes: data.fieldNotes });
   const fields = resolved.fields;
   linkExposure(fields);
   const checks = runCrossChecks(fields, resolved.periods);

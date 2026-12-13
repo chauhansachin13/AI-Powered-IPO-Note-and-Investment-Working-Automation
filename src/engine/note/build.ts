@@ -310,14 +310,22 @@ export function buildNote(input: NoteInput): IcNote {
     const verifiedFacts: NoteItem[] = [];
     const calculatedFacts: NoteItem[] = [];
     const missing: string[] = [];
+    const statedAbsent: Record<string, string[]> = {};
     for (const key of spec.facts) {
       const r = f(key);
       if (!r) continue;
-      if (r.status === 'not-applicable') continue;
+      if (r.status === 'not-applicable') {
+        // a source's own statement that there is nothing to give is shown, once for the fields it covers
+        if (r.statedAbsent && r.applicability) (statedAbsent[r.applicability] ??= []).push(r.label);
+        continue;
+      }
       if (r.status === 'missing') {
         if (FIELD_MAP[key].mandatory === 'optional') continue;
         const fb = FIELD_FALLBACK[key] ? metrics[FIELD_FALLBACK[key]] : null;
+        // a ratio on a negative base (a P/E on a loss per share) is not a gap in the sources
+        const meaningless = fb && fb.status === 'negative-denominator' ? fb.messages.find((m) => /is negative/.test(m)) : null;
         if (fb && fb.status === 'ok' && fb.value !== null) missing.push(`${r.label}: not stated in the sources; shown as a system calculation`);
+        else if (meaningless) missing.push(`${r.label}: not stated in the sources, and not worked out: ${meaningless}`);
         else missing.push(`${r.label} (${FIELD_MAP[key].mandatory}): not available in the sources`);
         continue;
       }
@@ -355,6 +363,7 @@ export function buildNote(input: NoteInput): IcNote {
         sources.push(c);
       }
     }
+    for (const [reason, labels] of Object.entries(statedAbsent)) missing.push(`${labels.join(', ')}: not applicable. ${reason}`);
     const hasContent = verifiedFacts.length + calculatedFacts.length + tbls.length + narrative.length > 0;
     const criticalMissing = missing.filter((m) => /\(critical\)/.test(m)).length;
     const deps = fieldDeps([...verifiedFacts, ...calculatedFacts, ...narrative].flatMap((i) => i.refs).concat(tbls.flatMap((t) => t.rows.flatMap((r) => r.refs ?? []))));

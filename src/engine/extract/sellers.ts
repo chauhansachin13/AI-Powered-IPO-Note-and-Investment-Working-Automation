@@ -65,6 +65,8 @@ export interface CoverSeller {
 }
 
 export interface CoverSellers {
+  /** The page the table goes on to, where it runs over the foot of its first page. */
+  continuedOn?: number;
   rows: CoverSeller[];
   page: ParsedPage;
   lines: Line[];
@@ -78,9 +80,11 @@ const COVER_HEADING = /^DETAILS OF (?:THE )?(?:OFFER FOR SALE\b|(?:(?:PROMOTER|I
 const TYPE_CELL = /^(?:(?:(?:Promoter(?:\s+Group)?|Investor|Other|Corporate|Individual|Institutional)\s+)?Selling(?:\s+Shareholders?)?\b|(?:Promoter(?:\s+Group)?|Investor|Other)$|Shareholders?$)/i;
 const TYPE_WORDS = /^(?:(?:Promoter|Group|Investor|Other|Corporate|Individual|Institutional|Selling|Shareholders?)\s*)+$/i;
 /** the start of the "number of shares offered" text: "Up to 580,000 Equity Shares", "[●] Equity Shares" */
-const SHARES_START = /(?:Up ?to\s+\d[\d,]*|\[\s*[●•]?\s*\])\s*Equity\s+Shares/i;
+const SHARES_START = /(?:Up ?to\s+(?:\d[\d,]*|\[\s*[●•]?\s*\])|\[\s*[●•]?\s*\])\s*Equity\s+Shares/i;
+/** a cell that ends in words of the "type" column after other text: "Northlight Capital Private Promoter" */
+const TYPE_TAIL = /^(.*?\S)\s+((?:(?:Promoter|Group|Investor|Other|Corporate|Individual|Institutional|Selling|Shareholders?)\s*)+)$/i;
 /** a cell made only of the words of the table's column headings */
-const COVER_HEADING_CELL = /^[\s/().,*#^@&$†‡₹\d]*(?:(?:name|of|the|selling|shareholders?|type|category|number|no|sr|equity|shares?|offered|amount|aggregate|weighted|average|cost|acquisition|per|in|face|value|million|crores?|lakhs?|rs|and)[\s/().,*#^@&$†‡₹\d]*)*$/i;
+const COVER_HEADING_CELL = /^[\s/().,*#^@&$†‡₹\d]*(?:(?:name|of|the|selling|shareholders?|type|category|maximum|number|no|sr|equity|shares?|offered|amount|aggregate|weighted|average|cost|acquisition|per|in|face|value|each|million|crores?|lakhs?|rs|and)[\s/().,*#^@&$†‡₹\d]*)*$/i;
 
 function categoryOf(type: string): string {
   if (/Promoter\s+Group/i.test(type)) return 'Promoter group';
@@ -99,10 +103,13 @@ function categoryOf(type: string): string {
  * count is left blank) and cost of acquisition. Null when the cover has no such table, or says it
  * is not applicable.
  */
+/** A line that is only a footnote mark: the raised mark of a name, or the start of a footnote. */
+const LONE_MARK = new RegExp(String.raw`^${MARK}+$`);
+
 export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
   for (let pi = 0; pi < pages.length; pi++) {
     const page = pages[pi];
-    const L = page.lines;
+    let L = page.lines;
     const h = L.findIndex((l) => COVER_HEADING.test(l.text.trim()));
     if (h < 0) continue;
     if (/NOT APPLICABLE/i.test(`${L[h].text} ${L[h + 1]?.text ?? ''}`)) return null;
@@ -127,6 +134,21 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
     const shareStarts = scan.flatMap((ln) => ln.cells.filter((c) => SHARES_START.test(c.text) && SHARES_START.exec(c.text)!.index === 0).map((c) => c.x0));
     const midLeft = typeStarts.length ? Math.min(...typeStarts) : shareStarts.length ? Math.min(...shareStarts) : null;
     if (midLeft === null) return null;
+    // A name that runs up to the type column comes out as one cell with the first words of the type
+    // ("Northlight Capital Private Promoter" over "Limited" and "Selling Shareholder"). Where other
+    // rows show where the type column starts, such a cell is cut back into its two parts.
+    if (typeStarts.length) {
+      const straddles = (c: { x0: number; x1: number; text: string }) => c.x0 < midLeft - 10 && c.x1 > midLeft + 4 && TYPE_TAIL.test(c.text.trim());
+      L = L.map((ln, i) => {
+        if (i <= h || !ln.cells.some(straddles)) return ln;
+        const cells = ln.cells.flatMap((c) => {
+          if (!straddles(c)) return [c];
+          const m = TYPE_TAIL.exec(c.text.trim())!;
+          return [{ ...c, text: m[1], x1: midLeft - 2 }, { ...c, text: m[2].trim(), x0: midLeft }];
+        });
+        return { ...ln, cells };
+      });
+    }
     const nameRight = midLeft - 1;
     const sharesX = shareStarts.length ? Math.min(...shareStarts) : Infinity;
     const isName = (c: { x1: number }) => c.x1 <= nameRight;
@@ -138,8 +160,28 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
       if (ln.cells.length === 1 && t.length > 90) return true;
       return ln.cells.length === 1 && !isName(ln.cells[0]) && t === t.toUpperCase() && t.split(/\s+/).length >= 3 && /[A-Z]{3}/.test(t);
     };
-    let end = first + 1;
-    while (end < L.length && end < first + 60 && !isEnd(L[end])) end++;
+    // a mark on a line of its own just above a row's figure line is the raised mark of that row's
+    // name ("*" over "JV4 Investor Selling Shareholder Up to ..."), not the start of the footnotes
+    const raisedMark = (lines: Line[], i: number) => LONE_MARK.test(lines[i].text.trim()) && i + 1 < lines.length && isValue(lines[i + 1]);
+    const endOf = (lines: Line[], from: number, limit: number) => {
+      let e = from;
+      while (e < lines.length && e < limit && !(isEnd(lines[e]) && !raisedMark(lines, e))) e++;
+      return e;
+    };
+    let end = endOf(L, first + 1, first + 60);
+    // A table that runs to the foot of the page goes on at the top of the next one, down to its
+    // footnotes: those lines are read as part of it, placed under the last line of this page.
+    const ownLines = L.length;
+    const next = pages[pi + 1]?.lines ?? [];
+    if (end === L.length && next.length) {
+      const stop = endOf(next, 0, 60);
+      if (next.slice(0, Math.min(stop, 4)).some(isValue)) {
+        const gap = L.length > 1 ? Math.max(8, Math.abs(L[L.length - 2].y - L[L.length - 1].y)) : 11;
+        const shift = next[0].y - (L[L.length - 1].y - gap);
+        L = [...L, ...next.slice(0, stop).map((l) => ({ ...l, y: l.y - shift }))];
+        end = L.length;
+      }
+    }
 
     // lines of the first row's own text above its figure line (the rest above it is column headings)
     let top = first;
@@ -149,7 +191,7 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
     for (let i = first; i < end; i++) if (isValue(L[i])) values.push(i);
     const textLines = (a: number, b: number) => {
       const out: number[] = [];
-      for (let i = a; i < b; i++) if (!values.includes(i)) out.push(i);
+      for (let i = a; i < b; i++) if (!values.includes(i) && !raisedMark(L, i)) out.push(i);
       return out;
     };
     const mid = (i: number) => {
@@ -208,8 +250,17 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
     if (rows.some((r) => !TYPE_WORDS.test(r.type))) doubts.push('The type of a selling shareholder on the cover table did not read as a type; its name may be cut short');
 
     // "For the complete list of the Selling Shareholders and their details, see ..."
-    const after = [...L.slice(end), ...(pages[pi + 1]?.lines.slice(0, 6) ?? [])].map((l) => l.text).join(' ');
-    return { rows, page, lines: L.slice(Math.min(top, first), end), partial: /complete list of (?:the )?selling shareholders/i.test(after), doubts };
+    const continued = L.length > ownLines;
+    const after = (continued ? next.slice(L.length - ownLines, L.length - ownLines + 12) : [...L.slice(end), ...next.slice(0, 6)]).map((l) => l.text).join(' ');
+    return {
+      rows,
+      page,
+      // the lines on the page of the heading (the place the value is cited at)
+      lines: L.slice(Math.min(top, first), Math.min(end, ownLines)),
+      partial: /complete list of (?:the )?selling shareholders/i.test(after),
+      doubts,
+      ...(continued ? { continuedOn: pages[pi + 1].pageNo } : {}),
+    };
   }
   return null;
 }

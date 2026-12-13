@@ -2,10 +2,11 @@
 
 import type { ParsedPage } from '../types';
 import { LIST_MARKER, readTables, Table, TRow } from '../pdf/tables';
-import { LabelSpec, matchLabel, norm } from '../util/text';
+import { LabelSpec, matchLabel, norm, tokens } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { findDates } from '../util/dates';
 import { Period, periodFromKey } from '../catalog/periods';
+import { fieldDef } from '../catalog/fields';
 import { add, confidenceForPage, ExtractContext, noteUnread } from './common';
 
 export type Statement = 'BS' | 'PL' | 'CF' | 'KPI';
@@ -604,6 +605,13 @@ const KPI_RULES: KpiRule[] = [
   { key: 'fin.totalBorrowings', spec: { any: ['total borrowings'] } },
 ];
 
+/**
+ * Words that make a measure another measure: "Adjusted EBITDA", "Operating EBITDA", "Cash PAT",
+ * "EBITDA before exceptional items", "Pre-Ind AS 116 EBITDA". A row labelled so is never read as
+ * the plain measure, whether or not the table also prints the plain one.
+ */
+const QUALIFIED_MEASURE = /\b(?:adjusted|adj|operating|normali[sz]ed|core|cash|excluding|excl|before|without|segment|(?:pre|post)[\s-]*ind[\s-]*as)\b/i;
+
 /** Strip unit words that sit in the label zone of KPI tables ("₹ million", "%", "Times"). */
 function kpiLabel(label: string): { label: string; scale: MoneyScale | null; pct: boolean; money: boolean } {
   let scale: MoneyScale | null = null;
@@ -628,20 +636,25 @@ function kpiLabel(label: string): { label: string; scale: MoneyScale | null; pct
     .replace(/\btimes\s*$/i, ' ')
     .replace(/(^|\s)%(?=\s|$)/g, ' ')
     .replace(/([A-Za-z])%(?=\s|$)/g, '$1') // "ROCE%"
+    .replace(/\(\s*\)/g, ' ') // the brackets a unit was taken out of: "EBITDA ( )"
     .replace(/\s+/g, ' ')
     .trim();
   return { label: clean, scale, pct, money };
 }
 
-export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[]): number {
+export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[], knownPeriods?: Set<string>): number {
   let n = 0;
+  // Where the periods of the financial statements are known, only those columns are read: a column
+  // whose heading reads as some other period (a date from the sentence above the table, say) is
+  // left alone and never filed under a period the company does not report.
+  const reported = (t: Table): Table => (knownPeriods?.size ? { ...t, columns: t.columns.map((c) => (c.period && !knownPeriods.has(c.period.key) ? { ...c, period: null } : c)) } : t);
   // the first KPI table read (later tables compare peers); its continuation on the next page counts
   let first: { pageNo: number; table: Table } | null = null;
   for (const page of pages) {
     if (first && page.pageNo > first.pageNo + 1) break;
     if (!first && !/key performance indicators|\bKPIs?\b/i.test(page.text)) continue;
     for (const raw of readTables(page)) {
-      let t = raw;
+      let t = reported(raw);
       if (first) {
         // carried over to the next page: no header row of its own, the same columns
         if (page.pageNo !== first.pageNo + 1 || t.columns.some((c) => c.period) || !sameColumns(first.table, t)) continue;
@@ -654,6 +667,68 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[]): numbe
       const got = kpiRows(ctx, page, t, !!first);
       if (got && !first) first = { pageNo: page.pageNo, table: t };
       n += got;
+    }
+  }
+  return n;
+}
+
+const PLAIN_MEASURES: { key: string; target: string; pct: boolean }[] = [
+  { key: 'kpi.ebitda', target: 'ebitda', pct: false },
+  { key: 'kpi.ebitdaMargin', target: 'ebitda margin', pct: true },
+];
+
+/**
+ * EBITDA and the EBITDA margin from the accounting ratios of "Other Financial Information", for the
+ * periods the key performance indicators table gave none for (a company whose own indicators are
+ * "Adjusted EBITDA" still prints the plain measure here). Only a row labelled with the measure
+ * alone is read ("EBITDA (6)", "EBITDA Margin % (M) = (E)/(L)"): never "Adjusted EBITDA" or
+ * "EBITDA (excluding other income)". The first table that prints the row is read.
+ */
+export function extractPlainEbitda(ctx: ExtractContext, pages: ParsedPage[], knownPeriods: Set<string>): number {
+  let n = 0;
+  const have = (key: string, period: string) => ctx.out.some((c) => c.fieldKey === key && c.period === period);
+  for (const m of PLAIN_MEASURES) {
+    const want = new Set(tokens(m.target));
+    const done = new Set<string>();
+    for (const page of pages) {
+      for (const t of readTables(page)) {
+        const rows = t.rows
+          .map((r) => ({ r, k: kpiLabel(r.label) }))
+          .filter((x) => (m.pct ? !x.k.money : !x.k.pct))
+          .filter((x) => {
+            const got = new Set(tokens(x.k.label));
+            return got.size === want.size && [...want].every((w) => got.has(w));
+          });
+        if (rows.length !== 1) continue;
+        const { r, k } = rows[0];
+        const scale = m.pct ? null : k.scale ?? t.scale;
+        if (!m.pct && !scale) continue;
+        t.columns.forEach((col, ci) => {
+          if (!col.period || !knownPeriods.has(col.period.key) || done.has(col.period.key) || have(m.key, col.period.key)) return;
+          const cell = r.values[ci];
+          if (!cell || cell.parsed.value === null) return;
+          // a margin is printed as a percentage; a bare number in its row is something else
+          if (m.pct && !/%/.test(`${cell.text} ${r.label}`)) return;
+          const v = cell.parsed.value;
+          add(ctx, m.key, scale ? shiftDecimal(v, SCALE_EXP[scale]) : v, {
+            period: col.period.key,
+            raw: cell.text,
+            page,
+            excerpt: `${k.label} — ${col.period.kind === 'FY' ? 'FY ended' : `${col.period.months}M ended`} ${col.period.endDate}: ${cell.text}${scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
+            bbox: [r.x0, r.y - 2, r.x1, r.yTop],
+            locator: 'Other Financial Information: accounting ratios',
+            confidence: confidenceForPage(page, 0.95),
+            method: 'table',
+            precision: scale ? shiftDecimal(Math.pow(10, -cell.parsed.decimals), SCALE_EXP[scale]) : Math.pow(10, -cell.parsed.decimals),
+            notes: [
+              `Read from "Other Financial Information": the key performance indicators table gives no plain ${m.pct ? 'EBITDA margin' : 'EBITDA'} for this period.`,
+              ...(/\*/.test(cell.text) ? ['Not annualised (stub period)'] : []),
+            ],
+          });
+          done.add(col.period.key);
+          n++;
+        });
+      }
     }
   }
   return n;
@@ -673,14 +748,20 @@ function kpiRows(ctx: ExtractContext, page: ParsedPage, t: Table, continued: boo
   let n = 0;
   for (const rule of KPI_RULES) {
     const isMoney = !rule.pct && rule.key !== 'kpi.workingCapitalDays' && rule.key !== 'kpi.fixedAssetTurnover';
-    const match = t.rows
+    const matches = t.rows
       .map((r) => ({ r, k: kpiLabel(r.label) }))
       // a percentage row never fills an amount, and an amount row never fills a percentage
       .filter((x) => (rule.pct ? !x.k.money : !(isMoney && x.k.pct)))
       .map((x) => ({ ...x, s: matchLabel(x.k.label, rule.spec) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s)[0];
-    if (!match) continue;
+      .sort((a, b) => b.s - a.s);
+    // an adjusted, operating or cash measure is another measure than the plain one
+    const match = matches.find((x) => !QUALIFIED_MEASURE.test(x.k.label));
+    if (!match) {
+      if (matches.length)
+        noteUnread(ctx, [rule.key], `${fieldDef(rule.key).label}: the key performance indicators table on page ${page.pageNo} prints "${matches[0].k.label}", a measure of its own and not the plain one; not read.`);
+      continue;
+    }
     // the unit printed with the row, else the table's "(₹ in million)" note
     const scale = match.k.scale ?? (isMoney ? t.scale : null);
     t.columns.forEach((col, ci) => {

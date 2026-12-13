@@ -1,0 +1,529 @@
+{
+ "caseId": "social-worth-technologies-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-12-09",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round F, written before any engine was run on it, and after the engine changes it tests were committed as fb68133). Each value was read from the page named (PDF page numbers) with readers separate from the engine's (pypdf and pdfplumber for text, PDFium page images for scans). Money is in rupees, percentages are percent numbers. 'accept' lists other readings that are also correct. The field list is the one used for round E; values this prospectus does not state are left out: the company has no identifiable promoter (no promoter holding), it is a lender (no inventories), and it reports no EBITDA margin, PAT margin or ROCE. The offer for sale is fixed in shares and is a normal value here. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Social Worth Technologies Limited",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "SOCIAL WORTH TECHNOLOGIES LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U72200PN2015PLC157014",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Corporate Identity Number: U72200PN2015PLC157014"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-12-04",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "RED HERRING PROSPECTUS Dated: December 4, 2026"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 5,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Face Value Rs. 5 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 170,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 170 to Rs. 179 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 179,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 170 to Rs. 179 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 83,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Lot size 83 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.employeeDiscount",
+   "value": 17,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Discount of Rs. 17/- per Equity Share is being offered to Eligible Employees"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-12-09",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "ANCHOR INVESTOR BIDDING DATE Wednesday, December 9, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-12-10",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "BID/OFFER OPENS ON Thursday, December 10, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-12-14",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 2,
+   "evidence": "BID/OFFER CLOSES ON Monday, December 14, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 50,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not more than 50% of the Net Offer shall be available for allocation on a proportionate basis to Qualified Institutional Buyers"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 15% of the Net Offer shall be available for allocation to Non-Institutional Bidders"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 35,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 3,
+   "evidence": "not less than 35% of the Net Offer shall be available for allocation to Retail Individual Bidders"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 37340400,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 1,
+   "evidence": "Offer for Sale: Up to 37,340,400 Equity Shares of face value of 5 each (the same at either end of the price band)"
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 14183930000,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Cap Price of 179: 79,263,290 shares, 14,183.93 (in million)"
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 13847870000,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Floor Price of 170: 81,484,189 shares, 13,847.87 (in million)"
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue MUFG Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "Kotak Mahindra Capital Company Limited",
+    "Axis Capital Limited",
+    "DAM Capital Advisors Limited",
+    "JM Financial Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Managers Kotak Mahindra Capital Company Limited, Axis Capital Limited, DAM Capital Advisors Limited and JM Financial Limited"
+  },
+  {
+   "id": "rating.longTerm",
+   "value": "A",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 57,
+   "evidence": "The Company has no rating of its own; its Material Subsidiary received, in October and November 2026, A (Stable) from CARE Edge, A (Stable) from India Ratings, A (Stable) from CRISIL Ratings and A+ (Stable) from Acuite. The table above it (A- (Stable), Fiscal 2026) is the earlier rating",
+   "accept": [
+    "A+"
+   ]
+  },
+  {
+   "id": "rating.outlook",
+   "value": "Stable",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 57,
+   "evidence": "A (Stable) from CARE Edge for its long-term bank facilities and non-convertible debentures"
+  },
+  {
+   "id": "rating.agency",
+   "value": "CARE Ratings Limited",
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 57,
+   "evidence": "CARE Edge; also India Ratings, CRISIL Ratings and Acuite (each gave a long-term rating in October and November 2026)",
+   "accept": [
+    "CARE Edge",
+    "CARE Ratings",
+    "CARE",
+    "India Ratings",
+    "India Ratings and Research",
+    "CRISIL Ratings",
+    "Crisil Ratings",
+    "CRISIL",
+    "CRISIL Ratings Limited",
+    "Acuite",
+    "Acuité",
+    "Acuité Ratings and Research Limited"
+   ]
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 338011908,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 103,
+   "evidence": "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL BEFORE THE OFFER 338,011,908 Equity Shares of face value of 5 each"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 7718630000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Total revenue from operations 7,718.63"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 12089400000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Total revenue from operations 12,089.40"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 15845480000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Total revenue from operations 15,845.48"
+  },
+  {
+   "id": "fin.revenue@6M2026-09",
+   "value": 11015390000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Total revenue from operations 11,015.39 (six months ended September 30, 2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 16014690000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(III) Total income (I + II) 16,014.69"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 2882760000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Finance costs 2,882.76"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 65100000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Depreciation and amortisation expenses 65.10"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": 1565510000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(VII) Restated profit before tax (V - VI) 1,565.51"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": 3529890000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(VII) Restated profit before tax (V - VI) 3,529.89 (before the exceptional item of 333.60: 3,863.49)"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": 1012480000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(IX) Restated profit for the period/year 1,012.48"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": 1137320000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(IX) Restated profit for the period/year 1,137.32"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": 2574650000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(IX) Restated profit for the period/year 2,574.65"
+  },
+  {
+   "id": "fin.pat@6M2026-09",
+   "value": 2245890000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "(IX) Restated profit for the period/year 2,245.89"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": 8.6,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Basic (INR) 8.60"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": 8.05,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 318,
+   "evidence": "Diluted (INR) 8.05"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 60807420000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Total assets 60,807.42"
+  },
+  {
+   "id": "fin.totalAssets@6M2026-09",
+   "value": 71895370000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Total assets 71,895.37"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 21858110000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Total equity 21,858.11"
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 16704050000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Non-current liabilities: Borrowings 16,704.05"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 18829650000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Current liabilities: Borrowings 18,829.65"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 384360000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Trade receivables 384.36"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 4352640000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 317,
+   "evidence": "Cash and cash equivalents 4,352.64 (bank balances other than cash and cash equivalents: 545.49)",
+   "accept": [
+    4898130000
+   ]
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": -9466750000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 319,
+   "evidence": "Net cash flow used in operating activities (A) (9,466.75)"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": -8724650000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 319,
+   "evidence": "Net cash flow used in operating activities (A) (8,724.65)"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": -17189780000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 319,
+   "evidence": "Net cash flow used in operating activities (A) (17,189.78)"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": 739940000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 319,
+   "evidence": "Net cash flow generated from/ (used in) investing activities (B) 739.94"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": 6477750000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 396,
+   "evidence": "EBITDA 6,477.75 (Adjusted EBITDA, before the exceptional item: 6,811.35)"
+  },
+  {
+   "id": "kpi.ebitda@6M2026-09",
+   "value": 5213500000,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 396,
+   "evidence": "EBITDA 5,213.50"
+  },
+  {
+   "id": "val.peAtCap",
+   "value": 22.24,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "P/E based on diluted EPS for Fiscal 2026 at the upper end of the price band (cap price) is 22.24 times"
+  },
+  {
+   "id": "val.peAtFloor",
+   "value": 21.12,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "and at the lower end of the price band (floor price) is 21.12 times"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": 11.95,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 174,
+   "evidence": "Return on Net Worth: Weighted Average 11.95%"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": 6.23,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 173,
+   "evidence": "Weighted Average 6.23 5.86"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": 5.86,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 173,
+   "evidence": "Weighted Average 6.23 5.86"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 68.0,
+   "file": "Social Worth Technologies Limited_RHP.pdf",
+   "page": 174,
+   "evidence": "Net Asset Value per Share: As on March 31, 2026 68.00"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 68008330000,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Post Offer Market Cap at Cap Price: 379,934,798 shares, 68,008.33 (in million)"
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 64966470000,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Post Offer Market Cap at Floor Price: 382,155,697 shares, 64,966.47 (in million)"
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-12-09",
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 1,
+   "evidence": "Date: December 9, 2026; IPO Committee meeting held on December 9, 2026"
+  },
+  {
+   "id": "anchor.price",
+   "value": 179,
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor Allocation Price of 179/- per Equity Share"
+  },
+  {
+   "id": "anchor.shares",
+   "value": 23704912,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 1,
+   "evidence": "Anchor Allocation portion of 2,37,04,912 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 4243179248,
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 2,
+   "evidence": "Total 23,704,912 100.00% 4,24,31,79,248"
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 31,
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 2,
+   "evidence": "thirty-one anchor investors listed (S. No. 1 to 31)"
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 9342536,
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 2,
+   "evidence": "9,342,536 Equity Shares (i.e. 39.41% of the total allocation to Anchor Investors) were allocated to 9 domestic Mutual Funds applying through 14 schemes"
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 39.41,
+   "file": "Anchor Allocation - SE Intimation Letter_signed.pdf",
+   "page": 2,
+   "evidence": "9,342,536 Equity Shares (i.e. 39.41% of the total allocation to Anchor Investors)"
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 79263290,
+   "atFloor": 81484189,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Total Offer Size 79,263,290 (cap) / 81,484,189 (floor)"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "atCap": 41922890,
+   "atFloor": 44143789,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Fresh Issue 41,922,890 (cap) / 44,143,789 (floor), counting the Employee Reservation Portion at its discount"
+  },
+  {
+   "id": "issue.employeeReservationShares",
+   "atCap": 246913,
+   "atFloor": 261437,
+   "file": "POSTANCHOR_PARAMETERS_FIBE.pdf",
+   "page": 2,
+   "evidence": "Eligible Employee: up to 2,61,437 Equity Shares at the lower end of the price band; the figure at the cap is not printed and is worked out here (40.00 million / (179 - 17))"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "atCap": 379934798,
+   "atFloor": 382155697,
+   "file": "Social Worth Technologies Limited_ Price Band.pdf",
+   "page": 1,
+   "evidence": "Post Offer 379,934,798 (cap) / 382,155,697 (floor)"
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 // physical page, printed page, section and the excerpt it was read from. Figures the RHP leaves
 // blank ([●]) are never filled in here: they come from later filings (price band ad, anchor letter).
 
-import type { Line, ParsedPage, TableValue } from '../types';
+import type { Line, ParsedDocument, ParsedPage, TableValue } from '../types';
 import { checkWeekdayDate, parseDate } from '../util/dates';
 import { cleanProse, splitSentences, titleCase } from '../util/text';
 import { MoneyScale, parseNumber } from '../util/numbers';
@@ -17,6 +17,7 @@ import {
   isWholeGroupedNumber,
   lineBox,
   money,
+  noteAbsent,
   noteUnread,
   pagesIn,
   search,
@@ -26,7 +27,7 @@ import {
 import { BlockPart, PeerTable, readPeerTable } from './peers';
 import { readProceedsTable } from './proceeds';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
-import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractStatementRows, readStatementTables } from './statements';
+import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractPlainEbitda, extractStatementRows, readStatementTables } from './statements';
 
 const sec = (re: RegExp) => ({ section: re });
 const COVER = { from: 1, to: 5 };
@@ -81,7 +82,7 @@ interface ColumnNames {
 /**
  * Names in the first column of a cover table (lead managers, registrar): the cells that end left of
  * the "Contact person" column, in reading order, split after each "Limited" / "Ltd". A name that
- * wraps onto two lines ("Motilal Oswal Investment" / "Advisors Limited") is joined back, and a
+ * wraps onto two lines ("Northlight Capital Investment" / "Advisors Limited") is joined back, and a
  * "(Formerly ...)" note is dropped.
  */
 /**
@@ -218,7 +219,7 @@ function programmeBoxDate(ctx: ExtractContext, label: RegExp): { iso: string; te
 }
 
 /** A cell made only of the words used in cover-page column headings. */
-const COLUMN_HEADING = /^(?:(?:NAME|LOGO|CONTACT|PERSONS?|PERSON\(S\)|TELEPHONE|E-?MAIL|ADDRESS|WEBSITE|AND|OF|THE|BOOK|RUNNING|LEAD|MANAGERS?|REGISTRAR|TO|OFFER|ISSUE|DETAILS)[\s/&,]*)+$/i;
+const COLUMN_HEADING = /^(?:(?:NAME|LOGO|CONTACT|PERSONS?|PERSON\(S\)|TELEPHONE|E-?MAIL|ADDRESS|WEBSITE|AND|OF|THE|BOOK|RUNNING|LEAD|MANAGERS?|BRLMS?|REGISTRAR|TO|OFFER|ISSUE|DETAILS)[\s/&,]*)+$/i;
 
 function coverNameColumn(ctx: ExtractContext, title: RegExp, until: RegExp): ColumnNames | null {
   for (const page of pagesIn(ctx.parsed, COVER)) {
@@ -239,9 +240,19 @@ function coverNameColumn(ctx: ExtractContext, title: RegExp, until: RegExp): Col
       }
       // a heading wrapped round the CONTACT cell ("CONTACT" / "NAME AND LOGO OF ..." / "PERSON(S)")
       if (ln.cells.every((x) => COLUMN_HEADING.test(x.text.trim()))) continue;
-      const left = ln.cells.filter((x) => x.x1 < contactX! - 1);
+      const left: string[] = [];
+      for (const x of ln.cells) {
+        if (x.x1 < contactX - 1) left.push(x.text);
+        else if (x.x0 < contactX - 20) {
+          // cells run together where the gap between the columns is narrow ("Alpha Capital Limited
+          // Asha Rao / Ravi Kumar Tel: ..."): the name is the words up to the company suffix, when
+          // that part of the cell lies in the name column by the cell's average character width
+          const m = /^(.*?\b(?:Limited|Ltd\.?))(?=\s|$)/i.exec(x.text);
+          if (m && x.x0 + (m[1].length / x.text.length) * (x.x1 - x.x0) < contactX + 4) left.push(m[1]);
+        }
+      }
       if (!left.length) continue;
-      parts.push(left.map((x) => x.text).join(' '));
+      parts.push(left.join(' '));
       used.push(ln);
     }
     if (contactX === null || !parts.length) continue;
@@ -256,16 +267,51 @@ function coverNameColumn(ctx: ExtractContext, title: RegExp, until: RegExp): Col
   return null;
 }
 
-function addColumnHit(ctx: ExtractContext, key: string, value: string | string[], col: ColumnNames, what: string) {
+function addColumnHit(ctx: ExtractContext, key: string, value: string | string[], col: ColumnNames, what: string, doubt: string | null = null) {
   add(ctx, key, value, {
     raw: Array.isArray(value) ? value.join('; ') : value,
     page: col.page,
     excerpt: `${what}: ${Array.isArray(value) ? value.join('; ') : value}`,
     bbox: lineBox(col.lines),
     locator: `Cover page: ${what.toLowerCase()}`,
-    confidence: confidenceForPage(col.page, 0.94),
+    // a doubt about the reading is the reviewer's to settle before the list is used
+    confidence: doubt ? 0.6 : confidenceForPage(col.page, 0.94),
     method: 'table',
+    notes: doubt ? [doubt] : undefined,
   });
+}
+
+/**
+ * How many book running lead managers the definitions name: "Book running lead managers to the
+ * Offer, namely, A, B Capital, C and D". Null where no such sentence is found.
+ */
+export function namedLeadManagers(P: ParsedDocument): number | null {
+  const h = firstFlat(P, /book running lead managers? to the (?:Offer|Issue),? (?:namely|being|i\.e\.),?\s+([A-Z][^.;:“”"]{2,300}?)(?=\s*(?:\.|;|$|[“"]|Financial\s*$))/i, sec(/DEFINITIONS/i));
+  if (!h) return null;
+  const list = h.match[1].replace(/\s+/g, ' ').trim();
+  // one manager only: no list to count
+  const parts = list.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+  return parts.length >= 1 && parts.every((x) => /^[A-Z]/.test(x) && x.split(' ').length <= 8) ? parts.length : null;
+}
+
+/**
+ * A company run by its managers, with no promoter. Its cover says so where the promoters' names
+ * would stand ("OUR COMPANY DOES NOT HAVE AN IDENTIFIABLE PROMOTER", "OUR COMPANY IS A
+ * PROFESSIONALLY MANAGED COMPANY AND DOES NOT HAVE AN IDENTIFIABLE PROMOTER"). No promoter or
+ * promoter group then holds shares before the offer, and there is no business group to add
+ * exposures up for.
+ */
+function noPromoter(ctx: ExtractContext) {
+  const h = firstFlat(ctx.parsed, /(?:OUR|THE) COMPANY (?:IS (?:A )?PROFESSIONALLY MANAGED(?: COMPANY)?,? AND )?(?:DOES NOT HAVE|HAS NO)(?: AN?| ANY)? IDENTIFIABLE PROMOTERS?/i, COVER);
+  if (!h) return;
+  const stated = 'The cover states that the Company does not have an identifiable promoter';
+  for (const key of ['cap.promoterPreShares', 'cap.promoterPrePct'])
+    addHit(ctx, key, 0, h, 0.9, { method: 'derived-in-source', notes: [`${stated}: no promoter or promoter group holds shares before the offer.`] });
+  addHit(ctx, 'issuer.group', 'No business group (the Company has no identifiable promoter)', h, 0.7, {
+    method: 'derived-in-source',
+    notes: [`${stated}, so there is no promoter group; reviewer to confirm the group mapping used for concentration limits.`],
+  });
+  noteAbsent(ctx, ['issuer.promoters'], `${stated} (page ${h.page.printedPage ?? h.page.pageNo}).`);
 }
 
 function cover(ctx: ExtractContext) {
@@ -279,8 +325,10 @@ function cover(ctx: ExtractContext) {
   h = firstFlat(P, /CORPORATE IDENTI(?:TY|FICATION) NUMBER:?\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/i, COVER);
   if (h) addHit(ctx, 'issuer.cin', h.match[1], h, 0.98);
 
-  h = firstFlat(P, /(?:OUR PROMOTERS?|PROMOTERS? OF (?:OUR|THE) COMPANY):\s*([A-Z][A-Z .,'’&-]+?)(?=\s+(?:DETAILS|INITIAL|CORPORATE|REGISTERED|\n|$))/, COVER);
+  // "OUR PROMOTERS: A AND B", "THE PROMOTERS OF OUR COMPANY ARE A AND B"
+  h = firstFlat(P, /(?:OUR PROMOTERS?|PROMOTERS? OF (?:OUR|THE) COMPANY)(?::|\s+(?:IS|ARE)\b)\s*([A-Z][A-Z .,'’&-]+?)(?=\s+(?:DETAILS|INITIAL|CORPORATE|REGISTERED|\n|$))/, COVER);
   if (h) addHit(ctx, 'issuer.promoters', promoterNames(h.match[1]), h, 0.95);
+  else noPromoter(ctx);
 
   h = firstFlat(P, /Registered Office:\s*([^;]{10,200}?India)/i, COVER);
   if (h) addHit(ctx, 'issuer.registeredOffice', cleanProse(h.match[1]), h, 0.9);
@@ -412,12 +460,18 @@ function cover(ctx: ExtractContext) {
   const notRegistrar = (n: string) => !registrar || firm(n) !== firm(registrar);
   if (brlmCol) {
     const names = Array.from(new Set(brlmCol.names)).filter(notRegistrar);
-    if (names.length) addColumnHit(ctx, 'issue.brlms', names, brlmCol, 'Details of the book running lead managers');
+    // the definitions name the lead managers too ("... to the Offer, namely, A, B and C"): where
+    // they name another number than the cover table gave, a name was lost or split there
+    const named = namedLeadManagers(P);
+    const doubt = named !== null && named !== names.length ? `The definitions name ${named} book running lead manager${named > 1 ? 's' : ''}; ${names.length} read from the cover table. Confirm the list against the cover page.` : null;
+    if (names.length) addColumnHit(ctx, 'issue.brlms', names, brlmCol, 'Details of the book running lead managers', doubt);
   }
   if (regCol) addColumnHit(ctx, 'issue.registrar', regCol.names[0], regCol, 'Registrar to the offer');
   if (brlmBlock) {
     const names = Array.from(brlmBlock.match[1].replace(/\(formerly known as[^)]*\)/gi, ' ').matchAll(/([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,5} (?:Limited|Ltd\.?))/g)).map((m) => m[1].trim());
-    const uniq = Array.from(new Set(names)).filter((n) => !/^(Lodha|Centrium|Cnergy|Place|Floor)/.test(n)).filter(notRegistrar);
+    // a run of capitalised words that starts inside an address ("Floor ...", "Tower ...") is not a firm's name
+    const ADDRESS_WORD = /^(?:Floor|Place|Towers?|Building|Plot|Road|Marg|Street|Lane|Wing|Block|Park|Plaza|House|Complex|Estate|Nagar|Unit|Office|Level|Compound|Chambers)\b/;
+    const uniq = Array.from(new Set(names)).filter((n) => !ADDRESS_WORD.test(n)).filter(notRegistrar);
     if (uniq.length && !brlmCol) addHit(ctx, 'issue.brlms', uniq, brlmBlock, 0.9);
     if (blockReg && !regCol) addHit(ctx, 'issue.registrar', blockReg, brlmBlock, 0.9);
   }
@@ -566,6 +620,18 @@ function sellingShareholders(ctx: ExtractContext) {
   });
   // totals only where the table is complete and states every count
   if (c.partial || rows.some((r) => r.shares === null)) return;
+  // and only where the rows add up to the offer for sale the document states: a sum that falls
+  // short of it means a row was not read (the table went on where this reading stopped)
+  const stated = statedOfsShares(ctx);
+  const sum = rows.reduce((s, r) => s + r.shares!, 0);
+  if (stated && stated.shares !== sum) {
+    noteUnread(
+      ctx,
+      ['issue.ofsShares', 'cap.promoterOfsShares'],
+      `Cover table of selling shareholders: the ${rows.length} rows read add up to ${sum.toLocaleString('en-IN')} shares against an offer for sale of up to ${stated.shares.toLocaleString('en-IN')} shares stated on page ${stated.page}; the table was not read in full, so no total is taken from it.`,
+    );
+    return;
+  }
   add(ctx, 'cap.promoterOfsShares', promoters.reduce((s, r) => s + r.shares!, 0), {
     ...at,
     raw: promoters.length ? promoters.map((r) => r.shares).join(' + ') : 'no promoter selling shareholder',
@@ -586,6 +652,15 @@ function sellingShareholders(ctx: ExtractContext) {
   });
 }
 
+/** The number of shares offered for sale as the cover sentence states it, else as "The Offer" chapter does. */
+function statedOfsShares(ctx: ExtractContext): { shares: number; page: number } | null {
+  const h =
+    firstFlat(ctx.parsed, /OFFER FOR SALE OF UP ?TO ([\d,]{5,}) EQUITY SHARES/i, COVER) ??
+    firstFlat(ctx.parsed, /Offer for Sale\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]{5,})\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, sec(/^THE (?:OFFER|ISSUE)$/i));
+  const shares = h ? intOf(h.match[1]) : null;
+  return h && shares ? { shares, page: h.page.pageNo } : null;
+}
+
 // ---------------------------------------------------------------------------
 // The Offer, capital structure, objects
 // ---------------------------------------------------------------------------
@@ -593,11 +668,12 @@ function sellingShareholders(ctx: ExtractContext) {
 function theOffer(ctx: ExtractContext) {
   const P = ctx.parsed;
   const S = sec(/^THE (?:OFFER|ISSUE)$/i);
-  // "Offer for Sale(2) Up to 1,23,000 Equity Shares", "Offer for Sale Up to 15,15,150* Equity Shares":
+  // "Offer for Sale(2) Up to 1,23,000 Equity Shares", "Offer for Sale Up to 14,20,500* Equity Shares":
   // a footnote mark before or after the number
-  let h = firstFlat(P, /Offer for Sale\s*(?:\(\d\)|[*#^†]+)?\s*Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
+  // (more than one mark too: "Offer for Sale(1) (2) Up to 71,00,000 Equity Shares")
+  let h = firstFlat(P, /Offer for Sale\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.ofsShares', intOf(h.match[1]), h, 0.97);
-  h = firstFlat(P, /Fresh Issue\s*(?:\(\d\)|[*#^†]+)*\s*Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
+  h = firstFlat(P, /Fresh Issue\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.freshIssueShares', intOf(h.match[1]), h, 0.97);
   h = firstFlat(P, /Employee Reservation Portion\s*(?:\(\d\))*\s*Up to ([\d,]+) Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.employeeReservationShares', intOf(h.match[1]), h, 0.97);
@@ -618,12 +694,20 @@ function theOffer(ctx: ExtractContext) {
 function capitalStructure(ctx: ExtractContext) {
   const P = ctx.parsed;
   const S = sec(/CAPITAL STRUCTURE/i);
-  // the share count may follow a row number ("1. 57,282,100"); it never starts inside another number
+  // the share count may follow a row number ("1. 63,417,200"); it never starts inside another number
   // or follow the aggregate nominal value printed in the column beside it ("... BEFORE THE OFFER 775.52
-  // 77,55,245 Equity Shares")
+  // 68,30,415 Equity Shares")
   let h = firstFlat(P, /PAID[- ]UP (?:EQUITY )?SHARE CAPITAL\s*#?\s*BEFORE THE (?:OFFER|ISSUE)\*?\s*(?:\d{1,2}\.\s+|[\d,]+\.\d{2}\s+)?(?<![\d,])([\d,]{7,}) Equity Shares/i, S);
   if (h) addHit(ctx, 'cap.preIssueShares', intOf(h.match[1]), h, 0.97);
-  // SME documents: "... PAID-UP EQUITY SHARE CAPITAL # AFTER THE ISSUE [●] - Up to 1,36,98,275 Equity Shares"
+  else {
+    // the heading may not say "before the offer": "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL" /
+    // "Equity Shares comprising of:" / "6,34,17,200 Equity Shares of face value ₹ 5 each", in a table
+    // whose later heading is the capital after the offer (never taken: its count does not follow the
+    // heading directly, and a heading that says "after" or "post" is passed over)
+    h = firstFlat(P, /ISSUED,? SUBSCRIBED AND PAID[- ]UP (?:EQUITY )?(?:SHARE )?CAPITAL(?!\s*(?:AFTER|POST|PRIOR|BEFORE))\s*[#*]?\s*(?:\(\d\)\s*)?(?:Equity Shares comprising(?: of)?\s*:?\s*)?(?<![\d,])([\d,]{7,}) Equity Shares/i, S);
+    if (h) addHit(ctx, 'cap.preIssueShares', intOf(h.match[1]), h, 0.95, { notes: ['Issued, subscribed and paid-up share capital as on the date of the offer document (the heading does not say "before the offer")'] });
+  }
+  // SME documents: "... PAID-UP EQUITY SHARE CAPITAL # AFTER THE ISSUE [●] - Up to 1,42,08,350 Equity Shares"
   h = firstFlat(P, /PAID[- ]UP (?:EQUITY )?SHARE CAPITAL\s*#?\s*AFTER THE (?:OFFER|ISSUE)\*?\s*(?:\[\s*[●•]?\s*\]\s*-?\s*)?(?:Up ?to\s+)?(?:\d{1,2}\.\s+)?(?<![\d,])([\d,]{7,}) Equity Shares/i, S);
   if (h) addHit(ctx, 'cap.postIssueShares', intOf(h.match[1]), h, 0.95);
 
@@ -736,8 +820,8 @@ export function employeeTrustRow(ctx: ExtractContext) {
  */
 /**
  * The text of a table row whose cells sit on more than one line: figures centred against a cell that
- * wraps ("1,14,38,500 100%" half a line below "Total (A) + (B)", because the post-issue count wraps
- * as "1,14,38,50" over "0"). Lines just below that hold only figures are taken into the row, and
+ * wraps ("1,26,40,500 100%" half a line below "Total (A) + (B)", because the post-issue count wraps
+ * as "1,26,40,50" over "0"). Lines just below that hold only figures are taken into the row, and
  * cells in one column are joined top to bottom.
  */
 function wrappedRowText(lines: Line[], i: number): string {
@@ -800,9 +884,9 @@ function marketMaker(ctx: ExtractContext) {
     firstFlat(P, /\bMarket Maker\s+(?:The )?Market Maker (?:to|of) (?:the|this) (?:Issue|Offer),?\s+(?:in this case\s+)?being\s+([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
     firstFlat(P, /\bMarket Maker (?:to|of) the (?:Issue|Offer)\s*[:\-–]\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
     // "... a Market Making Agreement dated October 30, 2026, with the following Market Maker, duly
-    // registered with NSE Emerge to fulfil the obligations of Market Making: Basan Equity Broking Limited"
+    // registered with NSE Emerge to fulfil the obligations of Market Making: Harbour Equity Broking Limited"
     firstFlat(P, /\bMarket Making Agreement dated [A-Z][a-z]+ \d{1,2},? \d{4},? with the following Market Maker\b[^:]{0,140}:\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
-    // the definitions table, a line of its own: "Market Maker R. K. Stockholding (P) Limited."
+    // the definitions table, a line of its own: "Market Maker A. B. Stockholding (P) Limited."
     first(P, /^(?:Designated\s+)?Market Maker\s+([A-Z][A-Za-z&.'\-() ]{2,80}?\b(?:Limited|Ltd\.?))\.?\s*$/m, sec(/DEFINITIONS/i));
   if (name) addHit(ctx, 'issue.marketMaker', name.match[1].replace(/\s+/g, ' ').trim(), name, 0.93);
   const res =
@@ -903,11 +987,30 @@ function rating(ctx: ExtractContext) {
   }
   // "CRISIL A+/Stable", "ICRA AA- (Positive)": the grade may not be followed by a word boundary ("A+/")
   // case-sensitive on purpose: with /i, "healthcare ... a stable" would read as CARE A/Stable
-  const g = firstFlat(P, new RegExp(`(${AGENCY})[^.]{0,80}?${GRADE}\\s*[/(]?\\s*(${OUTLOOK})`));
-  if (g) {
-    addHit(ctx, 'rating.longTerm', g.match[2].toUpperCase(), g, 0.85);
-    addHit(ctx, 'rating.outlook', titleCase(g.match[3]), g, 0.85);
-    agencyHit(ctx, g.match[1], g, 0.8);
+  const found = firstFlat(P, new RegExp(`(${AGENCY})[^.]{0,80}?${GRADE}\\s*[/(]?\\s*(${OUTLOOK})`));
+  if (found) {
+    const r = ratingOnPage(P, found.page.pageNo) ?? { hit: found, agency: found.match[1], grade: found.match[2], outlook: found.match[3], dated: null, grades: [found.match[2].toUpperCase()], unrated: false };
+    const g = r.hit;
+    // a page that prints more than one long-term grade (a rating history, several agencies) leaves
+    // open which one is current: the reading is shown for review, never as a settled value
+    // ... unless the grades stand in a table of ratings by date and the reading is the one under the
+    // date of the offer document itself
+    const settled = r.grades.length > 1 && gradeAsOfThisDocument(g.page) === r.grade.toUpperCase();
+    const doubts: string[] = [];
+    if (r.grades.length > 1 && !settled)
+      doubts.push(
+        `The page prints ${r.grades.length} long-term grades (${r.grades.join(', ')}): ratings of more than one year, instrument or agency. Read here: ${r.grade.toUpperCase()} (${titleCase(r.outlook)}), ${r.dated ? `the one stated with the latest date (${r.dated})` : 'the first one printed'}. Check which rating is current.`,
+      );
+    if (r.unrated) doubts.push('The page states that the Company itself has not obtained a credit rating: the rating read is that of another entity of the group (a subsidiary).');
+    const conf = doubts.length ? 0.6 : 0.85;
+    const extra = doubts.length
+      ? { notes: doubts }
+      : settled
+        ? { notes: [`The page gives the rating at ${r.grades.length > 2 ? 'several' : 'two'} dates (${r.grades.join(', ')}); read here: the one in the column headed by the date of the offer document.`] }
+        : {};
+    addHit(ctx, 'rating.longTerm', r.grade.toUpperCase(), g, conf, extra);
+    addHit(ctx, 'rating.outlook', titleCase(r.outlook), g, conf, extra);
+    agencyHit(ctx, r.agency, g, doubts.length ? 0.6 : 0.8);
     const st = firstFlat(P, new RegExp(`(?:Short|SHORT)[- ](?:term|TERM)(?:\\s+(?:rating|RATING))?\\s+(?:${AGENCY})\\s+(A[1-4]\\+?)(?![A-Za-z0-9+])`), { pages: [g.page.pageNo] });
     if (st) addHit(ctx, 'rating.shortTerm', st.match[1].toUpperCase(), st, 0.85);
     return;
@@ -919,6 +1022,86 @@ function rating(ctx: ExtractContext) {
     addHit(ctx, 'rating.longTerm', row.match[3].toUpperCase(), row, 0.85, { notes: [`Rating for ${row.match[2].trim()} in the first (latest) column of the ratings table`] });
     agencyHit(ctx, row.match[1], row, 0.8);
   }
+}
+
+interface PageRating {
+  hit: TextHit;
+  agency: string;
+  grade: string;
+  outlook: string;
+  /** the month and year stated in the sentence of the reading, where it has one */
+  dated: string | null;
+  /** every long-term grade the page prints with an outlook */
+  grades: string[];
+  /** the page says the company itself has no rating */
+  unrated: boolean;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The long-term rating a page gives. A page may print several: one per year in a table of the
+ * rating history, one per agency, and the latest one in a sentence of its own ("in October 2026,
+ * our Company received a credit rating of A (Stable) from ..."). The reading whose sentence states
+ * the latest month and year is the current one; with no date anywhere, the first one printed.
+ * Both word orders are read: "CRISIL A+/Stable" and "A+ (Stable) ... from CRISIL".
+ */
+function ratingOnPage(P: ParsedDocument, pageNo: number): PageRating | null {
+  const scope = { pages: [pageNo] };
+  const all: Omit<PageRating, 'grades' | 'unrated'>[] = [];
+  const dateOf = (h: TextHit): { text: string; at: number } | null => {
+    // the sentence up to the reading: back to the last full stop, 300 characters at most
+    const before = h.match.input.slice(Math.max(0, h.match.index - 300), h.match.index);
+    const sentence = before.slice(before.search(/[^.]*$/));
+    let best: { text: string; at: number } | null = null;
+    for (const m of `${sentence} ${h.match[0]}`.matchAll(new RegExp(`(${MONTHS.join('|')})(?:\\s+\\d{1,2})?,?\\s+(20\\d{2})`, 'g'))) {
+      const at = +m[2] * 12 + MONTHS.indexOf(m[1]);
+      if (!best || at > best.at) best = { text: `${m[1]} ${m[2]}`, at };
+    }
+    return best;
+  };
+  const dates = new Map<object, number>();
+  const push = (h: TextHit, agency: string, grade: string, outlook: string) => {
+    const d = dateOf(h);
+    const r = { hit: h, agency, grade, outlook, dated: d?.text ?? null };
+    dates.set(r, d?.at ?? -1);
+    all.push(r);
+  };
+  for (const h of searchFlat(P, new RegExp(`(${AGENCY})[^.]{0,80}?${GRADE}\\s*[/(]?\\s*(${OUTLOOK})`), scope)) push(h, h.match[1], h.match[2], h.match[3]);
+  // "A (Stable) for its bank facilities from CRISIL": the words between the outlook and "from" never
+  // hold another grade with its outlook (the reading would then be that later grade's)
+  const pair = `${GRADE.replace('(AAA', '(?:AAA')}\\s*[/(]?\\s*(?:${OUTLOOK})`;
+  for (const h of searchFlat(P, new RegExp(`${GRADE}\\s*[/(]?\\s*(${OUTLOOK})\\)?(?:(?!${pair})[^.;]){0,90}?\\bfrom\\s+(${AGENCY})`), scope)) push(h, h.match[3], h.match[1], h.match[2]);
+  if (!all.length) return null;
+  // the latest date first; readings with the same date (or none) in the order printed
+  const order = [...all].sort((a, b) => (dates.get(b)! - dates.get(a)!) || a.hit.match.index - b.hit.match.index);
+  const pick = order[0];
+  const grades = [...new Set(searchFlat(P, new RegExp(`${GRADE}\\s*[/(]?\\s*(?:${OUTLOOK})`), scope).map((h) => h.match[1].toUpperCase()))];
+  const unrated = !!firstFlat(P, /our Company (?:has not|does not have|has neither) (?:obtained|been assigned|received)?\s*any credit ratings?/i, scope);
+  return { ...pick, grades: grades.length ? grades : [pick.grade.toUpperCase()], unrated };
+}
+
+/**
+ * A table of ratings with one column per date ("As of the date of this Red Herring Prospectus", "As
+ * of June 30, 2026", "As of March 31, 2025"): the column headed by the date of the offer document
+ * itself holds the current rating. Returns the long-term grade printed under that heading, or null
+ * where the page has no such column.
+ */
+function gradeAsOfThisDocument(page: ParsedPage): string | null {
+  const graded = new RegExp(`${GRADE}\\s*[/(]?\\s*(?:${OUTLOOK})`);
+  for (let i = 0; i < page.lines.length; i++) {
+    const head = page.lines[i].cells.find((c) => /^As (?:of|on|at) (?:the )?date of this\b/i.test(c.text.trim()));
+    if (!head) continue;
+    for (const ln of page.lines.slice(i + 1, i + 9)) {
+      for (const c of ln.cells) {
+        const mid = (c.x0 + c.x1) / 2;
+        if (mid < head.x0 - 6 || mid > head.x1 + 6) continue;
+        const m = graded.exec(c.text);
+        if (m) return m[1].toUpperCase();
+      }
+    }
+  }
+  return null;
 }
 
 const AGENCY = '\\b(?:CRISIL|Crisil|ICRA|CARE|India Ratings|IND|Acuit[eé]|ACUIT[EÉ]|Infomerics|INFOMERICS|Brickworks?|BRICKWORKS?)\\b';
@@ -1030,6 +1213,9 @@ function contingentLiabilities(ctx: ExtractContext) {
 // Basis for offer price
 // ---------------------------------------------------------------------------
 
+/** The chapter that sets out the basis for the price: "Basis for Offer Price", "Basis for the Offer Price", "Basis for Issue Price". */
+const BASIS_FOR_PRICE = sec(/BASIS FOR (?:THE )?(?:OFFER|ISSUE) PRICE/i);
+
 function periodFromRowDate(text: string): string | null {
   const p = periodFromHeader(text, '');
   return p ? p.key : null;
@@ -1037,13 +1223,23 @@ function periodFromRowDate(text: string): string | null {
 
 function basisForOfferPrice(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/BASIS FOR (OFFER|ISSUE) PRICE/i);
+  const S = BASIS_FOR_PRICE;
   const pages = pagesIn(P, S);
   type Block = 'eps' | 'ronw' | 'nav' | 'peers' | 'peerpe' | null;
   let block: Block = null;
-  // sub-heading markers vary: "(a)", "a)", "A.", "1."
-  const M = String.raw`(?:\(?[a-hA-H]\)|[A-H]\.|\d{1,2}\.)\s+`;
-  const heading = (re: string, optionalMarker = false) => new RegExp(`^${optionalMarker ? `(?:${M})?` : M}${re}`, 'i');
+  // sub-heading markers vary: "(a)", "a)", "A.", "1.", and Roman numerals in capitals ("I.", "IV.",
+  // "(II)"). The marker is matched as printed, so a note numbered "i." or "iv." is not taken for a
+  // sub-heading; the words after it are matched in any case.
+  const MARK = /^(?:\(?[a-hA-H]\)|\(?[IVX]{1,4}\)|[a-hA-H]\.|[IVX]{1,4}\.|\d{1,2}\.)\s+/;
+  const heading = (re: string, optionalMarker = false) => {
+    const words = new RegExp(`^${re}`, 'i');
+    return {
+      test: (t: string) => {
+        const m = MARK.exec(t);
+        return m ? words.test(t.slice(m[0].length)) : optionalMarker && words.test(t);
+      },
+    };
+  };
   // "Basic and Diluted Earnings per share", "Basic & Diluted Earnings per share (EPS):"
   const H_EPS = heading(String.raw`Basic\s*(?:and|&)\s*Diluted\s+Earnings`);
   const H_PE = heading(String.raw`Price\s*(?:\/\s*)?Earning`);
@@ -1108,7 +1304,8 @@ function basisForOfferPrice(ctx: ExtractContext) {
           /^(?:\d{1,2}\.?\s+)?(?:(?:As (?:on|at)|Financial Year (?:ending|ended)|(?:Fiscal )?Year ended)\s+)?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+(.*)$/.exec(t) ??
           /^(?:\d{1,2}\.?\s+)?((?:For the )?(?:(?:Three|Four|Five|Six|Nine) months? )?(?:period )?ended [A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+(.*)$/i.exec(t);
         const wm = /^Weighted Average\s+(.*)$/i.exec(t);
-        const nums = (s: string) => (s.match(/\(?-?\d[\d,]*\.\d+\)?%?/g) ?? []).map((x) => ({ raw: x.replace(/%$/, ''), v: parseNumber(x.replace(/%$/, '')).value as number }));
+        // "28.07", "28.07%", "(67.05)", and a loss with the sign inside the brackets: "(67.05%)"
+        const nums = (s: string) => (s.match(/\(?-?\d[\d,]*\.\d+%?\)?%?/g) ?? []).map((x) => ({ raw: x.replace(/%/g, ''), v: parseNumber(x.replace(/%/g, '')).value as number }));
         if (dm) {
           const pk = periodFromRowDate(dm[1].replace(/,(?=\d{4})/, ', '));
           let vals = nums(dm[2]);
@@ -1194,6 +1391,20 @@ function basisForOfferPrice(ctx: ExtractContext) {
       });
     }
   }
+  // A company with no listed peer says so in place of the comparison ("There are no listed companies
+  // in India that engage in a business similar to that of our Company. Accordingly, it is not
+  // possible to provide an industry comparison in relation to our Company.").
+  if (!ctx.out.some((c) => c.fieldKey === 'val.peers' || c.fieldKey.startsWith('val.peerPe'))) {
+    const none =
+      firstFlat(P, /There (?:are|is) no (?:listed )?(?:compan(?:y|ies)|peers?|entit(?:y|ies))[^.]{0,200}?(?:similar|comparable|identical|same)[^.]{0,200}\./i, S) ??
+      firstFlat(P, /not possible to provide an? industry (?:peer )?comparison/i, S);
+    if (none)
+      noteAbsent(
+        ctx,
+        ['val.peers', 'val.peerPeAvg', 'val.peerPeHigh', 'val.peerPeLow'],
+        `The offer document states that there are no listed companies in a business similar to the Company's, and gives no industry comparison (page ${none.page.printedPage ?? none.page.pageNo}).`,
+      );
+  }
   // P/E at floor / cap if filled in (Prospectus); RHPs normally show [●]
   const pc =
     firstFlat(P, /Based on diluted EPS for (?:Fiscal|FY|Financial Year) ?\d{4}\s+([\d.]+)\s+([\d.]+)/i, S) ??
@@ -1219,7 +1430,7 @@ export const INDUSTRY_KEYWORDS: Record<string, RegExp> = {
   'Pharmaceuticals & Healthcare': /\b(pharma|hospital|healthcare|diagnostic)\b/i,
   'Automobiles & Auto Components': /\b(automobile|auto component|vehicle)\b/i,
   'Capital Goods & Engineering': /\b(engineering|capital goods|machinery)\b/i,
-  'Consumer Goods': /\b(fmcg|consumer goods|apparel|retail)\b/i,
+  'Consumer Goods': /\b(fmcg|consumer (?:goods|products?|durables?|appliances?|electricals?|electronics)|home appliances?|apparel|retail)\b/i,
   'Infrastructure & Construction': /\b(infrastructure|construction|epc)\b/i,
   'Chemicals': /\b(chemical)\b/i,
   'Power & Energy': /\b(power|energy|renewable|solar)\b/i,
@@ -1279,8 +1490,11 @@ export function extractRhp(ctx: ExtractContext): void {
   if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
   // the accounting ratios table, read only for periods the statements above report
   const statementPeriods = new Set(ctx.out.flatMap((c) => (c.fieldKey.startsWith('fin.') && c.period ? [c.period] : [])));
-  extractAccountingRatios(ctx, pagesIn(ctx.parsed, sec(/^OTHER FINANCIAL INFORMATION/i)).slice(0, 6), statementPeriods);
+  const otherFinancial = pagesIn(ctx.parsed, sec(/^OTHER FINANCIAL INFORMATION/i)).slice(0, 6);
+  extractAccountingRatios(ctx, otherFinancial, statementPeriods);
   extractCapitalisation(ctx, pagesIn(ctx.parsed, sec(/^CAPITALI[SZ]ATION STATEMENT/i)).slice(0, 3), statementPeriods);
-  extractKpiTable(ctx, pagesIn(ctx.parsed, sec(/BASIS FOR (OFFER|ISSUE) PRICE/i)));
+  extractKpiTable(ctx, pagesIn(ctx.parsed, BASIS_FOR_PRICE), statementPeriods);
+  // EBITDA where the company's own indicators print only an adjusted measure, or none
+  extractPlainEbitda(ctx, otherFinancial, statementPeriods);
   classify(ctx);
 }

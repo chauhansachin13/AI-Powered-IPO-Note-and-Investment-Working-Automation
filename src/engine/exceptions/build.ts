@@ -116,15 +116,19 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       const fb = FIELD_FALLBACK[f.fieldKey];
       const fbm = fb ? metrics[fb] : null;
       const computed = fbm && fbm.status === 'ok' && fbm.value !== null;
+      // a ratio on a negative base (a P/E on a loss per share): nothing to find, nothing to work out
+      const meaningless = fbm && fbm.status === 'negative-denominator' ? fbm.messages.find((m) => /is negative/.test(m)) ?? null : null;
       const unread = notesFor(f.fieldKey);
       push({
         id: `missing:${f.id}`,
         type: 'missing-field',
-        severity: computed ? 'low' : def.mandatory === 'critical' ? 'critical' : 'medium',
+        severity: computed || meaningless ? 'low' : def.mandatory === 'critical' ? 'critical' : 'medium',
         title: `${def.mandatory === 'critical' ? 'Critical' : 'Non-critical'} field missing: ${label}`,
         detail: computed
           ? `Not stated in any ingested source. A system calculation is available: ${fbm!.label} = ${fmtValue(fbm!.value, fbm!.unit)} (${fbm!.formula}). Not filled in automatically.`
-          : unread.length
+          : meaningless
+            ? `Not stated in any ingested source, and not worked out (${fbm!.formula}): ${meaningless}.`
+            : unread.length
             ? sentences(['A reading was seen but not used', ...unread, 'Check the page, then enter an analyst value with its source'])
             : `Not found in any ingested source${f.setAside?.length ? `; ${plural(f.setAside.length, 'reading')} set aside (${[...new Set(f.setAside.map((s) => lcFirst(SET_ASIDE_WORDS[s.reason])))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
         fieldId: f.id,

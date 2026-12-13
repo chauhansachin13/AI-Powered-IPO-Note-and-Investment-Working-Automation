@@ -6,6 +6,7 @@ import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } f
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { textLayerKind } from './scan';
 
 export interface PdfParseOptions {
   /** 'auto' runs OCR on pages without a usable text layer. */
@@ -52,6 +53,9 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
   const total = Math.min(pdf.numPages, opts.maxPages ?? pdf.numPages);
   const pages: ParsedPage[] = [];
   const warnings: string[] = [];
+  // scanned pages whose text layer was made by the scanner: read by OCR / left as they were
+  const scannerLayerRead: number[] = [];
+  const scannerLayerKept: number[] = [];
   for (let i = 1; i <= total; i++) {
     const page = await pdf.getPage(i);
     const vp = page.getViewport({ scale: 1 });
@@ -62,7 +66,21 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     let source: 'text' | 'ocr' = 'text';
     let ocrConfidence: number | undefined;
     let ocrEngine: 'local' | 'cloud' | undefined;
-    const needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
+    let needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
+    // A page with a usable text layer may still be a scan: one image, with the words a scanner
+    // read drawn invisibly over it. That reading is not relied on; the page is read by OCR here.
+    let scannerLayer = false;
+    if (!needsOcr && opts.ocr === 'auto' && pf.pdfjs.OPS && typeof page.getOperatorList === 'function') {
+      try {
+        const ops = await page.getOperatorList();
+        scannerLayer = textLayerKind(ops.fnArray, ops.argsArray, pf.pdfjs.OPS, vp.width * vp.height).scan;
+      } catch {
+        scannerLayer = false;
+      }
+      needsOcr = scannerLayer;
+    }
+    const layerLines = lines;
+    const layerText = text;
     if (needsOcr && opts.ocr !== 'off') {
       try {
         const target = opts.ocrTargetWidth ?? 2600;
@@ -88,6 +106,18 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
         text = linesToText(lines);
         source = 'ocr';
         ocrConfidence = res.confidence;
+        if (scannerLayer) {
+          // a reading far thinner than the scanner's own (a faint or low-resolution image) is not
+          // an improvement: the text layer is kept, as before, and the document says so
+          if (meaningfulChars(text) < meaningfulChars(layerText) * 0.5) {
+            lines = layerLines;
+            text = layerText;
+            source = 'text';
+            ocrConfidence = undefined;
+            ocrEngine = undefined;
+            scannerLayerKept.push(i);
+          } else scannerLayerRead.push(i);
+        }
       } catch (e) {
         warnings.push(`OCR failed on page ${i}: ${(e as Error).message}`);
       }
@@ -109,6 +139,11 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     page.cleanup?.();
   }
   await pdf.destroy?.();
+  const pagesText = (ps: number[]) => (ps.length === 1 ? `Page ${ps[0]} is a scan` : `Pages ${ps.join(', ')} are scans`);
+  if (scannerLayerRead.length)
+    warnings.push(`${pagesText(scannerLayerRead)} with a text layer made by the scanner. That text is not relied on: ${scannerLayerRead.length === 1 ? 'the page was' : 'the pages were'} read by OCR.`);
+  if (scannerLayerKept.length)
+    warnings.push(`${pagesText(scannerLayerKept)} with a text layer made by the scanner. OCR read far less than that layer holds, so the scanner's text was kept; check the figures taken from ${scannerLayerKept.length === 1 ? 'this page' : 'these pages'} against the image.`);
   const { printedPageIndex, sections } = assignSections(pages);
   return { docId, pages, printedPageIndex, sections, warnings };
 }

@@ -10,6 +10,9 @@ export function norm(s: string): string {
     .replace(/\s*\/\s*\(\s*loss\s*\)/g, ' ')
     .replace(/\(\s*loss\s*\)\s*\/\s*/g, ' ')
     .replace(/&/g, ' and ')
+    // "Non - Current", "Non Current", "Non- current": one word, "non-current". A caption that
+    // negates a word ("Total Non - Current liabilities") is not that word's own caption.
+    .replace(/\bnon(?:\s*-\s*|\s+)(?=[a-z])/g, 'non-')
     .replace(/[*#^$†‡§¶@~]/g, ' ')
     .replace(/\((\d|[ivx]+|[a-z])\)/g, ' ') // (1) (ii) (a) markers
     .replace(/^\s*(?:[ivx]{1,5}|[a-h]|\d{1,2})\)\s*/, ' ') // "i) Borrowings", "a) Loans"

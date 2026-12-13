@@ -62,13 +62,27 @@ export interface ReadOptions {
 
 const YEARISH = /^(?:fiscal\s*|fy\s*'?)?(19|20)\d{2}[#*^]*$/i;
 
-/** A line made only of year tokens ("2026 2025 2024") is a column header, not data. */
+/**
+ * The headings of the columns that hold no figures: the row labels ("Particulars") and the note
+ * references ("Note", "Note No."). A statement may print them on the line of the years.
+ */
+const STUB_HEADING = /^(?:particulars?|description|notes?(?:\s+nos?\.?)?|(?:sr|sl|s)\.?\s*no\.?|schedule)$/i;
+
+/**
+ * A line made only of year tokens ("2026 2025 2024") is a column header, not data. So is a line of
+ * two or more years beside the headings of the label and note columns ("Particulars Note 2026 2026
+ * 2025 2024", under a line of "As at 30th June," headings): read as data, it would be a one-row
+ * table of its own, and the statement below it would lose the years of its columns.
+ */
 export function isYearHeaderLine(line: Line): boolean {
   const cells = line.cells.map((c) => c.text.trim()).filter(Boolean);
   if (!cells.length) return false;
   const years = cells.filter((t) => YEARISH.test(t));
   const words = cells.filter((t) => !YEARISH.test(t));
-  return years.length >= 1 && words.every((w) => /^(as at|as on|march|june|september|december|ended|for the|year|period|\d{1,2},?)/i.test(w) || w.length < 3);
+  return (
+    years.length >= 1 &&
+    words.every((w) => /^(as at|as on|march|june|september|december|ended|for the|year|period|\d{1,2},?)/i.test(w) || w.length < 3 || (years.length >= 2 && STUB_HEADING.test(w)))
+  );
 }
 
 function numericCellsOf(line: Line, labelMaxX: number | null): Cell[] {
@@ -203,6 +217,18 @@ function splitByYear(text: string, n: number): string[] | null {
   return out;
 }
 
+/** A list marker printed in a column of its own, with no bracket or full stop: "a", "2", "iv", "B". */
+const BARE_MARKER = /^(?:[ivx]{1,5}|[a-z]|\d{1,2})$/i;
+
+/**
+ * A line that begins with such a marker in a cell of its own, followed by its words ("a" |
+ * "Inventories", "2" | "CURRENT ASSETS"): a list item, as "(a) Inventories" is. Read as plain words,
+ * the letter would make the line look like the lower-case continuation of the label above it.
+ */
+function markerLed(cells: Cell[]): boolean {
+  return cells.length >= 2 && BARE_MARKER.test(cells[0].text.trim()) && /[A-Za-z]{3}/.test(cells[1].text);
+}
+
 /** A label that stops on a joining word or mark ("Net cash flow generated/(used) in") goes on to the next line. */
 const OPEN_ENDED = /(?:[,(/\-]|\b(?:and|of|the|from|for|to|in|by|with|on|or|at))$/i;
 
@@ -251,7 +277,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   // assign cells
   const rows: TRow[] = [];
   let group: string | null = null;
-  let pendingLabel: { text: string; y: number; x0: number }[] = [];
+  let pendingLabel: { text: string; y: number; x0: number; item: boolean }[] = [];
   // y of the last line that went into the previous row's label (its own line or a wrapped line)
   let prevLabelY = Infinity;
   const startIdx = Math.max(0, first);
@@ -282,6 +308,8 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     const labelCells = ln.cells.filter((c) => !used.has(c) && c.x1 <= (Number.isFinite(firstColX) ? firstColX + 1 : Infinity));
     const extra = ln.cells.filter((c) => !used.has(c) && !labelCells.includes(c));
     const labelText = labelCells.map((c) => c.text).join(' ').trim();
+    // a numbered or lettered item, its marker printed with the words or in a column of its own
+    const item = LIST_MARKER.test(labelText) || markerLed(labelCells);
     if (!hasValues || !isDataLike(ln, used)) {
       // label-only line inside the block
       if (labelText) {
@@ -290,13 +318,13 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
           prev &&
           pendingLabel.length === 0 &&
           (/^[a-z(]/.test(labelText) || OPEN_ENDED.test(prev.label.trim())) &&
-          !LIST_MARKER.test(labelText) &&
+          !item &&
           prevLabelY - ln.y < spacing * 1.6;
         if (looksContinuation) {
           prev.label = `${prev.label} ${labelText}`.trim();
           prevLabelY = ln.y;
         } else {
-          pendingLabel.push({ text: labelText, y: ln.y, x0: ln.x0 });
+          pendingLabel.push({ text: labelText, y: ln.y, x0: ln.x0, item });
         }
       }
       continue;
@@ -308,7 +336,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       const heading = pendingLabel.filter((p) => !close.includes(p));
       // a numbered item among the close lines starts this row; numbered lines above it are headings
       // ("(iii) Trade payables" over "(a) total outstanding dues of small" over the figures)
-      const lastItem = close.map((p) => LIST_MARKER.test(p.text)).lastIndexOf(true);
+      const lastItem = close.map((p) => p.item).lastIndexOf(true);
       if (lastItem > 0) {
         heading.push(...close.slice(0, lastItem));
         close = close.slice(lastItem);
@@ -318,7 +346,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       else if (close.length && label) {
         // a close pending line above a labelled row: either a heading or the first half of the label
         const joined = close.map((p) => p.text).join(' ');
-        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || (/^[a-z]/.test(label) && !LIST_MARKER.test(label))) label = `${joined} ${label}`;
+        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || (/^[a-z]/.test(label) && !item)) label = `${joined} ${label}`;
         else group = joined;
       }
       pendingLabel = [];
@@ -344,7 +372,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     for (let i = last + 1; i < lines.length && i <= last + 3; i++) {
       const ln = lines[i];
       const t = ln.text.trim();
-      if (numericCellsOf(ln, null).length || !(/^[a-z(]/.test(t) || OPEN_ENDED.test(lastRow.label.trim())) || LIST_MARKER.test(t) || prevLabelY - ln.y >= spacing * 1.6) break;
+      if (numericCellsOf(ln, null).length || !(/^[a-z(]/.test(t) || OPEN_ENDED.test(lastRow.label.trim())) || LIST_MARKER.test(t) || markerLed(ln.cells) || prevLabelY - ln.y >= spacing * 1.6) break;
       if (ln.x0 > lastRow.x0 + 60) break; // not in the label column
       lastRow.label = `${lastRow.label} ${t}`.replace(/\s+/g, ' ').trim();
       prevLabelY = ln.y;
@@ -360,6 +388,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   // header lines above the first data row (stop at another table's data lines)
   const headerLines: Line[] = [];
   const topY = lines[first].y;
+  const figuresLeft = zoneLeft();
   for (let i = first - 1; i >= 0 && headerLines.length < 9; i--) {
     const ln = lines[i];
     if (ln.y - topY > spacing * 9) break;
@@ -369,6 +398,13 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     const proseWords = (ln.text.match(/\b[a-z]{2,}\b/g) ?? []).length;
     // the sentence that introduces a table ("... are set out below:") is not a column header
     if (ln.cells.length === 1 && proseWords >= 3 && /[a-z)]\s*:$/.test(ln.text.trim())) break;
+    // nor is the last line of that sentence when it ends in a list of dates ("... and for the
+    // financial years ended" / "March 31, 2026, March 31, 2025 and March 31, 2024:"): one run of
+    // text that starts in the label column, names years and ends in a colon. Read as a heading,
+    // its dates would be taken for the date of the column under them. (A line without a year is
+    // left alone: a statement's first group heading, "Cash flow from operating activities:",
+    // stands between the column headings and the first row.)
+    if (ln.cells.length === 1 && words >= 4 && /:$/.test(ln.text.trim()) && /\b(?:19|20)\d{2}\b/.test(ln.text) && ln.x0 < figuresLeft - 40) break;
     // prose paragraph; one that names years is still prose when it is a single run of text
     if (wide && words > 14 && (!/\b(19|20)\d{2}\b/.test(ln.text) || ln.cells.length === 1)) break;
     headerLines.push(ln);

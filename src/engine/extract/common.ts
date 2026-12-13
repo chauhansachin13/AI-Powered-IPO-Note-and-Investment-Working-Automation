@@ -35,6 +35,16 @@ export function noteUnread(ctx: ExtractContext, keys: string[], text: string): v
   (ctx.fieldNotes ??= []).push({ keys, text });
 }
 
+/**
+ * The document states that the item these fields describe does not exist (no listed peers, no
+ * promoter). Where no source gives a value, the fields are then not applicable, with this text as
+ * the reason, in place of a gap to chase.
+ */
+export function noteAbsent(ctx: ExtractContext, keys: string[], text: string): void {
+  ctx.notes.push(text);
+  (ctx.fieldNotes ??= []).push({ keys, text, absent: true });
+}
+
 export type BBox = [number, number, number, number];
 
 export function lineBox(lines: Line[]): BBox | null {
@@ -77,6 +87,8 @@ export interface AddOptions {
   precision?: number | null;
   /** Field keys the value was worked out from, when the source does not print it (see Candidate.derivedFrom). */
   derivedFrom?: string[];
+  /** The same quantity at the floor price, where it depends on the offer price (see Candidate.atFloor). */
+  atFloor?: number;
 }
 
 export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddOptions): Candidate | null {
@@ -104,6 +116,7 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
     precision: o.precision ?? null,
   };
   if (o.derivedFrom?.length) c.derivedFrom = o.derivedFrom;
+  if (typeof o.atFloor === 'number' && Number.isFinite(o.atFloor)) c.atFloor = o.atFloor;
   ctx.out.push(c);
   return c;
 }
@@ -261,7 +274,7 @@ export function keyValue(parsed: ParsedDocument, label: RegExp, scope: SearchSco
 }
 
 /**
- * True when a grouped figure is whole ("1,27,463,651" or "127,463,651"), not the front part of a
+ * True when a grouped figure is whole ("1,35,207,418" or "135,207,418"), not the front part of a
  * number that wrapped onto the next line of a narrow table column ("127,46").
  */
 export function isWholeGroupedNumber(raw: string): boolean {
@@ -273,7 +286,7 @@ export function isWholeGroupedNumber(raw: string): boolean {
 // Values
 // ---------------------------------------------------------------------------
 
-/** Parse "12,174,046" / "36,48,013" into an integer count. */
+/** Parse "14,052,318" / "41,52,307" into an integer count. */
 export function intOf(s: string): number | null {
   const p = parseNumber(s);
   return p.value === null ? null : Math.round(p.value);

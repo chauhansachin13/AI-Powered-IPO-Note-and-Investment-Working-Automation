@@ -21,19 +21,32 @@ export interface CrossCheckResult {
   detail: string;
 }
 
-type Get = (id: string) => { v: number; p: number } | null;
+/** A field's value, the precision it is disclosed to, and its figure at the floor price (the value itself unless it depends on the price). */
+interface Got {
+  v: number;
+  p: number;
+  floor: number;
+}
+
+type Get = (id: string) => Got | null;
 
 interface Check {
   id: string;
   label: string;
   fields: string[];
   /** returns [actual (as stated), expected (from the other fields), tolerance] */
-  eval: (g: (id: string) => { v: number; p: number }) => [number, number, number];
+  eval: (g: (id: string) => Got) => [number, number, number];
   describe: (actual: number, expected: number) => string;
   /** what the allowed difference is measured in, so it can be shown with its unit */
   unit: 'money' | 'rupees' | 'pct' | 'shares' | 'times';
   /** relation instead of equality */
   relation?: 'lte';
+  /**
+   * A reason the equality does not apply to these figures, given a difference beyond the tolerance
+   * (`opt` reads a field that may be absent). The check is then reported as not run, with the
+   * reason: it neither corroborates the fields nor counts against them.
+   */
+  notApplicable?: (actual: number, expected: number, opt: Get) => string | null;
 }
 
 /** The allowed difference between the stated and the computed figure, in the unit of the check. */
@@ -114,6 +127,16 @@ const ISSUE_CHECKS: Check[] = [
     eval: (g) => [g('issue.totalOfferShares').v, g('issue.freshIssueShares').v + g('issue.ofsShares').v, 0.5],
     describe: (a, e) => `Total offer ${sh(a)} shares vs fresh issue + OFS ${sh(e)}`,
     unit: 'shares',
+    // An offer table may show the employee reservation on a row of its own, taken out of the fresh
+    // issue and the offer for sale in proportion. The parts it prints then fall short of the total
+    // by their share of the reservation: never by more than the reservation itself.
+    notApplicable: (a, e, opt) => {
+      const emp = opt('issue.employeeReservationShares');
+      const short = a - e;
+      return emp && emp.v > 0 && short > 0 && short <= emp.v + 0.5
+        ? `the fresh issue and the offer for sale fall short of the total offer by ${sh(short)} shares, within the employee reservation of ${sh(emp.v)} shares (an offer table that shows the reservation on a row of its own states a part without its share of it)`
+        : null;
+    },
   },
   {
     id: 'offer-categories',
@@ -171,7 +194,8 @@ const ISSUE_CHECKS: Check[] = [
     fields: ['issue.sizeAtFloor', 'issue.totalOfferShares', 'issue.priceBandLow', 'issue.employeeReservationShares', 'issue.employeeDiscount'],
     eval: (g) => [
       g('issue.sizeAtFloor').v,
-      g('issue.totalOfferShares').v * g('issue.priceBandLow').v - g('issue.employeeReservationShares').v * g('issue.employeeDiscount').v,
+      // share counts as they stand at the floor price, where they depend on the price
+      g('issue.totalOfferShares').floor * g('issue.priceBandLow').v - g('issue.employeeReservationShares').floor * g('issue.employeeDiscount').v,
       half(g('issue.sizeAtFloor').p),
     ],
     describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)} (employee discount deducted)`,
@@ -189,7 +213,7 @@ const ISSUE_CHECKS: Check[] = [
     id: 'mcap-at-floor',
     label: 'Post-issue market capitalisation at floor = post-issue shares x floor',
     fields: ['val.mcapAtFloor', 'cap.postIssueShares', 'issue.priceBandLow'],
-    eval: (g) => [g('val.mcapAtFloor').v, g('cap.postIssueShares').v * g('issue.priceBandLow').v, half(g('val.mcapAtFloor').p)],
+    eval: (g) => [g('val.mcapAtFloor').v, g('cap.postIssueShares').floor * g('issue.priceBandLow').v, half(g('val.mcapAtFloor').p)],
     describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)}`,
     unit: 'money',
   },
@@ -254,6 +278,24 @@ function peChecks(periods: CasePeriods): Check[] {
 
 const UNRESOLVED = new Set(['missing', 'conflict', 'not-applicable']);
 
+/**
+ * The figure at the floor price for a value that depends on the offer price: the one most of the
+ * readings in use give for this very value (an advertisement printed in three newspapers is read
+ * three times, and one misread digit must not fail the check for the other two), the reading shown
+ * where they are level. The value itself where no reading carries a floor figure.
+ */
+function floorFigure(r: FieldRecord, v: number): number {
+  if (r.override) return v;
+  const inUse = r.candidates.filter((k) => k.value === v && typeof k.atFloor === 'number' && !(r.setAside ?? []).some((x) => x.candidateId === k.id));
+  if (!inUse.length) return v;
+  const votes = new Map<number, number>();
+  for (const k of inUse) votes.set(k.atFloor!, (votes.get(k.atFloor!) ?? 0) + 1);
+  const top = Math.max(...votes.values());
+  const leaders = [...votes.keys()].filter((f) => votes.get(f) === top);
+  const shown = r.primary && r.primary.value === v ? r.primary.atFloor : undefined;
+  return leaders.length > 1 && typeof shown === 'number' && leaders.includes(shown) ? shown : leaders[0];
+}
+
 export function runCrossChecks(fields: Record<string, FieldRecord>, periods: CasePeriods): CrossCheckResult[] {
   const checks = [...statementChecks(periods), ...ISSUE_CHECKS, ...peChecks(periods)];
   const results: CrossCheckResult[] = [];
@@ -287,15 +329,27 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
       });
       continue;
     }
-    const g = (id: string) => {
-      const r = fields[id];
-      return { v: r.value as number, p: r.override ? 0 : r.primary?.precision ?? 0 };
+    const got = (r: FieldRecord): Got => {
+      const v = r.value as number;
+      return { v, p: r.override ? 0 : r.primary?.precision ?? 0, floor: floorFigure(r, v) };
     };
+    const g = (id: string) => got(fields[id]);
     const [actual, expected, tol] = c.eval(g);
     const ok = c.relation === 'lte' ? actual <= expected + tol : Math.abs(actual - expected) <= tol + 1e-9 * Math.max(1, Math.abs(expected));
     const diff = Math.abs(actual - expected);
     const truncNote = ok && c.relation !== 'lte' && diff > tol / 2 + 1e-12 && /pct|Pct/.test(c.fields[0]) ? ' (stated figure truncated, not rounded)' : '';
     const detail = `${c.describe(actual, expected)}${c.relation === 'lte' ? '' : `; ${allowance(tol, c.unit)}`}${truncNote}`;
+    if (!ok && c.notApplicable) {
+      const opt: Get = (id) => {
+        const r = fields[id];
+        return r && !UNRESOLVED.has(r.status) && typeof r.value === 'number' ? got(r) : null;
+      };
+      const why = c.notApplicable(actual, expected, opt);
+      if (why) {
+        results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected, actual, tolerance: tol, detail: `Not run as an equality: ${why}. ${c.describe(actual, expected)}` });
+        continue;
+      }
+    }
     results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail });
     for (const r of recs) {
       if (ok) r.notes = [...(r.notes ?? []), `Cross-check passed: ${c.label} (${detail})`];

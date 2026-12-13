@@ -111,6 +111,8 @@ interface CaseScore {
   /** price-dependent fields (scored apart): how many there are, and how many hold neither the cap nor the floor figure */
   pdWrong: number;
   pdN: number;
+  /** values presented as reliable (in use and not flagged low-confidence) that match the gold value */
+  reliableOk: number;
   lines: string[];
 }
 
@@ -134,10 +136,12 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   let evidenceOk = 0;
   let imageN = 0;
   let imageOk = 0;
+  let reliableOk = 0;
   for (const g of gold.fields as GoldField[]) {
     const f = r.fields[g.id];
     const o = outcome(f, g);
     counts[o]++;
+    if (o === 'correct' && f.status !== 'low-confidence') reliableOk++;
     const doc = r.docs.find((d) => d.fileName === g.file);
     const type = doc ? DOC_TYPE_LABELS[doc.docType] : 'not in case';
     byType[type] ??= { n: 0, ok: 0 };
@@ -204,7 +208,7 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   L.push('');
   L.push(`Time: documents ${(tIngest / 1000).toFixed(1)} s${cold ? ' (cold: parse and OCR)' : ' (parse cache)'}, engine ${(tRun / 1000).toFixed(2)} s, six output files ${(tOut / 1000).toFixed(1)} s (${files.length} files, ${files.reduce((a, f) => a + f.bytes.length, 0).toLocaleString('en-IN')} bytes).`);
   L.push('');
-  return { name, title: r.note.title, n, counts, pdWrong, pdN: pdRows.length, lines: L };
+  return { name, title: r.note.title, n, counts, pdWrong, pdN: pdRows.length, reliableOk, lines: L };
 }
 
 async function main() {
@@ -238,6 +242,11 @@ async function main() {
     for (const k of Object.keys(tot) as Outcome[]) tot[k] += s.counts[k];
   }
   if (scores.length > 1) L.push(`| all | ${n} | ${tot.correct} (${pct(tot.correct, n)}%) | ${tot.wrong} | ${tot['wrong-flagged']} | ${tot.conflict} | ${tot.missing} | ${pdWrong} of ${pdN} |`);
+  L.push('');
+  // precision of what the engine vouches for: a value shown without a low-confidence flag
+  const reliableOk = scores.reduce((a, s) => a + s.reliableOk, 0);
+  const reliable = reliableOk + tot.wrong;
+  L.push(`Verified precision: ${reliableOk} of the ${reliable} values presented as reliable match the hand-checked value (${pct(reliableOk, reliable)}%). The other ${n - reliable} were flagged low-confidence (${tot.correct - reliableOk} of them right, ${tot['wrong-flagged']} wrong), left to a person as a disagreement (${tot.conflict}) or reported as a gap (${tot.missing}).`);
   L.push('');
   for (const s of scores) L.push(...s.lines);
   const report = L.join('\n') + '\n';

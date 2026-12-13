@@ -1,5 +1,5 @@
 // Number parsing and formatting for Indian offer documents.
-// Handles Indian digit grouping (1,21,74,046), western grouping (12,174,046),
+// Handles Indian digit grouping (1,40,52,318), western grouping (14,052,318),
 // negatives in brackets, dashes for nil, NA markers, footnote symbols and
 // common OCR slips (₹ read as X or %, missing decimal point).
 
@@ -92,7 +92,7 @@ export function isNumberToken(s: string): boolean {
 
 /**
  * Exact decimal shift: returns value * 10^exp without binary floating drift
- * for values that came from decimal text (e.g. 3626.48 million -> rupees).
+ * for values that came from decimal text (e.g. 4512.30 million -> rupees).
  */
 export function shiftDecimal(value: number, exp: number): number {
   if (!Number.isFinite(value) || exp === 0) return value;
@@ -220,7 +220,7 @@ export function relDiff(a: number, b: number): number {
 
 /**
  * Two disclosed figures agree when they match after rounding to the coarser
- * precision of the two (e.g. 852.09 crore vs 8,520.92 million).
+ * precision of the two (e.g. 745.21 crore vs 7,452.13 million).
  */
 export function agreesAtPrecision(a: number, b: number, decimalsA: number, decimalsB: number): boolean {
   const d = Math.min(decimalsA, decimalsB);

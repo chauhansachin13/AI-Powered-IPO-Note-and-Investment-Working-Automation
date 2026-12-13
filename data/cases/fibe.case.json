@@ -1,0 +1,108 @@
+{
+  "caseId": "social-worth-technologies-ipo-2026",
+  "title": "Social Worth Technologies Limited (Fibe) - IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-13T14:30:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-12-09",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    {
+      "id": "pre-bid",
+      "label": "Pre-bid appraisal (9 Dec 2026, after anchor allocation)",
+      "appraisalDate": "2026-12-09"
+    }
+  ],
+  "documents": [
+    {
+      "path": "data/sources/fibe/nse_rhp_fibe/RHP_FIBE/Social Worth Technologies Limited_RHP.pdf",
+      "docType": "RHP",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_FIBE.zip"
+    },
+    {
+      "path": "data/sources/fibe/nse_rhp_fibe/RHP_FIBE/Corrigendum_to RHP.pdf",
+      "docType": "OTHER",
+      "title": "Corrigendum to the RHP (notice dated 8 Dec 2026) - Loksatta (Marathi) newspaper page",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_FIBE.zip",
+      "notes": [
+        "A newspaper page: the notice changes only the wording of the maximum retail bid on pages 459 and 460 of the RHP; the other notices on the page are not about this issuer"
+      ]
+    },
+    {
+      "path": "data/sources/fibe/nse_rhp_fibe/RHP_FIBE/Corrigendum_to_RHP.pdf",
+      "docType": "OTHER",
+      "title": "Corrigendum to the RHP (notice dated 8 Dec 2026) - Jansatta (Hindi) newspaper page, 9 Dec 2026",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_FIBE.zip",
+      "notes": [
+        "A newspaper page: the notice changes only the wording of the maximum retail bid on pages 459 and 460 of the RHP; the other notices on the page are not about this issuer"
+      ]
+    },
+    {
+      "path": "data/sources/fibe/nse_forms_fibe/FORMS_FIBE/Social Worth Technologies Limited_Abridged_Prospectus.pdf",
+      "docType": "ABRIDGED_PROSPECTUS",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_FIBE.zip"
+    },
+    {
+      "path": "data/sources/fibe/nse_anchor_fibe/ANCHOR_FIBE/Anchor Allocation - SE Intimation Letter_signed.pdf",
+      "docType": "ANCHOR_ALLOCATION",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_FIBE.zip"
+    },
+    {
+      "path": "data/sources/fibe/nse_preanchor_parameters_fibe/PREANCHOR_PARAMETERS_FIBE/PREANCHOR_PARAMETERS_FIBE.pdf",
+      "docType": "EXCHANGE_ISSUE_INFO",
+      "versionDate": "2026-12-07",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_FIBE.zip",
+      "notes": [
+        "Circular date not printed; set at ingestion to the date the price band advertisement was published (7 Dec 2026)"
+      ]
+    },
+    {
+      "path": "data/sources/fibe/nse_postanchor_parameters_fibe/POSTANCHOR_PARAMETERS_FIBE/POSTANCHOR_PARAMETERS_FIBE.pdf",
+      "docType": "EXCHANGE_ISSUE_INFO",
+      "versionDate": "2026-12-09",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_FIBE.zip",
+      "notes": [
+        "Circular date not printed; set at ingestion to the anchor allocation date (9 Dec 2026), the earliest date it can carry"
+      ]
+    },
+    {
+      "path": "data/sources/fibe/nse_ratios_fibe/RATIOS_FIBE/Social Worth Technologies Limited_ Price Band.pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement (English), 7 Dec 2026",
+      "versionDate": "2026-12-07",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_FIBE.zip"
+    },
+    {
+      "path": "data/sources/fibe/nse_ratios_fibe/RATIOS_FIBE/Social Worth Technologies Limited_Jansatta .pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement - Jansatta (Hindi), 7 Dec 2026",
+      "versionDate": "2026-12-07",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_FIBE.zip"
+    },
+    {
+      "path": "data/sources/fibe/nse_ratios_fibe/RATIOS_FIBE/Social Worth Technologies Limited_Loksatta.pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement - Loksatta (Marathi), 7 Dec 2026",
+      "versionDate": "2026-12-07",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_FIBE.zip"
+    },
+    {
+      "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf",
+      "docType": "INVESTMENT_POLICY",
+      "title": "Investment Policy v4.2 - redacted extract (synthetic sample)",
+      "sourceOwner": "Bank - Treasury (synthetic sample)"
+    },
+    {
+      "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx",
+      "docType": "EXPOSURE_SUMMARY",
+      "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)",
+      "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)"
+    }
+  ]
+}

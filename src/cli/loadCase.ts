@@ -45,8 +45,9 @@ export function readManifest(file: string): CaseManifest {
 
 // Bump when parsing changes so cached parses are recomputed (p4: OCR page segmentation mode set;
 // p5: words Tesseract read twice are dropped, and touching OCR words keep their space; p6: amounts
-// on scanned pages get their rupee sign from a second reading).
-export const PARSER_VERSION = 'p6';
+// on scanned pages get their rupee sign from a second reading; p7: a scanned page whose text layer
+// was made by the scanner is read by OCR).
+export const PARSER_VERSION = 'p7';
 const CACHE = path.join(REPO_ROOT, '.cache', 'parsed');
 
 export interface LoadedDoc {

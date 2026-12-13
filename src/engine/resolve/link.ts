@@ -63,7 +63,9 @@ export function linkExposure(fields: Record<string, FieldRecord>): void {
       if (!rec.override) {
         rec.dependsOn = [group.id];
         rec.status = 'not-applicable';
-        rec.applicability = 'Issuer has individual promoters and no business group; group exposure is not aggregated (policy definition of group)';
+        rec.applicability = /no identifiable promoter/i.test(g)
+          ? 'Issuer has no identifiable promoter and so no business group; group exposure is not aggregated (policy definition of group)'
+          : 'Issuer has individual promoters and no business group; group exposure is not aggregated (policy definition of group)';
       }
     } else if (tableOf(gb) && gb.primary) {
       const hit = bookLookup(tableOf(gb), g);

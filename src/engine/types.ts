@@ -194,6 +194,12 @@ export type ExtractionMethod = 'table' | 'pattern' | 'snapshot' | 'ocr' | 'sprea
 export interface FieldNote {
   keys: string[];
   text: string;
+  /**
+   * The source states that the item does not exist ("there are no listed companies in a similar
+   * business", "the Company does not have an identifiable promoter"). A field no source gives a
+   * value for is then not applicable, with this text as the reason, and not a gap.
+   */
+  absent?: boolean;
 }
 
 export interface Candidate {
@@ -217,6 +223,12 @@ export interface Candidate {
    * same figures would only repeat that arithmetic, so it is not run on such a reading.
    */
   derivedFrom?: string[];
+  /**
+   * The same quantity at the floor price, where it depends on the offer price (a fresh issue sized
+   * as an amount gives more shares at the floor than at the cap). The value is the figure at the cap
+   * price; checks made at the floor price use this one.
+   */
+  atFloor?: number;
 }
 
 export type FieldStatus =
@@ -259,6 +271,8 @@ export interface FieldRecord {
   /** Agreement, tolerance and cross-check notes shown to the reviewer. */
   notes?: string[];
   applicability?: string | null;
+  /** The reason in `applicability` is a source's own statement that the item does not exist. */
+  statedAbsent?: boolean;
   /**
    * Fields this value was worked out from, such as the industry exposure looked up by the issuer's
    * industry. A section using this value also depends on them (maker-checker, stale approvals).

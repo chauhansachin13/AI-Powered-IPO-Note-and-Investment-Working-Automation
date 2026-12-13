@@ -1,0 +1,515 @@
+{
+ "caseId": "atomberg-technologies-ipo-2026",
+ "scenario": "pre-bid",
+ "appraisalDate": "2026-12-10",
+ "note": "Hand-checked values for a case that was not used to build or tune the engine (round F, written before any engine was run on it, and after the engine changes it tests were committed as fb68133). Each value was read from the page named (PDF page numbers) with readers separate from the engine's (pypdf and pdfplumber for text, PDFium page images for scans; image: true marks values read from a page image: all three price band advertisements are scans). Money is in rupees (the RHP prints it in INR million), percentages are percent numbers. 'accept' lists other readings that are also correct. The company made a loss in each of the last three financial years, so profit, EPS, EBITDA and return on net worth are negative, and the advertisement says the price to earnings ratio is not ascertainable: P/E is left out. The field list is the one used for round E; the RHP states no credit rating of the company, no PAT margin and no ROCE, so those are left out too. The offer for sale is fixed in shares and is a normal value here. 'priceDependent' lists values that are not fixed before the price is set: an engine may leave them out or give the figure at the cap or floor price, but must not report any other number.",
+ "fields": [
+  {
+   "id": "issuer.name",
+   "value": "Atomberg Technologies Limited",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "ATOMBERG TECHNOLOGIES LIMITED"
+  },
+  {
+   "id": "issuer.cin",
+   "value": "U72900MH2012PLC229788",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "Corporate Identity Number: U72900MH2012PLC229788"
+  },
+  {
+   "id": "issue.rhpDate",
+   "value": "2026-12-06",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "RED HERRING PROSPECTUS Dated: December 6, 2026"
+  },
+  {
+   "id": "issue.faceValue",
+   "value": 10,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Face Value Rs. 10 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandLow",
+   "value": 120,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 120 to Rs. 127 per Equity Share"
+  },
+  {
+   "id": "issue.priceBandHigh",
+   "value": 127,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Price Range Rs. 120 to Rs. 127 per Equity Share"
+  },
+  {
+   "id": "issue.lotSize",
+   "value": 118,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Lot size 118 Equity shares and in multiples thereof"
+  },
+  {
+   "id": "issue.employeeDiscount",
+   "value": 9,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Discount Rs. 9 per equity share is being offered to Eligible Employees"
+  },
+  {
+   "id": "issue.anchorBidDate",
+   "value": "2026-12-10",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "ANCHOR INVESTOR BID/OFFER PERIOD THURSDAY, DECEMBER 10, 2026"
+  },
+  {
+   "id": "issue.openDate",
+   "value": "2026-12-11",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER OPENS ON FRIDAY, DECEMBER 11, 2026"
+  },
+  {
+   "id": "issue.closeDate",
+   "value": "2026-12-15",
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "BID/ OFFER CLOSES ON TUESDAY, DECEMBER 15, 2026"
+  },
+  {
+   "id": "issue.qibPortionPct",
+   "value": 75,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not less than 75% of the Net Offer shall be available for allocation on a proportionate basis to Qualified Institutional Buyers"
+  },
+  {
+   "id": "issue.niiPortionPct",
+   "value": 15,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not more than 15% of the Net Offer shall be available for allocation to Non-Institutional Bidders"
+  },
+  {
+   "id": "issue.retailPortionPct",
+   "value": 10,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 3,
+   "evidence": "not more than 10% of the Net Offer shall be available for allocation to Retail Individual Bidders"
+  },
+  {
+   "id": "issue.ofsShares",
+   "value": 71225656,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 1,
+   "evidence": "Offer for Sale: Up to 71,225,656 Equity Shares of face value of 10 each (the price band advertisement shows the offer for sale without its share of the Employee Reservation Portion: 70,995,148 at the cap, 70,980,611 at the floor)",
+   "accept": [
+    70995148,
+    70980611
+   ]
+  },
+  {
+   "id": "issue.sizeAtCap",
+   "value": 13293580000,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Cap Price of 127: 104,697,909 shares, 13,293.58 (in million)",
+   "image": true
+  },
+  {
+   "id": "issue.sizeAtFloor",
+   "value": 12794870000,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer Size at Floor Price of 120: 106,650,971 shares, 12,794.87 (in million)",
+   "image": true
+  },
+  {
+   "id": "issue.registrar",
+   "value": "MUFG Intime India Private Limited",
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Registrar to Issue MUFG Intime India Private Limited"
+  },
+  {
+   "id": "issue.brlms",
+   "value": [
+    "ICICI Securities Limited",
+    "Avendus Capital Private Limited",
+    "IIFL Capital Services Limited"
+   ],
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Book Running Lead Managers ICICI Securities Limited, Avendus Capital Private Limited and IIFL Capital Services Limited"
+  },
+  {
+   "id": "cap.preIssueShares",
+   "value": 515251381,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 114,
+   "evidence": "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL (BEFORE THE OFFER) 515,251,381 Equity Shares of face value of 10 each"
+  },
+  {
+   "id": "cap.promoterPreShares",
+   "value": 142278354,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 173,
+   "evidence": "Promoters Total (A) 142,248,154 27.55; Promoter Group Total (B) 30,200 Negligible; Total (A+B) 142,278,354 27.55",
+   "accept": [
+    142248154
+   ]
+  },
+  {
+   "id": "cap.promoterPrePct",
+   "value": 27.55,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 173,
+   "evidence": "Total (A+B) 142,278,354 27.55 (on a fully diluted basis; Promoters alone also 27.55)"
+  },
+  {
+   "id": "fin.revenue@FY2024",
+   "value": 7969760000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Revenue from operations 7,969.76"
+  },
+  {
+   "id": "fin.revenue@FY2025",
+   "value": 9595120000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Revenue from operations 9,595.12"
+  },
+  {
+   "id": "fin.revenue@FY2026",
+   "value": 12937670000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Revenue from operations 12,937.67"
+  },
+  {
+   "id": "fin.revenue@6M2026-09",
+   "value": 9636100000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Revenue from operations 9,636.10 (six month period ended September 30, 2026)"
+  },
+  {
+   "id": "fin.totalIncome@FY2026",
+   "value": 13240340000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Total income 13,240.34"
+  },
+  {
+   "id": "fin.financeCost@FY2026",
+   "value": 449070000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Finance costs 449.07"
+  },
+  {
+   "id": "fin.depreciation@FY2026",
+   "value": 709700000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Depreciation and amortisation expense 709.70"
+  },
+  {
+   "id": "fin.pbt@FY2025",
+   "value": -1174050000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) before tax for the period / year (1,174.05)"
+  },
+  {
+   "id": "fin.pbt@FY2026",
+   "value": -1488810000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) before tax for the period / year (1,488.81) (before exceptional items: (1,359.74))"
+  },
+  {
+   "id": "fin.pat@FY2024",
+   "value": -1990800000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) after tax for the period / year (1,990.80)"
+  },
+  {
+   "id": "fin.pat@FY2025",
+   "value": -1174050000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) after tax for the period / year (1,174.05)"
+  },
+  {
+   "id": "fin.pat@FY2026",
+   "value": -1488810000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) after tax for the period / year (1,488.81)"
+  },
+  {
+   "id": "fin.pat@6M2026-09",
+   "value": 158960000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Restated Profit / (Loss) after tax for the period / year 158.96"
+  },
+  {
+   "id": "fin.epsBasic@FY2026",
+   "value": -3.09,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Basic profit / (loss) per equity share attributable to owners of the Holding Company (3.09)"
+  },
+  {
+   "id": "fin.epsDiluted@FY2026",
+   "value": -3.09,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 363,
+   "evidence": "Diluted profit / (loss) per equity share attributable to owners of the Holding Company (3.09)"
+  },
+  {
+   "id": "fin.totalAssets@FY2026",
+   "value": 11946380000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Total assets 11,946.38"
+  },
+  {
+   "id": "fin.totalAssets@6M2026-09",
+   "value": 13205270000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Total assets 13,205.27"
+  },
+  {
+   "id": "fin.totalEquity@FY2026",
+   "value": 1861460000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Total Equity 1,861.46 (equity attributable to owners of the holding company 2,219.35, non-controlling interests (357.89))",
+   "accept": [
+    2219350000
+   ]
+  },
+  {
+   "id": "fin.ltBorrowings@FY2026",
+   "value": 142250000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Non-current liabilities: Borrowings 142.25"
+  },
+  {
+   "id": "fin.stBorrowings@FY2026",
+   "value": 2433030000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Current liabilities: Borrowings 2,433.03"
+  },
+  {
+   "id": "fin.inventories@FY2026",
+   "value": 2849620000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Inventories 2,849.62"
+  },
+  {
+   "id": "fin.tradeReceivables@FY2026",
+   "value": 2389050000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Trade receivables 2,389.05"
+  },
+  {
+   "id": "fin.cash@FY2026",
+   "value": 407530000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 362,
+   "evidence": "Cash and cash equivalents 407.53 (no other bank balance at March 31, 2026)"
+  },
+  {
+   "id": "fin.cfo@FY2024",
+   "value": -781950000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 367,
+   "evidence": "Net cash flow (used in) / generated from operating activities (A) (781.95)"
+  },
+  {
+   "id": "fin.cfo@FY2025",
+   "value": 125340000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 367,
+   "evidence": "Net cash flow (used in) / generated from operating activities (A) 125.34"
+  },
+  {
+   "id": "fin.cfo@FY2026",
+   "value": -2483600000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 367,
+   "evidence": "Net cash flow (used in) / generated from operating activities (A) (2,483.60)"
+  },
+  {
+   "id": "fin.cfi@FY2026",
+   "value": -208060000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 367,
+   "evidence": "Net cash flow generated from / (used in) investing activities (B) (208.06)"
+  },
+  {
+   "id": "kpi.ebitda@FY2026",
+   "value": -330040000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 438,
+   "evidence": "EBITDA (330.04) (Adjusted EBITDA in the KPI table, a different measure: (371.22))"
+  },
+  {
+   "id": "kpi.ebitda@6M2026-09",
+   "value": 902080000,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 438,
+   "evidence": "EBITDA 902.08 (Adjusted EBITDA: (65.07))"
+  },
+  {
+   "id": "kpi.ebitdaMargin@FY2026",
+   "value": -2.49,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 33,
+   "evidence": "EBITDA Margin (2.49%) (Adjusted EBITDA margin, a different measure: (2.87%))"
+  },
+  {
+   "id": "val.ronwWeighted",
+   "value": -86.26,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 201,
+   "evidence": "Weighted Average for the above three Financial Years (86.26%)"
+  },
+  {
+   "id": "val.epsWeightedBasic",
+   "value": -3.26,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 200,
+   "evidence": "Weighted Average (3.26) (3.26)"
+  },
+  {
+   "id": "val.epsWeightedDiluted",
+   "value": -3.26,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 200,
+   "evidence": "Weighted Average (3.26) (3.26)"
+  },
+  {
+   "id": "val.navPerShare@FY2026",
+   "value": 5.21,
+   "file": "Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+   "page": 201,
+   "evidence": "NAV per Share: As at March 31, 2026 5.21"
+  },
+  {
+   "id": "val.mcapAtCap",
+   "value": 69687900000,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalization at Cap Price: 548,723,634 shares, 69,687.90 (in million)",
+   "image": true
+  },
+  {
+   "id": "val.mcapAtFloor",
+   "value": 66081200000,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Post-Offer market capitalization at Floor Price: 550,676,696 shares, 66,081.20 (in million)",
+   "image": true
+  },
+  {
+   "id": "anchor.date",
+   "value": "2026-12-10",
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 1,
+   "evidence": "December 10, 2026; IPO Committee meeting held on December 10, 2026"
+  },
+  {
+   "id": "anchor.price",
+   "value": 127,
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 1,
+   "evidence": "Anchor Investor Allocation Price of 127 per Equity Share"
+  },
+  {
+   "id": "anchor.shares",
+   "value": 46961517,
+   "file": "POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+   "page": 1,
+   "evidence": "Anchor reservation portion of 4,69,61,517 Equity Shares"
+  },
+  {
+   "id": "anchor.amount",
+   "value": 5964112659,
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 3,
+   "evidence": "Total 4,69,61,517 100.00% 5,96,41,12,659"
+  },
+  {
+   "id": "anchor.investorCount",
+   "value": 53,
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 3,
+   "evidence": "fifty-three anchor investors listed (Sr. No. 1 to 53, ending on page 3)"
+  },
+  {
+   "id": "anchor.mfShares",
+   "value": 25145951,
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 3,
+   "evidence": "2,51,45,951 Equity Shares (i.e., 53.55% of the total allocation to Anchor Investors) were allocated to 17 domestic mutual funds, which have applied through a total of 29 schemes"
+  },
+  {
+   "id": "anchor.mfPct",
+   "value": 53.55,
+   "file": "Atomberg Anchor Intimation.pdf",
+   "page": 3,
+   "evidence": "2,51,45,951 Equity Shares (i.e., 53.55% of the total allocation to Anchor Investors)"
+  }
+ ],
+ "priceDependent": [
+  {
+   "id": "issue.totalOfferShares",
+   "atCap": 104697909,
+   "atFloor": 106650971,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Total Offer Size 104,697,909 (cap) / 106,650,971 (floor)"
+  },
+  {
+   "id": "issue.freshIssueShares",
+   "atCap": 33363778,
+   "atFloor": 35310000,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Fresh Issue 33,363,778 (cap) / 35,310,000 (floor), without its share of the Employee Reservation Portion"
+  },
+  {
+   "id": "issue.employeeReservationShares",
+   "atCap": 338983,
+   "atFloor": 360360,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Employee Reservation 338,983 (cap) / 360,360 (floor)"
+  },
+  {
+   "id": "cap.postIssueShares",
+   "atCap": 548723634,
+   "atFloor": 550676696,
+   "file": "Atomberg PB ad FE .pdf",
+   "page": 1,
+   "evidence": "Post-Offer shares 548,723,634 (cap) / 550,676,696 (floor)"
+  }
+ ]
+}

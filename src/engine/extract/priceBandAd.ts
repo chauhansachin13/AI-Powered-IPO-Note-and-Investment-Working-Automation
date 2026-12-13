@@ -31,9 +31,9 @@ function repairRupeeDigit(raw: string, plausible: (v: number) => boolean): { val
   return { value: v, repaired: null };
 }
 
-/** "1,37,16,991°", "7.570.977": a share count, with OCR's dots and trailing marks tolerated. */
+/** "1,42,08,357°", "7.570.977": a share count, with OCR's dots and trailing marks tolerated. */
 // a scan may also read a space after a group separator ("6,23,50, 956"), or a space for the last
-// separator ("57,282 100" for "57,282,100"; not before the decimal part of an amount: "1,00,000 250.00")
+// separator ("63,417 200" for "63,417,200"; not before the decimal part of an amount: "1,00,000 250.00")
 const SHARES = String.raw`(\d{1,3}(?:[.,] ?\d{2,3}){0,3}(?:[.,] ?| )\d{3})(?![\d,.]\d)[°"”'’*]*`;
 /**
  * "3,550.03", "42.430.26", "44 381.77": an amount with two decimals; group separators may be misread,
@@ -273,6 +273,8 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     const f = sharesOf(h.match[1]);
     const varies = c.value !== f.value;
     put(key, c.value, h, c.repaired ? 0.6 : confidenceForPage(h.page, 0.8), {
+      // the count at the floor price, for the checks made at that price
+      ...(varies && !f.repaired ? { atFloor: f.value } : {}),
       notes: [
         ...(varies ? [`${what} at the cap price${atPrice}; ${f.value.toLocaleString('en-IN')} at the floor price${atFloor}. The final number depends on the offer price.`] : []),
         ...(c.repaired ? [`OCR repair: ${c.repaired}`] : []),
@@ -281,10 +283,30 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   };
   capShares(fresh, 'issue.freshIssueShares', 'Fresh issue shares');
   capShares(total ?? (ofs && !fresh ? ofs : null), 'issue.totalOfferShares', 'Shares offered');
-  if (ofs) capShares(ofs, 'issue.ofsShares', 'Offer for sale shares');
+  if (ofs) {
+    // An offer for sale of a stated number of shares does not change with the price. Where the row
+    // gives one count at the floor price and another at the cap price while the advertisement
+    // itself names "an offer for sale of up to N equity shares", the row is stated net of another
+    // portion (an employee reservation taken out of both parts in proportion): the count is the
+    // one the sentence names, and the row's figures go in a note.
+    const stated = one(/OFFER\s+FOR\s+SALE\s+OF\s+UP\s+T[O0]\s+(\d{1,3}(?:,\d{2,3})+)\s+EQUITY\s+SHARES/i);
+    const atFloorPrice = sharesOf(ofs.match[1]).value;
+    const atCapPrice = sharesOf(ofs.match[3]).value;
+    const count = stated ? parseNumber(stated.match[1]).value : null;
+    if (stated && count && atFloorPrice !== atCapPrice && count >= Math.max(atFloorPrice, atCapPrice)) {
+      put('issue.ofsShares', count, stated, confidenceForPage(stated.page, 0.8), {
+        notes: [
+          `Offer for sale as named in the advertisement's opening paragraph. Its offer table gives ${atFloorPrice.toLocaleString('en-IN')} shares at the floor price${atFloor} and ${atCapPrice.toLocaleString('en-IN')} at the cap price${atPrice}: a count that changes with the price is stated net of another portion of the offer, so it is not used.`,
+        ],
+      });
+    } else capShares(ofs, 'issue.ofsShares', 'Offer for sale shares');
+  }
+  // the employee reservation on a row of its own ("Employee Reservation* 3,52,941 30.00 3,33,333 30.00"):
+  // its share count changes with the price, as the fresh issue's does
+  capShares(row('Employee Reservation(?: Portion)?[*#^]*'), 'issue.employeeReservationShares', 'Employee reservation shares');
   // "Post-Offer market capitalisation of the Company", "Post Offer Market Capitalisation of our Company",
-  // "Post-Issue Market Capitalization of the Company"
-  const MCAP = 'Post\\s?[- ]?\\s?(?:Offer|Issue) market capitali[sz]ation of (?:the|our) Company';
+  // "Post-Issue Market Capitalization of the Company", or the short label "Post Offer Market Cap"
+  const MCAP = 'Post\\s?[- ]?\\s?(?:Offer|Issue) market cap(?:itali[sz]ation)?(?: of (?:the|our) Company)?';
   const mcap = row(MCAP) ?? row(MCAP, false);
   if (mcap) {
     const withShares = mcap.match.length > 3 && mcap.match[3] !== undefined && mcap.match[4] !== undefined;

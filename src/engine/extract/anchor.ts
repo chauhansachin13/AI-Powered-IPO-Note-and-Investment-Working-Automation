@@ -15,7 +15,7 @@ import { decideLayouts, joinWrapped, Run } from './rowLayout';
 const VALUE_LINE = /^(?:(\d{1,3})\.?\s+)?(.*?)\s*(\d{1,3}(?:,\d{2,3})+|\d{1,3})\s+(\d{1,3}\.\d{2})%\s+([\d,]+(?:\.\d{2})?)\s+([\d,]+\.\d{2})$/;
 // "TOTAL <shares> [<%>] <amount>": the percentage, its % sign and the paise are not always printed
 const TOTAL_LINE = /^TOTAL\s+([\d,]+)(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+([\d,]+(?:\.\d{2})?)$/i;
-/** A line as the TOTAL pattern reads it: without the bars and rules OCR adds between and after the figures of a scanned row ("Total 84,99,483 | 100.00% ..."). */
+/** A line as the TOTAL pattern reads it: without the bars and rules OCR adds between and after the figures of a scanned row ("Total 62,40,518 | 100.00% ..."). */
 const totalText = (s: string) => s.trim().replace(/\s*\|\s*/g, ' ').replace(/[\s|\][_—-]+$/, '');
 /** A serial number in its own cell: "7", "7.", "(7)". */
 const SERIAL = /^\(?\d{1,3}[.)]?$/;
@@ -333,7 +333,7 @@ export function extractAnchor(ctx: ExtractContext): void {
   // the rupee sign may be OCR'd as X / T / Z / % / ¥ or written "Rs.", "Shares" as "Sharcs" and "Equity"
   // as "F'quity"; the count's group separators may be read as full stops ("10.24.000"), and a face
   // value clause may sit between the shares and the investors. The words "Equity Shares" may be left
-  // out ("allocation of 21,83,090 to Anchor Investors"), and the price called the "Anchor Investor
+  // out ("allocation of 18,46,270 to Anchor Investors"), and the price called the "Anchor Investor
   // offer price"
   h = firstFlat(
     P,

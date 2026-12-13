@@ -1,0 +1,88 @@
+{
+  "caseId": "atomberg-technologies-ipo-2026",
+  "title": "Atomberg Technologies Limited - IPO appraisal (new case, not used to build the engine)",
+  "createdBy": "u-priya",
+  "createdAt": "2026-12-13T17:30:00+05:30",
+  "parameters": {
+    "appraisalDate": "2026-12-10",
+    "proposedAmountInr": 200000000,
+    "bidCategory": "QIB",
+    "bidPrice": null,
+    "board": "MAINBOARD"
+  },
+  "scenarios": [
+    {
+      "id": "pre-bid",
+      "label": "Pre-bid appraisal (10 Dec 2026, after anchor allocation)",
+      "appraisalDate": "2026-12-10"
+    }
+  ],
+  "documents": [
+    {
+      "path": "data/sources/atomberg/nse_rhp_atomberg/RHP_ATOMBERG/Atomberg Technologies Limited - Red Herring Prospectus.pdf",
+      "docType": "RHP",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RHP_ATOMBERG.zip"
+    },
+    {
+      "path": "data/sources/atomberg/nse_forms_atomberg/FORMS_ATOMBERG/Atomberg Technologies Limited - Abridged Prospectus.pdf",
+      "docType": "ABRIDGED_PROSPECTUS",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/FORMS_ATOMBERG.zip"
+    },
+    {
+      "path": "data/sources/atomberg/nse_anchor_atomberg/ANCHOR_ATOMBERG/Atomberg Anchor Intimation.pdf",
+      "docType": "ANCHOR_ALLOCATION",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_ATOMBERG.zip"
+    },
+    {
+      "path": "data/sources/atomberg/nse_preanchor_parameters_atomberg/PREANCHOR_PARAMETERS_ATOMBERG/PREANCHOR_PARAMETERS_ATOMBERG.pdf",
+      "docType": "EXCHANGE_ISSUE_INFO",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_ATOMBERG.zip",
+      "notes": [
+        "Circular date not printed; set at ingestion to the date the price band advertisement was published (8 Dec 2026)"
+      ]
+    },
+    {
+      "path": "data/sources/atomberg/nse_postanchor_parameters_atomberg/POSTANCHOR_PARAMETERS_ATOMBERG/POSTANCHOR_PARAMETERS_ATOMBERG.pdf",
+      "docType": "EXCHANGE_ISSUE_INFO",
+      "versionDate": "2026-12-10",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_ATOMBERG.zip",
+      "notes": [
+        "Circular date not printed; set at ingestion to the anchor allocation date (10 Dec 2026), the earliest date it can carry"
+      ]
+    },
+    {
+      "path": "data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg PB ad FE .pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement - Financial Express (English), 8 Dec 2026",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_ATOMBERG.zip"
+    },
+    {
+      "path": "data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg stata d Jansatta .pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement - Jansatta (Hindi), 8 Dec 2026",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_ATOMBERG.zip"
+    },
+    {
+      "path": "data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg stat ad Navshakti.pdf",
+      "docType": "PRICE_BAND_AD",
+      "title": "Price band advertisement - Navshakti (Marathi), 8 Dec 2026",
+      "versionDate": "2026-12-08",
+      "sourceUrl": "https://nsearchives.nseindia.com/content/ipo/RATIOS_ATOMBERG.zip"
+    },
+    {
+      "path": "data/internal/tonbo/Investment_Policy_v4.2_redacted_SYNTHETIC.pdf",
+      "docType": "INVESTMENT_POLICY",
+      "title": "Investment Policy v4.2 - redacted extract (synthetic sample)",
+      "sourceOwner": "Bank - Treasury (synthetic sample)"
+    },
+    {
+      "path": "data/internal/tonbo/CME_IPO_Exposure_Summary_30Sep2026_SYNTHETIC.xlsx",
+      "docType": "EXPOSURE_SUMMARY",
+      "title": "CME and IPO limit utilisation as on 30 Sep 2026 (synthetic sample)",
+      "sourceOwner": "Bank - Treasury Mid Office (synthetic sample)"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ function stem(w: string): string {
   return w;
 }
 
-/** Lower-case word and number tokens; digit grouping is removed so 36,48,013 and 3648013 match. */
+/** Lower-case word and number tokens; digit grouping is removed so 41,52,307 and 4152307 match. */
 export function tokenize(text: string): string[] {
   const t = text.normalize('NFKC').toLowerCase().replace(/(\d),(?=\d)/g, '$1');
   const out: string[] = [];

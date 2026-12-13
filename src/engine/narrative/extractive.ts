@@ -122,7 +122,10 @@ export function draftNarrative(sectionId: string, ctx: NarrativeContext): NoteIt
         // the calculation takes the whole offer for sale where every selling shareholder is a promoter
         const wholeOfs = ctx.metrics['promoterPostShares']?.inputs.some((i) => i.ref === 'issue.ofsShares') ?? false;
         const refs = ['cap.promoterPrePct', 'metric:promoterPostPct'];
-        if (wholeOfs)
+        // a company with no identifiable promoter
+        if (d.raw('cap.promoterPreShares') === 0 && d.raw('cap.promoterPrePct') === 0)
+          d.say(['No promoter or promoter group holds shares before the offer (', d.f('cap.promoterPrePct'), ') or after it (', d.m('promoterPostPct'), ').'], [...refs, 'cap.promoterPreShares']);
+        else if (wholeOfs)
           d.say(['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it, as the promoter group sells the whole offer for sale of ', d.f('issue.ofsShares'), ' shares.'], [...refs, 'issue.ofsShares']);
         else if (sold === 0 && newShares)
           d.say(['Promoter group holding falls from ', d.f('cap.promoterPrePct'), ' before the offer to ', d.m('promoterPostPct'), ' after it through the issue of new shares; the promoter group sells no shares.'], [...refs, 'cap.promoterOfsShares', 'issue.freshIssueShares']);
