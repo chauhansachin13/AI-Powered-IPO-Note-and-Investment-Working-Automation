@@ -142,8 +142,18 @@ export function oneDigitApart(a: FieldValue, b: FieldValue): boolean {
   return [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short);
 }
 
-function isWeak(c: Candidate): boolean {
+/** An OCR reading of low confidence: a figure may be misread. */
+function isWeakOcr(c: Candidate): boolean {
   return c.method === 'ocr' && c.confidence < WEAK_CONF;
+}
+
+/**
+ * A reading that does not stand against a better one: a low-confidence OCR reading, or one made
+ * without its chapter (the chapter map of the document does not have it, and the reader took the
+ * pages under a heading of that name or searched the whole document).
+ */
+function isWeak(c: Candidate): boolean {
+  return isWeakOcr(c) || !!c.chapterNotFound;
 }
 
 export function fmtValue(v: FieldValue, unit: string): string {
@@ -245,7 +255,9 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
         k.weak = k.weak && isWeak(c);
       } else clusters.push({ members: [c], rep: c, families: new Set([fam]), weak: isWeak(c) });
     }
-    // OCR outliers
+    // Weak readings against a better one of the same or a higher authority: an OCR outlier, or a
+    // reading made without its chapter where the chapter of another reading was found. Each is set
+    // aside by name (shown with the field and in an exception), not dropped.
     if (clusters.length > 1) {
       for (const k of [...clusters]) {
         if (!k.weak) continue;
@@ -253,12 +265,21 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
         const stronger = clusters.find((o) => o !== k && o.members.some((m) => !isWeak(m) && m.hierarchyRank <= kRank));
         if (stronger) {
           clusters.splice(clusters.indexOf(k), 1);
+          const better = stronger.members.find((m) => !isWeak(m) && m.hierarchyRank <= kRank)!;
           for (const m of k.members)
-            setAside.push({
-              candidateId: m.id,
-              reason: 'ocr-outlier',
-              detail: `OCR reading ${fmtValue(m.value, def.unit)} (confidence ${m.confidence.toFixed(2)}) disagrees with ${fmtValue(stronger.rep.value, def.unit)} from ${stronger.rep.citation.fileName}; treated as a misread`,
-            });
+            setAside.push(
+              m.chapterNotFound
+                ? {
+                    candidateId: m.id,
+                    reason: 'chapter-not-found',
+                    detail: `Read without its chapter ("${m.chapterNotFound}" is not in the chapter map of ${m.citation.fileName}): ${fmtValue(m.value, def.unit)}${m.citation.page ? ` on page ${m.citation.page}` : ''} disagrees with ${fmtValue(better.value, def.unit)} from ${better.citation.fileName}${better.citation.page ? ` page ${better.citation.page}` : ''}, read where it belongs; set aside`,
+                  }
+                : {
+                    candidateId: m.id,
+                    reason: 'ocr-outlier',
+                    detail: `OCR reading ${fmtValue(m.value, def.unit)} (confidence ${m.confidence.toFixed(2)}) disagrees with ${fmtValue(stronger.rep.value, def.unit)} from ${stronger.rep.citation.fileName}; treated as a misread`,
+                  },
+            );
         }
       }
     }
@@ -269,6 +290,8 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
       for (const k of [...clusters]) {
         if (!k.weak || k.members.length !== 1) continue;
         const m = k.members[0];
+        // the way OCR misreads a figure: this rule is for OCR readings only
+        if (!isWeakOcr(m)) continue;
         const majority = clusters.find(
           (o) => o !== k && new Set(o.members.map((x) => x.citation.docId)).size >= 2 && o.members.every((x) => x.hierarchyRank <= m.hierarchyRank) && oneDigitApart(o.rep.value, m.value),
         );
@@ -320,10 +343,18 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
       rec.confidence = primary.confidence;
       const docsInCluster = new Set(k.members.map((m) => m.citation.docId));
       const sectionsInDoc = new Set(k.members.filter((m) => m.citation.docId === primary.citation.docId).map((m) => `${m.citation.page}`));
-      if (k.families.size >= 2) {
+      const compared = def.compare !== 'none' && def.unit !== 'TABLE';
+      // A reading made without its chapter may have been taken from the wrong place. Only a reading
+      // made where it belongs (in a chapter that was found, or in another document) that states the
+      // same value confirms it: a second reading made the same way does not, and neither does any
+      // reading of a field whose readings are not compared with each other.
+      if (primary.chapterNotFound && !(compared && k.members.some((m) => !m.chapterNotFound))) {
+        rec.status = 'low-confidence';
+        rec.notes!.push(`Read without its chapter ("${primary.chapterNotFound}" is not in the chapter map of ${primary.citation.fileName}), and no reading made where it belongs states the same value: to be checked on the page`);
+      } else if (k.families.size >= 2) {
         rec.status = 'validated';
         rec.notes!.push(`Agrees across ${k.families.size} independent sources (${[...docsInCluster].map((d) => docMap.get(d)?.fileName ?? d).join(', ')})`);
-      } else if (sectionsInDoc.size >= 2 && def.compare !== 'none' && def.unit !== 'TABLE') {
+      } else if (sectionsInDoc.size >= 2 && compared) {
         rec.status = 'validated';
         rec.notes!.push(`Consistent on ${sectionsInDoc.size} pages of ${primary.citation.fileName} (internal consistency)`);
       } else if (primary.confidence < params.lowConfidenceThreshold) rec.status = 'low-confidence';

@@ -1,6 +1,6 @@
 // Extractor dispatch by document type.
 
-import type { ParsedDocument, SourceDocument } from '../types';
+import type { ParsedDocument, SectionMapSummary, SourceDocument } from '../types';
 import { ExtractContext, newContext } from './common';
 import { extractRhp } from './rhp';
 import { extractAnchor } from './anchor';
@@ -12,6 +12,8 @@ import { extractExposure } from './exposure';
 
 export function extractDocument(doc: SourceDocument, parsed: ParsedDocument): ExtractContext {
   const ctx = newContext(doc, parsed);
+  // found again on every run: the list belongs to this reading of the document
+  delete parsed.chaptersNotFound;
   const t0 = Date.now();
   try {
     switch (doc.docType) {
@@ -49,6 +51,28 @@ export function extractDocument(doc: SourceDocument, parsed: ParsedDocument): Ex
     const byKey = (k: string) => ctx.out.find((c) => c.fieldKey === k)?.value as string | undefined;
     doc.versionDate = (doc.docType === 'RHP' ? byKey('issue.rhpDate') : doc.docType === 'ANCHOR_ALLOCATION' ? byKey('anchor.date') : undefined) ?? null;
   }
+  describeReading(doc, parsed, ctx);
   ctx.notes.push(`${ctx.out.length} values extracted in ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
   return ctx;
+}
+
+/**
+ * What the document record keeps about how the document was read, for the "Document health" panel
+ * and the exceptions: the mean OCR confidence of its scanned pages, and, for an offer document,
+ * how its chapters were found and which chapters the readers asked for and did not get.
+ */
+function describeReading(doc: SourceDocument, parsed: ParsedDocument, ctx: ExtractContext): void {
+  const scanned = parsed.pages.filter((p) => p.source === 'ocr' && typeof p.ocrConfidence === 'number');
+  if (scanned.length) doc.ocrMeanConfidence = Math.round((scanned.reduce((a, p) => a + (p.ocrConfidence as number), 0) / scanned.length) * 10) / 10;
+  else delete doc.ocrMeanConfidence;
+  if (doc.docType !== 'RHP' && doc.docType !== 'DRHP') return;
+  const byMethod: SectionMapSummary['byMethod'] = {};
+  for (const s of parsed.sections) if (s.method) byMethod[s.method] = (byMethod[s.method] ?? 0) + 1;
+  const notFound = (parsed.chaptersNotFound ?? []).map((c) => ({ ...c }));
+  doc.sectionMap = { found: parsed.sections.length, confirmed: parsed.sections.filter((s) => s.confirmed).length, byMethod, notFound };
+  if (!parsed.sections.length) ctx.notes.push('No chapter map could be built for this document (no contents list, bookmarks or chapter headings could be followed): each reader looked for its chapter in the body, and what it read that way is marked low-confidence.');
+  for (const c of notFound) {
+    const read = ctx.out.filter((x) => x.chapterNotFound === c.name).length;
+    ctx.notes.push(`Section not found: ${c.name}. ${c.searched === 'heading' ? `The pages under a heading of that name on page ${c.page} were read in its place` : 'The whole document was searched in its place'} (${read} ${read === 1 ? 'value' : 'values'} read that way, at low confidence).`);
+  }
 }

@@ -363,7 +363,13 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
     const r = fields[id];
     if (r.validation.status === 'fail') {
       if (r.status === 'validated' || r.status === 'single-source') r.status = 'low-confidence';
-    } else if (results.some((x) => x.status === 'pass' && x.fieldIds.includes(id)) && (r.status === 'single-source' || r.status === 'low-confidence')) {
+    } else if (
+      results.some((x) => x.status === 'pass' && x.fieldIds.includes(id)) &&
+      (r.status === 'single-source' || r.status === 'low-confidence') &&
+      // figures that add up say nothing about where they were read: a value read without its
+      // chapter stays one to check (the note above still records the passed check)
+      !r.primary?.chapterNotFound
+    ) {
       r.status = 'validated';
     }
   }

@@ -137,14 +137,23 @@ function splitNumericRuns(c: Cell): Cell[] {
   return out;
 }
 
-/** Detect the page number printed in the header or footer. */
-export function detectPrintedPage(lines: Line[], pageHeight: number): string | null {
+/**
+ * Detect the page number printed in the header or footer. `worded: false` reads only a bare number
+ * ("92", "- 92 -"), not the worded styles ("Page | 92", "92 | Page"): what the engine saw of such a
+ * document before those styles were known, kept for testing the routes that do without page numbers.
+ */
+export function detectPrintedPage(lines: Line[], pageHeight: number, opts: { worded?: boolean } = {}): string | null {
   const zone = (ln: Line) => ln.y < pageHeight * 0.085 || ln.y > pageHeight * 0.93;
   const cands = lines.filter(zone);
   for (const ln of cands) {
     const t = ln.text.trim();
     let m = /^(\d{1,4})$/.exec(t);
     if (m) return m[1];
+    if (opts.worded === false) {
+      m = /^-\s*(\d{1,4})\s*-$/.exec(t);
+      if (m) return m[1];
+      continue;
+    }
     // "Page 92", "Page 92 of 400", "Page | 92", "Page: 92", "P a g e | 92"
     m = /^p\s?a\s?g\s?e\s*[|:.\-–—]?\s*(\d{1,4})(\s*(?:of|\/)\s*\d{1,4})?$/i.exec(t);
     if (m) return m[1];

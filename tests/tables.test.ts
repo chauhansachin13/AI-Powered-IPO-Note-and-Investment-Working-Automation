@@ -916,6 +916,48 @@ describe('capitalisation statement: total borrowings before the offer', () => {
     expect(ctx.out[0].citation.excerpt).toBe('Total borrowings (C = A + B) — as at 2026-09-30, before the offer: 2,345.67 (₹ million)');
   });
 
+  it('reads the row of total debts, and never a ratio row under it', () => {
+    // debt set against shareholders' funds, with the two ratios printed as rows of the same table
+    const p = page(
+      [
+        line(740, [60, 'CAPITALISATION STATEMENT']),
+        line(724, [60, 'The following table sets forth our Company’s capitalisation as at June 30, 2026, on the basis of our Restated']),
+        line(712, [60, 'Financial Statements, and as adjusted for the Issue.']),
+        line(696, [400, '(₹ in Lakhs)']),
+        statementLine(680, [60, 'Particulars'], 'Pre Issue', 'Post Issue'),
+        statementLine(664, [60, 'Debt']),
+        statementLine(652, [72, 'Short term debt (excluding current maturities) (A)'], '2,410.35', '[●]'),
+        statementLine(640, [72, 'Long Term Debt (including current maturities) (B)'], '5,120.80', '[●]'),
+        statementLine(628, [72, 'Total debts (C)'], '7,531.15', '[●]'),
+        statementLine(612, [60, 'Shareholders’ funds']),
+        statementLine(600, [72, 'Total shareholders’ funds (D)'], '4,890.20', '[●]'),
+        statementLine(588, [72, 'Long term debt / shareholders funds (B/D)'], '1.05', '[●]'),
+        statementLine(576, [72, 'Total debt / shareholders funds (C/D)'], '1.54', '[●]'),
+      ],
+      214,
+      'CAPITALISATION STATEMENT',
+    );
+    const ctx = offerDocument([p]);
+    expect(extractCapitalisation(ctx, [p], new Set(['FY2026', '3M2026-06']))).toBe(1);
+    expect(ctx.out.map((c) => [c.fieldKey, c.period, c.value])).toEqual([['fin.totalBorrowings', '3M2026-06', 753_115_000]]);
+    expect(ctx.out[0].citation.excerpt).toBe('Total debts (C) — as at 2026-06-30, before the offer: 7,531.15 (₹ lakh)');
+    // the ratio rows alone give no figure of borrowings
+    const ratios = page(p.lines.filter((l) => !/^Total debts/.test(l.text)), 214, 'CAPITALISATION STATEMENT');
+    const alone = offerDocument([ratios]);
+    expect(extractCapitalisation(alone, [ratios], new Set(['FY2026', '3M2026-06']))).toBe(0);
+    expect(alone.out).toEqual([]);
+    for (const label of ['Total debt to equity', 'Total borrowings / net worth', 'Total debt/ Total shareholders’ funds (times)', 'Ratio of total debt to shareholders’ funds']) {
+      const one = page(p.lines.map((l) => (/^Total debt \//.test(l.text) ? statementLine(576, [72, label], '1.54', '[●]') : l)).filter((l) => !/^Total debts/.test(l.text)), 214, 'CAPITALISATION STATEMENT');
+      const c = offerDocument([one]);
+      expect(extractCapitalisation(c, [one], new Set(['3M2026-06'])), label).toBe(0);
+    }
+    // a slash alone does not make a ratio: one caption over another does ("debt / shareholders' funds")
+    const slashed = page(p.lines.map((l) => (/^Total debts/.test(l.text) ? statementLine(628, [72, 'Total debt / borrowings (C)'], '7,531.15', '[●]') : l)), 214, 'CAPITALISATION STATEMENT');
+    const s = offerDocument([slashed]);
+    expect(extractCapitalisation(s, [slashed], new Set(['3M2026-06']))).toBe(1);
+    expect(s.out.map((c) => [c.fieldKey, c.period, c.value])).toEqual([['fin.totalBorrowings', '3M2026-06', 753_115_000]]);
+  });
+
   it('reads nothing for a date the statements do not report, or when the heading and the sentence disagree', () => {
     const notReported = capitalisation('Pre-Offer');
     const ctx1 = offerDocument([notReported]);

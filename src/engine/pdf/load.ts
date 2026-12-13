@@ -1,6 +1,6 @@
 // Load a PDF into the ParsedDocument model: text layer via PDF.js, OCR for scanned pages.
 
-import type { Line, ParsedDocument, ParsedPage } from '../types';
+import type { Line, OutlineEntry, ParsedDocument, ParsedPage } from '../types';
 import { platform, OcrPage } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
 import { assignSections } from './sections';
@@ -45,11 +45,70 @@ export function textLayerNeedsOcr(text: string): boolean {
   return meaningfulChars(text.replace(/(.)\1{4,}/g, '$1')) < MIN_TEXT_CHARS || isGarbled(text);
 }
 
+/** At most this many bookmarks are read: a prospectus has a few dozen chapters, and a file can carry thousands of bookmarks. */
+const MAX_BOOKMARKS = 2000;
+
+/** The parts of a PDF.js document this reads. */
+interface OutlineSource {
+  getOutline(): Promise<unknown>;
+  getDestination(name: string): Promise<unknown>;
+  getPageIndex(ref: unknown): Promise<number>;
+}
+
+/**
+ * The bookmarks of a PDF with the page each points to, in document order. A bookmark whose
+ * destination cannot be resolved to a page (a link to a web address, a broken reference) is left
+ * out; a document without bookmarks, or one whose bookmarks cannot be read, gives none.
+ */
+export async function readOutline(pdf: OutlineSource): Promise<OutlineEntry[]> {
+  const out: OutlineEntry[] = [];
+  let tree: unknown;
+  try {
+    tree = await pdf.getOutline();
+  } catch {
+    return out;
+  }
+  const walk = async (items: unknown, level: number): Promise<void> => {
+    if (!Array.isArray(items)) return;
+    for (const it of items as { title?: unknown; dest?: unknown; items?: unknown }[]) {
+      if (out.length >= MAX_BOOKMARKS) return;
+      const title = typeof it?.title === 'string' ? it.title.replace(/\s+/g, ' ').trim() : '';
+      let page: number | null = null;
+      try {
+        let dest = it?.dest;
+        if (typeof dest === 'string') dest = await pdf.getDestination(dest);
+        if (Array.isArray(dest) && dest[0] !== null && dest[0] !== undefined) {
+          // an explicit destination starts with the page: its reference, or (rarely) its index
+          page = (typeof dest[0] === 'number' ? dest[0] : await pdf.getPageIndex(dest[0])) + 1;
+        }
+      } catch {
+        page = null;
+      }
+      if (title && page !== null && Number.isInteger(page) && page >= 1) out.push({ title, page, level });
+      await walk(it?.items, level + 1);
+    }
+  };
+  await walk(tree, 1);
+  return out;
+}
+
+/** The bookmarks of a PDF file, without reading its pages (for a parse cached before bookmarks were kept). */
+export async function outlineOf(bytes: Uint8Array): Promise<OutlineEntry[]> {
+  const pf = platform();
+  const pdf = await pf.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0, ...(pf.pdfjsOptions ?? {}) }).promise;
+  try {
+    return await readOutline(pdf);
+  } finally {
+    await pdf.destroy?.();
+  }
+}
+
 export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseOptions): Promise<ParsedDocument> {
   const pf = platform();
   const data = new Uint8Array(bytes); // PDF.js may detach the buffer
   const task = pf.pdfjs.getDocument({ data, isEvalSupported: false, verbosity: 0, ...(pf.pdfjsOptions ?? {}) });
   const pdf = await task.promise;
+  const outline = await readOutline(pdf);
   const total = Math.min(pdf.numPages, opts.maxPages ?? pdf.numPages);
   const pages: ParsedPage[] = [];
   const warnings: string[] = [];
@@ -144,8 +203,8 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     warnings.push(`${pagesText(scannerLayerRead)} with a text layer made by the scanner. That text is not relied on: ${scannerLayerRead.length === 1 ? 'the page was' : 'the pages were'} read by OCR.`);
   if (scannerLayerKept.length)
     warnings.push(`${pagesText(scannerLayerKept)} with a text layer made by the scanner. OCR read far less than that layer holds, so the scanner's text was kept; check the figures taken from ${scannerLayerKept.length === 1 ? 'this page' : 'these pages'} against the image.`);
-  const { printedPageIndex, sections } = assignSections(pages);
-  return { docId, pages, printedPageIndex, sections, warnings };
+  const { printedPageIndex, sections } = assignSections(pages, 'auto', outline);
+  return { docId, pages, printedPageIndex, sections, outline, warnings };
 }
 
 /**

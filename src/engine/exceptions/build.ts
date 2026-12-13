@@ -3,7 +3,7 @@
 // low-confidence values, validation failures and policy breaches. Each exception has a stable
 // id so reviewer decisions (resolve, accept with rationale, reopen) survive re-runs.
 
-import type { Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, Severity, SourceDocument } from '../types';
+import type { Candidate, Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, Severity, SourceDocument } from '../types';
 import type { CrossCheckResult } from '../resolve/crossChecks';
 import type { ResolveOutput } from '../resolve/reconcile';
 import { fmtValue } from '../resolve/reconcile';
@@ -168,6 +168,43 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
     }
   }
 
+  // a chapter a reader asked for that the document's chapter map does not have: one exception per
+  // chapter, with what was read in its place and the values that came from there
+  for (const d of docs) {
+    for (const lost of d.sectionMap?.notFound ?? []) {
+      const mine = (c: Candidate | null | undefined) => !!c && c.citation.docId === d.docId && c.chapterNotFound === lost.name;
+      const readThere = Object.values(fields).filter((f) => f.candidates.some(mine));
+      const used = readThere.filter((f) => mine(f.primary));
+      // readings that disagreed with one made in its own chapter: set aside by the reconciler
+      const aside = readThere.flatMap((f) => (f.setAside ?? []).filter((s) => s.reason === 'chapter-not-found' && mine(f.candidates.find((c) => c.id === s.candidateId))).map((s) => `${f.label}${f.period ? ` (${periodName(f.period)})` : ''}: ${s.detail}`));
+      const where =
+        lost.searched === 'heading'
+          ? `A heading of that name stands on page ${lost.page}, and the pages under it were read in its place`
+          : 'No heading of that name was found either, so the whole document was searched in its place';
+      const names = (fs: FieldRecord[]) => {
+        const labels = [...new Set(fs.map((f) => f.label))];
+        return `${labels.slice(0, 8).join(', ')}${labels.length > 8 ? ` and ${labels.length - 8} more` : ''}`;
+      };
+      push({
+        id: `section-not-found:${d.docId}:${lost.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        type: 'section-not-found',
+        severity: 'medium',
+        title: `Section not found: ${lost.name}`,
+        detail: sentences([
+          `The chapter "${lost.name}" is not in the chapter map of ${d.fileName} (its contents list, bookmarks and page headings do not give it)`,
+          where,
+          readThere.length
+            ? `${plural(readThere.length, 'value')} ${readThere.length === 1 ? 'was' : 'were'} read that way, at low confidence${used.length ? `, and ${used.length === readThere.length ? (used.length === 1 ? 'it is' : 'all are') : `${used.length} of them are`} in use` : ''}: ${names(readThere)}. Check ${readThere.length === 1 ? 'it' : 'them'} on the page`
+            : 'Nothing was read that way: the values this chapter gives are missing unless another source states them',
+          ...(aside.length
+            ? [`${plural(aside.length, 'reading')} made that way ${aside.length === 1 ? 'was' : 'were'} set aside, against a reading made in its own chapter: ${aside.slice(0, 6).join('; ')}${aside.length > 6 ? `; and ${aside.length - 6} more` : ''}`]
+            : []),
+        ]),
+        citations: readThere.flatMap((f) => f.candidates.filter(mine).map((c) => c.citation)).slice(0, 4),
+      });
+    }
+  }
+
   // document-level: post-dated, not approved, OCR readings set aside, unreadable documents
   for (const d of docs) {
     const use = resolved.docUse[d.docId];
@@ -303,4 +340,5 @@ export const EXCEPTION_TYPE_LABELS: Record<ExceptionRecord['type'], string> = {
   'validation-failure': 'Validation failure',
   'source-not-approved': 'Source not approved',
   'ocr-set-aside': 'OCR reading set aside',
+  'section-not-found': 'Section not found',
 };

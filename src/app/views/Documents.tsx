@@ -11,6 +11,7 @@ const SET_ASIDE_TEXT: Record<string, string> = {
   'not-approved': 'snapshot not approved',
   excluded: 'document excluded',
   'ocr-outlier': 'OCR outlier',
+  'chapter-not-found': 'read without its chapter',
 };
 
 function ActionModal({ doc, type, onClose }: { doc: SourceDocument; type: ReviewEventType; onClose: () => void }) {

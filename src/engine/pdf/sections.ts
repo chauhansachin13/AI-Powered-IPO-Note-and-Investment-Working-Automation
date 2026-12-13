@@ -3,12 +3,13 @@
 // A prospectus is read chapter by chapter, so every reader depends on knowing where each chapter
 // starts. The first route is the contents list with the page numbers printed on the pages. When
 // that route cannot be followed (a contents layout or a page-number style not seen before), the
-// chapters are found from their headings on the pages themselves: work on the structure of
-// financial prospectuses (the FinTOC shared tasks, FNP workshop 2019 to 2022) treats a contents
-// list and the titles detected in the body as two views of the same structure, and each can stand
-// in for the other.
+// chapters are found from the bookmarks of the PDF, where it has them, and from their headings on
+// the pages themselves: work on the structure of financial prospectuses (the FinTOC shared tasks,
+// FNP workshop 2019 to 2022) treats a contents list and the titles detected in the body as two
+// views of the same structure, and each can stand in for the other. Every chapter records which
+// route placed it and whether its start page carries its title.
 
-import type { ParsedPage, SectionRange } from '../types';
+import type { OutlineEntry, ParsedPage, SectionMethod, SectionRange } from '../types';
 
 export interface TocEntry {
   title: string;
@@ -71,8 +72,16 @@ export function pageOffset(pages: ParsedPage[]): number | null {
   return best;
 }
 
+interface Start {
+  title: string;
+  level: number;
+  start: number;
+  method?: SectionMethod;
+  confirmed?: boolean;
+}
+
 /** Section ranges from their starts, in document order: a section ends just before the next one of the same or a higher level. */
-function ranges(resolved: { title: string; level: number; start: number }[], pageCount: number): SectionRange[] {
+function ranges(resolved: Start[], pageCount: number): SectionRange[] {
   const out: SectionRange[] = [];
   for (let i = 0; i < resolved.length; i++) {
     const e = resolved[i];
@@ -84,7 +93,14 @@ function ranges(resolved: { title: string; level: number; start: number }[], pag
         break;
       }
     }
-    out.push({ title: e.title, startPage: e.start, endPage: Math.min(end, pageCount), level: e.level });
+    out.push({
+      title: e.title,
+      startPage: e.start,
+      endPage: Math.min(end, pageCount),
+      level: e.level,
+      ...(e.method ? { method: e.method } : {}),
+      ...(e.confirmed !== undefined ? { confirmed: e.confirmed } : {}),
+    });
   }
   return out;
 }
@@ -97,7 +113,8 @@ export function buildSections(pages: ParsedPage[], toc: TocEntry[], index: Recor
       const phys = index[String(e.printed)] ?? (off !== null ? e.printed + off : null);
       return phys ? { ...e, start: phys } : null;
     })
-    .filter((x): x is TocEntry & { start: number } => !!x);
+    .filter((x): x is TocEntry & { start: number } => !!x)
+    .map((x) => ({ ...x, method: 'contents' as const, confirmed: pageStartsWith(pages[x.start - 1], x.title) }));
   return ranges(resolved, pages.length);
 }
 
@@ -178,7 +195,7 @@ const STANDARD_CHAPTERS: RegExp[] = [
   /^DECLARATIONS?$/,
 ];
 
-const CONTENTS_PAGE = /table of contents?\b|^\s*contents\s*$/im;
+export const CONTENTS_PAGE = /table of contents?\b|^\s*contents\s*$/im;
 /** A line of the contents list: a title, leader dots and a page number. */
 const CONTENTS_LINE = /(?:\.{2,}|…)\s*\d{1,4}\s*$/;
 
@@ -244,7 +261,7 @@ export function headingSections(pages: ParsedPage[], toc: TocEntry[]): SectionRa
     if (lines === 1 && SECTION_LINE.test(key)) return 1;
     return STANDARD_CHAPTERS.some((re) => re.test(key)) ? 2 : 0;
   };
-  const starts: { title: string; level: number; start: number }[] = [];
+  const starts: Start[] = [];
   const current: Record<number, string | null> = { 1: null, 2: null };
   for (const p of pages) {
     // the contents list names every chapter, and is not one
@@ -254,10 +271,81 @@ export function headingSections(pages: ParsedPage[], toc: TocEntry[]): SectionRa
       if (current[h.level] === key) continue;
       current[h.level] = key;
       if (h.level === 1) current[2] = null;
-      starts.push({ title: h.title, level: h.level, start: p.pageNo });
+      starts.push({ title: h.title, level: h.level, start: p.pageNo, method: 'headings', confirmed: true });
     }
   }
   return ranges(starts, pages.length);
+}
+
+/**
+ * Chapters from the bookmarks of the PDF. A bookmark counts when its title is one of the
+ * document's own chapter titles (from its contents list, when that could be read) or a standard
+ * chapter title of an offer document; the level comes from the title, not from the depth of the
+ * bookmark, as a file put together from several parts nests its chapters under one bookmark for
+ * each part. Bookmarks for anything else (sub-headings, the parts themselves) are passed over.
+ */
+export function bookmarkSections(pages: ParsedPage[], toc: TocEntry[], outline: OutlineEntry[]): SectionRange[] {
+  if (!outline.length) return [];
+  const known = new Map<string, TocEntry>();
+  for (const e of toc) if (!known.has(titleKey(e.title))) known.set(titleKey(e.title), e);
+  const byTitle = new Map<string, Start>();
+  for (const b of outline) {
+    if (!(b.page >= 1 && b.page <= pages.length)) continue;
+    const key = titleKey(b.title);
+    const level = known.size ? (known.get(key)?.level ?? 0) : SECTION_LINE.test(key) ? 1 : STANDARD_CHAPTERS.some((re) => re.test(key)) ? 2 : 0;
+    if (!level) continue;
+    const start: Start = { title: known.get(key)?.title ?? b.title.replace(/\s+/g, ' ').trim(), level, start: b.page, method: 'bookmarks', confirmed: pageStartsWith(pages[b.page - 1], b.title) };
+    // A title bookmarked twice (a sub-heading of the same name, or one bookmark for each part of a
+    // merged file): the bookmark whose page starts with the title is the chapter; where both or
+    // neither do, the title is taken where it first stands.
+    const first = byTitle.get(key);
+    if (!first || (!first.confirmed && start.confirmed)) byTitle.set(key, start);
+  }
+  const starts = [...byTitle.values()];
+  starts.sort((a, b) => a.start - b.start || a.level - b.level);
+  return ranges(starts, pages.length);
+}
+
+/**
+ * One map from several routes. `base` is the route chosen for the document; each chapter of it
+ * whose start page does not carry its title is moved to the page another route gives for the same
+ * title when that page does carry it, and chapters the base could not place at all are added from
+ * the other routes where the page carries the title. The route that placed each chapter is kept on it.
+ */
+function combine(base: SectionRange[], others: SectionRange[][], pageCount: number): SectionRange[] {
+  const starts: Start[] = base.map((s) => ({ title: s.title, level: s.level, start: s.startPage, method: s.method, confirmed: s.confirmed }));
+  const have = new Set(starts.map((s) => titleKey(s.title)));
+  let moved = false;
+  for (const s of starts) {
+    if (s.confirmed) continue;
+    const key = titleKey(s.title);
+    for (const route of others) {
+      const alt = route.find((o) => o.confirmed && o.level === s.level && titleKey(o.title) === key);
+      if (!alt) continue;
+      if (alt.startPage !== s.start) moved = true;
+      s.start = alt.startPage;
+      s.method = alt.method;
+      s.confirmed = true;
+      break;
+    }
+  }
+  for (const route of others) {
+    for (const o of route) {
+      const key = titleKey(o.title);
+      if (have.has(key) || !o.confirmed) continue;
+      // the same chapter under a title read a little differently (a heading that takes in the line
+      // below it): one chapter of a level starts at the top of a page, and the map has it
+      if (starts.some((s) => s.start === o.startPage && s.level === o.level)) continue;
+      have.add(key);
+      starts.push({ title: o.title, level: o.level, start: o.startPage, method: o.method, confirmed: true });
+      moved = true;
+    }
+  }
+  if (!moved) return ranges(starts, pageCount);
+  // document order again: by page, a section title before the chapter that starts on its page
+  const order = starts.map((s, i) => ({ s, i }));
+  order.sort((a, b) => a.s.start - b.s.start || a.s.level - b.s.level || a.i - b.i);
+  return ranges(order.map((x) => x.s), pageCount);
 }
 
 /**
@@ -270,21 +358,35 @@ export function headingSections(pages: ParsedPage[], toc: TocEntry[]): SectionRa
 export type SectionRoute = 'auto' | 'headings' | 'headings-only' | 'none';
 
 /**
- * The chapters of a document. For a long document the contents route is checked against the pages:
- * a chapter is confirmed when the page it is said to start on carries its title. When the headings
- * found on the pages give more than twice as many chapters as the contents route has confirmed
- * (none at all when the contents list or the page numbers could not be read), the headings are used.
+ * The chapters of a document, from three routes: the contents list with the printed page numbers,
+ * the bookmarks of the PDF, and the headings on the pages. For a long document the contents route
+ * is checked against the pages: a chapter is confirmed when the page it is said to start on carries
+ * its title. While at least half of its chapters are confirmed it is the base. When it is not (none
+ * at all when the contents list or the page numbers could not be read), the base is the bookmarks
+ * or the headings, whichever gives more chapters, provided that is a chapter structure (eight or
+ * more) and more than twice what the contents route confirmed. Whatever the base, a chapter whose start
+ * page does not carry its title is moved to the page another route gives when that page does, and a
+ * chapter only another route could place is added (`combine`).
  */
-export function findSections(pages: ParsedPage[], printedPageIndex: Record<string, number>, route: SectionRoute = 'auto'): SectionRange[] {
+export function findSections(pages: ParsedPage[], printedPageIndex: Record<string, number>, route: SectionRoute = 'auto', outline: OutlineEntry[] = []): SectionRange[] {
   if (route === 'none') return [];
   const toc = route === 'headings-only' ? [] : parseToc(pages);
   if (route !== 'auto') return headingSections(pages, toc);
   const byContents = buildSections(pages, toc, printedPageIndex);
   if (pages.length < HEADINGS_MIN_PAGES) return byContents;
-  const confirmed = byContents.filter((s) => pageStartsWith(pages[s.startPage - 1], s.title)).length;
-  if (byContents.length && confirmed * 2 >= byContents.length) return byContents;
+  const confirmed = byContents.filter((s) => s.confirmed).length;
+  const byBookmarks = bookmarkSections(pages, toc, outline);
+  const contentsHolds = byContents.length > 0 && confirmed * 2 >= byContents.length;
+  // every chapter of the contents route stands on its own page: nothing for another route to add
+  if (contentsHolds && confirmed === byContents.length) return byContents;
   const byHeadings = headingSections(pages, toc);
-  return byHeadings.length >= HEADINGS_MIN_FOUND && byHeadings.length > confirmed * 2 ? byHeadings : byContents;
+  if (contentsHolds) return combine(byContents, [byBookmarks, byHeadings], pages.length);
+  // the contents route does not hold: the bookmarks (pages given by the file itself) or the
+  // headings, whichever gives more chapters, when that is a chapter structure at all
+  const enough = (r: SectionRange[]) => r.length >= HEADINGS_MIN_FOUND && r.length > confirmed * 2;
+  if (enough(byBookmarks) && byBookmarks.length >= byHeadings.length) return combine(byBookmarks, [byHeadings, byContents], pages.length);
+  if (enough(byHeadings)) return combine(byHeadings, [byBookmarks, byContents], pages.length);
+  return byContents;
 }
 
 export function sectionOf(sections: SectionRange[], page: number): string | null {
@@ -298,9 +400,9 @@ export function sectionOf(sections: SectionRange[], page: number): string | null
  * document is parsed and again when a parse is read back from a cache, so a change to how sections
  * are found applies without parsing (and OCR) again.
  */
-export function assignSections(pages: ParsedPage[], route: SectionRoute = 'auto'): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
+export function assignSections(pages: ParsedPage[], route: SectionRoute = 'auto', outline: OutlineEntry[] = []): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
   const printedPageIndex = printedIndex(pages);
-  const sections = findSections(pages, printedPageIndex, route);
+  const sections = findSections(pages, printedPageIndex, route, outline);
   for (const p of pages) p.section = sectionOf(sections, p.pageNo);
   return { printedPageIndex, sections };
 }

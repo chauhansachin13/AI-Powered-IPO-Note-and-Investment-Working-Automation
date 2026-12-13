@@ -10,7 +10,7 @@ import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { type SectionRoute, assignSections } from '../engine/pdf/sections';
 import { detectPrintedPage } from '../engine/pdf/layout';
-import { textLayerNeedsOcr } from '../engine/pdf/load';
+import { outlineOf, textLayerNeedsOcr } from '../engine/pdf/load';
 
 export interface ManifestDoc {
   path: string;
@@ -112,7 +112,13 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again
     for (const p of c.parsed.pages as ParsedPage[]) p.printedPage = detectPrintedPage(p.lines, p.height);
-    Object.assign(c.parsed, assignSections(c.parsed.pages, sectionRoute()));
+    // a parse cached before the bookmarks were kept: they are read from the file now (no page is
+    // parsed for that) and stored with the cached parse
+    if (c.parsed.outline === undefined && doc.mediaType === 'application/pdf') {
+      c.parsed.outline = await outlineOf(bytes);
+      if (!process.env.VERIIPO_NO_CACHE) fs.writeFileSync(noScans ? localFile : cacheFile, JSON.stringify({ docPatch: c.docPatch, parsed: c.parsed }));
+    }
+    Object.assign(c.parsed, assignSections(c.parsed.pages, sectionRoute(), c.parsed.outline ?? []));
     Object.assign(doc, c.docPatch, { versionDate: m.versionDate ?? c.docPatch.versionDate ?? null });
     return { doc, parsed: c.parsed, bytes, manifest: m, fromCache: true };
   }
@@ -131,6 +137,6 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   for (const k of Object.keys(after)) if (JSON.stringify(after[k]) !== JSON.stringify(b[k])) docPatch[k] = after[k];
   fs.mkdirSync(CACHE, { recursive: true });
   fs.writeFileSync(cacheFile, JSON.stringify({ docPatch, parsed }));
-  if (sectionRoute() !== 'auto') Object.assign(parsed, assignSections(parsed.pages, sectionRoute()));
+  if (sectionRoute() !== 'auto') Object.assign(parsed, assignSections(parsed.pages, sectionRoute(), parsed.outline ?? []));
   return { doc, parsed, bytes, manifest: m, fromCache: false };
 }

@@ -60,6 +60,10 @@ export interface SourceDocument {
   ocrPages: number[];
   /** Of ocrPages, those read by the cloud OCR service; absent when none was. */
   cloudOcrPages?: number[];
+  /** Mean OCR confidence over ocrPages (0..100), when any page was read by OCR. */
+  ocrMeanConfidence?: number | null;
+  /** For an offer document: how its chapters were found, and the chapters a reader asked for and did not get. */
+  sectionMap?: SectionMapSummary;
   hierarchyRank: number; // 1 = highest authority
   retrievedAt?: string | null; // snapshots: when the data was captured
   dataAsOf?: string | null; // snapshots: the time the data refers to
@@ -73,6 +77,37 @@ export interface SourceDocument {
 // ---------------------------------------------------------------------------
 // Parsed document model
 // ---------------------------------------------------------------------------
+
+/** How the start of a chapter was found: the contents list with the printed page numbers, the PDF's bookmarks, or the headings on the pages. */
+export type SectionMethod = 'contents' | 'bookmarks' | 'headings';
+
+/**
+ * A chapter a reader asked for that is not in the chapter map of its document, and what was read
+ * in its place: the pages under a heading of that name found somewhere on a page, or the whole
+ * document. Values read that way carry a lower confidence.
+ */
+export interface ChapterNotFound {
+  name: string;
+  searched: 'heading' | 'document';
+  /** the page the heading was found on, when one was */
+  page?: number;
+}
+
+export interface SectionMapSummary {
+  /** chapters in the map */
+  found: number;
+  /** of those, how many start on a page that carries their title as a heading */
+  confirmed: number;
+  byMethod: Partial<Record<SectionMethod, number>>;
+  notFound: ChapterNotFound[];
+}
+
+/** One PDF bookmark: its title and the page it points to. */
+export interface OutlineEntry {
+  title: string;
+  page: number; // 1-based physical page
+  level: number; // 1 = top of the bookmark tree
+}
 
 export interface Cell {
   text: string;
@@ -104,6 +139,11 @@ export interface ParsedPage {
   /** Which OCR read the page: the one in the application ('local') or the cloud service. */
   ocrEngine?: 'local' | 'cloud';
   section?: string | null;
+  /**
+   * Set on the copy of a page handed to a reader that asked for a chapter the document's chapter
+   * map does not have (extract/common.ts): a value read from it is marked as such.
+   */
+  chapterNotFound?: ChapterNotFound;
 }
 
 export interface ParsedDocument {
@@ -111,8 +151,12 @@ export interface ParsedDocument {
   pages: ParsedPage[];
   /** Map from printed page label to physical page number (when detectable). */
   printedPageIndex: Record<string, number>;
-  /** Detected sections (from table of contents or headings). */
+  /** Detected sections (from the contents list, the bookmarks or the headings on the pages). */
   sections: SectionRange[];
+  /** The PDF's bookmarks, when it has any. */
+  outline?: OutlineEntry[];
+  /** Chapters the readers asked for and did not find in `sections` (filled in during extraction). */
+  chaptersNotFound?: ChapterNotFound[];
   /** Structured payload for non-PDF inputs (JSON snapshots, spreadsheets). */
   structured?: unknown;
   warnings: string[];
@@ -123,6 +167,10 @@ export interface SectionRange {
   startPage: number; // physical
   endPage: number; // physical, inclusive
   level: number;
+  /** which route placed the start of the chapter */
+  method?: SectionMethod;
+  /** the start page carries the title as a heading at its top */
+  confirmed?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,6 +277,11 @@ export interface Candidate {
    * price; checks made at the floor price use this one.
    */
   atFloor?: number;
+  /**
+   * The chapter the reader asked for was not in the document's chapter map, and the value was read
+   * from the pages under a heading of that name or from a search of the whole document: its name.
+   */
+  chapterNotFound?: string;
 }
 
 export type FieldStatus =
@@ -282,7 +335,7 @@ export interface FieldRecord {
 
 export interface SetAsideCandidate {
   candidateId: string;
-  reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier';
+  reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier' | 'chapter-not-found';
   detail: string;
 }
 
@@ -408,7 +461,8 @@ export type ExceptionType =
   | 'validation-failure'
   | 'post-dated-data'
   | 'source-not-approved'
-  | 'ocr-set-aside';
+  | 'ocr-set-aside'
+  | 'section-not-found';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 

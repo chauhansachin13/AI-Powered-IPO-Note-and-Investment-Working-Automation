@@ -20,6 +20,7 @@ import { generateOutputs } from '../engine/output';
 import { FIELD_MAP, splitFieldId } from '../engine/catalog/fields';
 import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 import type { FieldRecord } from '../engine/types';
+import { documentHealth, healthText } from '../engine/health';
 
 interface GoldField {
   id: string;
@@ -203,6 +204,8 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   const s = r.stats;
   L.push('');
   L.push(`Case statistics: ${s.withValue} values in use (${s.validated} confirmed by two sources), traceability ${s.traceabilityPct.toFixed(1)}%, ${s.missingCritical} critical and ${s.missingNonCritical} non-critical fields missing, ${s.conflictsOpen} open conflicts, ${s.metricsOk}/${s.metricsTotal} calculations computed, issuer figures re-derived ${s.reportedWithin}/${s.reportedChecked}, cross-checks ${s.crossChecksPassed}/${s.crossChecksRun}, note sections populated ${s.sectionsPopulatedPct.toFixed(1)}%. Open exceptions ${s.exceptionsOpen}: ${Object.entries(s.exceptionsByType).map(([k, v]) => `${k} ${v}`).join(', ')}.`);
+  L.push('');
+  L.push(`Document health: ${healthText(documentHealth({ docs: r.docs, fields: r.fields, periods: r.resolved.periods, stats: s }))}`);
   L.push('');
   L.push(`Policy outcome (synthetic policy and exposure samples): ${r.policy.summary.indicativeOutcome}`);
   L.push('');

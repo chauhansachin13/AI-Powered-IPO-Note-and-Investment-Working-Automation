@@ -7,6 +7,7 @@ import { maskText } from '../../engine/security/access';
 import { generateOutputs, type OutputKind } from '../../engine/output';
 import { EXCEPTION_TYPE_LABELS } from '../../engine/exceptions/build';
 import type { CaseParameters } from '../../engine/types';
+import { documentHealth, type HealthLevel } from '../../engine/health';
 import { PARAM_LABELS, checkParameters, formatParam } from '../../engine/params';
 
 export function ParametersModal({ onClose }: { onClose: () => void }) {
@@ -178,6 +179,8 @@ function nextStep(result: ReturnType<typeof useWs>['result'], seePolicy: boolean
   return { text: 'The values and checks are in order. Read the IC note and submit it for review.', tab: 'note', label: 'Open the IC note' };
 }
 
+const HEALTH_CHIP: Record<HealthLevel, ['ok' | 'warn' | 'bad', string]> = { ok: ['ok', 'In order'], check: ['warn', 'Check'], problem: ['bad', 'Problem'] };
+
 export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
   const { result, can } = useWs();
   const { see, idx } = useAccess();
@@ -191,6 +194,9 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
   const issuer = String(result.fields['issuer.name']?.value ?? result.data.title);
   const sec = result.note.sections.filter((x) => x.applicable);
   const next = nextStep(result, see('CONFIDENTIAL'));
+  // a document the role may not see is not named in the health lines either
+  const health = documentHealth({ docs: result.docs.map((d) => (see(d.confidentiality) ? d : { ...d, fileName: 'a withheld document' })), fields: result.fields, periods: result.resolved.periods, stats: s });
+  const unhealthy = health.lines.filter((l) => l.level === 'problem');
 
   return (
     <div className="page">
@@ -219,6 +225,12 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
           </button>
         )}
       </div>
+
+      {unhealthy.length > 0 && (
+        <div className="banner banner-bad">
+          <strong>The documents were not read as expected.</strong> {unhealthy.map((l) => l.label).join(', ')}: see Document health below before relying on any value.
+        </div>
+      )}
 
       <div className={`banner banner-${tone}`}>
         <strong>Policy outcome (indicative):</strong> {see('CONFIDENTIAL') ? pol.summary.indicativeOutcome : maskText('CONFIDENTIAL')}
@@ -279,6 +291,23 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
           </span>
         </button>
       </div>
+
+      <section className="panel">
+        <h3>Document health</h3>
+        <table className="grid">
+          <tbody>
+            {health.lines.map((l) => (
+              <tr key={l.id} className="clickable" onClick={() => go(l.id === 'coverage' ? 'fields' : l.id === 'periods' ? 'fields' : 'documents', l.id === 'coverage' ? 'missing' : undefined)}>
+                <td style={{ width: 170 }}>{l.label}</td>
+                <td style={{ width: 90 }}>
+                  <Chip tone={HEALTH_CHIP[l.level][0]}>{HEALTH_CHIP[l.level][1]}</Chip>
+                </td>
+                <td>{l.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
 
       <div className="cols">
         <section className="panel">

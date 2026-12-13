@@ -29,7 +29,29 @@ import { readProceedsTable } from './proceeds';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
 import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractPlainEbitda, extractStatementRows, readStatementTables } from './statements';
 
-const sec = (re: RegExp) => ({ section: re });
+/** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
+const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
+// The chapters the readers go to. Issuers word the titles differently (offer or issue, singular or
+// plural, "Our Business" or "Business Overview"), so each pattern takes the wordings in use.
+export const CH = {
+  definitions: sec(/DEFINITIONS(?: AND ABBREVIATIONS?)?/i, 'Definitions and Abbreviations'),
+  riskFactors: sec(/RISK FACTORS?\b/i, 'Risk Factors'),
+  theOffer: sec(/^THE (?:OFFER|ISSUE)$/i, 'The Offer'),
+  summaryFinancial: sec(/SUMMARY (?:OF )?(?:THE )?(?:RESTATED )?(?:CONSOLIDATED |STANDALONE )?FINANCIAL (?:INFORMATION|STATEMENTS?)/i, 'Summary of Financial Information'),
+  contingent: sec(/CONTINGENT LIABILIT(?:Y|IES)/i, 'Summary of Contingent Liabilities'),
+  capitalStructure: sec(/CAPITAL STRUCTURE/i, 'Capital Structure'),
+  capitalOrSummary: sec(/CAPITAL STRUCTURE|SUMMARY OF THE (?:OFFER|ISSUE) DOCUMENT|(?:OFFER|ISSUE) DOCUMENT SUMMARY/i, 'Capital Structure or Summary of the Offer Document'),
+  objects: sec(/OBJECTS? OF THE (?:OFFER|ISSUE)/i, 'Objects of the Offer'),
+  basisForPrice: sec(/BASIS (?:FOR|OF) (?:THE )?(?:OFFER|ISSUE) PRICE/i, 'Basis for Offer Price'),
+  business: sec(/^(?:OUR BUSINESS|BUSINESS OVERVIEW)$/i, 'Our Business'),
+  // not the summary chapter, where its title names the restated statements ("Summary of Restated
+  // Financial Information"), and not the title of one statement ("Restated Statement of Cash Flows":
+  // the chapter is the "statements", or the "financial statement" or "information")
+  restated: sec(/^(?!SUMMARY\b).*?(?:RESTATED (?:CONSOLIDATED |STANDALONE )?(?:SUMMARY )?(?:FINANCIAL (?:STATEMENTS?|INFORMATION)|STATEMENTS\b|INFORMATION)|FINANCIAL (?:INFORMATION|STATEMENTS?) AS RESTATED)/i, 'Restated Financial Information'),
+  otherFinancial: sec(/^OTHER FINANCIAL INFORMATION/i, 'Other Financial Information'),
+  capitalisation: sec(/^(?:CAPITALI[SZ]ATION STATEMENT|STATEMENT OF CAPITALI[SZ]ATION)/i, 'Capitalisation Statement'),
+  terms: sec(/TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i, 'Terms of the Offer'),
+};
 const COVER = { from: 1, to: 5 };
 
 function hitBox(h: TextHit) {
@@ -286,7 +308,7 @@ function addColumnHit(ctx: ExtractContext, key: string, value: string | string[]
  * Offer, namely, A, B Capital, C and D". Null where no such sentence is found.
  */
 export function namedLeadManagers(P: ParsedDocument): number | null {
-  const h = firstFlat(P, /book running lead managers? to the (?:Offer|Issue),? (?:namely|being|i\.e\.),?\s+([A-Z][^.;:“”"]{2,300}?)(?=\s*(?:\.|;|$|[“"]|Financial\s*$))/i, sec(/DEFINITIONS/i));
+  const h = firstFlat(P, /book running lead managers? to the (?:Offer|Issue),? (?:namely|being|i\.e\.),?\s+([A-Z][^.;:“”"]{2,300}?)(?=\s*(?:\.|;|$|[“"]|Financial\s*$))/i, CH.definitions);
   if (!h) return null;
   const list = h.match[1].replace(/\s+/g, ' ').trim();
   // one manager only: no list to count
@@ -554,8 +576,9 @@ function sellingShareholders(ctx: ExtractContext) {
   }
 
   // costs the cover table does not give: the table of average cost of acquisition, by name
+  const costPages: ParsedPage[] = [];
   if (rows.some((r) => r.cost === null)) {
-    for (const t of readCostTables(pagesIn(P, sec(/CAPITAL STRUCTURE|SUMMARY OF THE OFFER DOCUMENT/i)))) {
+    for (const t of readCostTables(pagesIn(P, CH.capitalOrSummary))) {
       const by = new Map(t.rows.map((x) => [x.key, x]));
       const fill = rows.filter((r) => r.cost === null && by.get(r.key)?.cost);
       if (!fill.length) continue;
@@ -571,6 +594,7 @@ function sellingShareholders(ctx: ExtractContext) {
         r.costFrom = 'body';
         if (para) r.name = x.name;
       }
+      costPages.push(t.page);
       notes.push(
         `Cost of acquisition of ${fill.map((r) => r.name).join('; ')}: table of average cost of acquisition on page ${t.page.pageNo}, matched by name` +
           (both.length ? `; that table agrees with the cover table on all ${both.length} selling shareholders both list` : '; no selling shareholder is in both tables, so the two could not be compared'),
@@ -588,6 +612,7 @@ function sellingShareholders(ctx: ExtractContext) {
   if (para) {
     const h = para.hit;
     addHit(ctx, 'issue.sellingShareholders', table, h, doubts.length ? 0.7 : 0.9, {
+      basedOn: costPages,
       raw: `${rows.length} selling shareholders`,
       excerpt: `Cover page: offer for sale by ${rows.length} selling shareholders (${para.rows.map((r) => `${r.name} ${r.shares.toLocaleString('en-IN')}`).slice(0, 4).join('; ')}; ...)`,
       notes: allNotes.length ? allNotes : undefined,
@@ -617,6 +642,7 @@ function sellingShareholders(ctx: ExtractContext) {
     confidence: doubts.length ? 0.7 : confidenceForPage(c.page, 0.9),
     method: 'table',
     notes: allNotes.length ? allNotes : undefined,
+    basedOn: costPages,
   });
   // totals only where the table is complete and states every count
   if (c.partial || rows.some((r) => r.shares === null)) return;
@@ -656,7 +682,7 @@ function sellingShareholders(ctx: ExtractContext) {
 function statedOfsShares(ctx: ExtractContext): { shares: number; page: number } | null {
   const h =
     firstFlat(ctx.parsed, /OFFER FOR SALE OF UP ?TO ([\d,]{5,}) EQUITY SHARES/i, COVER) ??
-    firstFlat(ctx.parsed, /Offer for Sale\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]{5,})\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, sec(/^THE (?:OFFER|ISSUE)$/i));
+    firstFlat(ctx.parsed, /Offer for Sale\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]{5,})\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, CH.theOffer);
   const shares = h ? intOf(h.match[1]) : null;
   return h && shares ? { shares, page: h.page.pageNo } : null;
 }
@@ -667,7 +693,7 @@ function statedOfsShares(ctx: ExtractContext): { shares: number; page: number } 
 
 function theOffer(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/^THE (?:OFFER|ISSUE)$/i);
+  const S = CH.theOffer;
   // "Offer for Sale(2) Up to 1,23,000 Equity Shares", "Offer for Sale Up to 14,20,500* Equity Shares":
   // a footnote mark before or after the number
   // (more than one mark too: "Offer for Sale(1) (2) Up to 71,00,000 Equity Shares")
@@ -693,7 +719,7 @@ function theOffer(ctx: ExtractContext) {
 
 function capitalStructure(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/CAPITAL STRUCTURE/i);
+  const S = CH.capitalStructure;
   // the share count may follow a row number ("1. 63,417,200"); it never starts inside another number
   // or follow the aggregate nominal value printed in the column beside it ("... BEFORE THE OFFER 775.52
   // 68,30,415 Equity Shares")
@@ -765,6 +791,7 @@ function postIssueFromFreshIssue(ctx: ExtractContext) {
     confidence: 0.9,
     method: 'derived-in-source',
     derivedFrom: ['cap.preIssueShares', 'issue.freshIssueShares'],
+    basedOn: [pre, fresh],
     notes: ['The document leaves the post-issue line blank; this is the pre-issue count plus the fresh issue, so it assumes the fresh issue is taken up in full.'],
   });
 }
@@ -778,7 +805,7 @@ function postIssueFromFreshIssue(ctx: ExtractContext) {
 export function employeeTrustRow(ctx: ExtractContext) {
   const NONE = /^(?:[-–—]|0(?:\.0+)?|Nil|N\.?A\.?)$/i;
   const NUMERIC = /^[\d,]+(?:\.\d+)?$/;
-  for (const page of pagesIn(ctx.parsed, sec(/CAPITAL STRUCTURE/i))) {
+  for (const page of pagesIn(ctx.parsed, CH.capitalStructure)) {
     const L = page.lines;
     for (let i = 0; i < L.length; i++) {
       if (!/^\(?(?:C\s?2|2)\)\s+Shares\s+held\b/i.test(L[i].text)) continue;
@@ -848,7 +875,7 @@ function wrappedRowText(lines: Line[], i: number): string {
 function promoterTableTotal(ctx: ExtractContext) {
   let seen = false;
   let pagesAfter = 0;
-  for (const page of pagesIn(ctx.parsed, sec(/CAPITAL STRUCTURE/i))) {
+  for (const page of pagesIn(ctx.parsed, CH.capitalStructure)) {
     if (seen && ++pagesAfter > 3) return;
     for (let i = 0; i < page.lines.length; i++) {
       const t = page.lines[i].text.trim();
@@ -887,18 +914,18 @@ function marketMaker(ctx: ExtractContext) {
     // registered with NSE Emerge to fulfil the obligations of Market Making: Harbour Equity Broking Limited"
     firstFlat(P, /\bMarket Making Agreement dated [A-Z][a-z]+ \d{1,2},? \d{4},? with the following Market Maker\b[^:]{0,140}:\s*([A-Z][A-Za-z&.'\- ]*?\b(?:Limited|Ltd\.?))/) ??
     // the definitions table, a line of its own: "Market Maker A. B. Stockholding (P) Limited."
-    first(P, /^(?:Designated\s+)?Market Maker\s+([A-Z][A-Za-z&.'\-() ]{2,80}?\b(?:Limited|Ltd\.?))\.?\s*$/m, sec(/DEFINITIONS/i));
+    first(P, /^(?:Designated\s+)?Market Maker\s+([A-Z][A-Za-z&.'\-() ]{2,80}?\b(?:Limited|Ltd\.?))\.?\s*$/m, CH.definitions);
   if (name) addHit(ctx, 'issue.marketMaker', name.match[1].replace(/\s+/g, ' ').trim(), name, 0.93);
   const res =
     firstFlat(P, /Market Maker Reservation(?: Portion)?\s+(?:The )?reserved portion of (?:up ?to )?([\d,]+) Equity Shares/i) ??
-    firstFlat(P, /(?:Up ?to )?([\d,]{5,}) Equity Shares[^.]{0,120}?reserved as (?:the )?Market Maker Portion/i, sec(/CAPITAL STRUCTURE/i)) ??
-    firstFlat(P, /Market Maker Reservation Portion\s+Up ?to ([\d,]{5,}) Equity Shares/i, sec(/^THE (?:OFFER|ISSUE)$/i));
+    firstFlat(P, /(?:Up ?to )?([\d,]{5,}) Equity Shares[^.]{0,120}?reserved as (?:the )?Market Maker Portion/i, CH.capitalStructure) ??
+    firstFlat(P, /Market Maker Reservation Portion\s+Up ?to ([\d,]{5,}) Equity Shares/i, CH.theOffer);
   if (res) addHit(ctx, 'issue.marketMakerShares', intOf(res.match[1]), res, 0.93);
 }
 
 function objects(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/OBJECTS OF THE (OFFER|ISSUE)/i);
+  const S = CH.objects;
   const h =
     firstFlat(P, /(The objects of the Offer are[^.]{10,400}\.)/i, S) ??
     firstFlat(P, /(Our Company will not receive any (?:portion of the )?proceeds (?:from|of) the Offer[^.]{0,200}\.)/i, S) ??
@@ -938,15 +965,15 @@ function objects(ctx: ExtractContext) {
 
 function programme(ctx: ExtractContext) {
   const P = ctx.parsed;
-  let h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) OPENS ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i });
+  let h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) OPENS ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms);
   if (h) addHit(ctx, 'issue.openDate', parseDate(h.match[1]), h, 0.97);
-  h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) CLOSES ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i });
+  h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) CLOSES ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms);
   if (h) addHit(ctx, 'issue.closeDate', parseDate(h.match[1]), h, 0.97);
   h =
-    firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i }) ??
-    firstFlat(P, /Anchor Investor Bidding\s+The date being\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, { section: /DEFINITIONS/i }) ??
+    firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms) ??
+    firstFlat(P, /Anchor Investor Bidding\s+The date being\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.definitions) ??
     // "The Anchor Investor Bid/Offer Period shall be Wednesday, November 18, 2026, i.e., one Working Day prior to ..."
-    firstFlat(P, /Anchor Investor Bid\/\s?(?:Offer|Issue) Period shall be\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i, { section: /TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i }) ??
+    firstFlat(P, /Anchor Investor Bid\/\s?(?:Offer|Issue) Period shall be\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i, CH.terms) ??
     // the programme on the cover: "ANCHOR INVESTOR BIDDING DATE WEDNESDAY, NOVEMBER 18, 2026",
     // "ANCHOR PORTION OFFER OPENS/CLOSES ON* Monday, November 30, 2026"
     firstFlat(
@@ -1128,14 +1155,14 @@ function agencyHit(ctx: ExtractContext, short: string, h: TextHit, conf: number)
 function business(ctx: ExtractContext) {
   const P = ctx.parsed;
   const h =
-    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,320}(?:manufacturer|company|provider|player|OEM)[^.]{0,200}\.)/i, sec(/^OUR BUSINESS$/i)) ??
-    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,400}\.)/i, sec(/^OUR BUSINESS$/i));
+    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,320}(?:manufacturer|company|provider|player|OEM)[^.]{0,200}\.)/i, CH.business) ??
+    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,400}\.)/i, CH.business);
   if (h) addHit(ctx, 'issuer.business', cleanProse(h.match[1]), h, 0.9);
 }
 
 function risks(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const pages = pagesIn(P, sec(/RISK FACTORS/i));
+  const pages = pagesIn(P, CH.riskFactors);
   const items: { n: number; text: string; page: ParsedPage }[] = [];
   let expect = 1;
   for (const page of pages) {
@@ -1185,12 +1212,13 @@ function risks(ctx: ExtractContext) {
 
 function contingentLiabilities(ctx: ExtractContext) {
   const P = ctx.parsed;
-  const S = sec(/CONTINGENT LIABILIT(?:Y|IES)/i);
+  const S = CH.contingent;
   const page = pagesIn(P, S)[0];
   if (!page) return;
   const asAt = /as at ([A-Za-z]+ \d{1,2}, \d{4})/i.exec(page.text);
   const scaleM = /\(in ₹\s*(millions?|crores?|lakhs?)\)/i.exec(page.text);
-  const tot = first(P, /^Total\s+([\d,]+\.\d{2})$/m, { pages: [page.pageNo] });
+  // within the chapter still: a page read in place of a chapter that was not found keeps its mark
+  const tot = first(P, /^Total\s+([\d,]+\.\d{2})$/m, { ...S, pages: [page.pageNo] });
   if (tot && scaleM) {
     const scale: MoneyScale = /crore/i.test(scaleM[1]) ? 'CRORE' : /lakh/i.test(scaleM[1]) ? 'LAKH' : 'MILLION';
     const m = money(tot.match[1], scale);
@@ -1214,7 +1242,7 @@ function contingentLiabilities(ctx: ExtractContext) {
 // ---------------------------------------------------------------------------
 
 /** The chapter that sets out the basis for the price: "Basis for Offer Price", "Basis for the Offer Price", "Basis for Issue Price". */
-const BASIS_FOR_PRICE = sec(/BASIS FOR (?:THE )?(?:OFFER|ISSUE) PRICE/i);
+const BASIS_FOR_PRICE = CH.basisForPrice;
 
 function periodFromRowDate(text: string): string | null {
   const p = periodFromHeader(text, '');
@@ -1398,10 +1426,19 @@ function basisForOfferPrice(ctx: ExtractContext) {
     const none =
       firstFlat(P, /There (?:are|is) no (?:listed )?(?:compan(?:y|ies)|peers?|entit(?:y|ies))[^.]{0,200}?(?:similar|comparable|identical|same)[^.]{0,200}\./i, S) ??
       firstFlat(P, /not possible to provide an? industry (?:peer )?comparison/i, S);
-    if (none)
+    const PEER_FIELDS = ['val.peers', 'val.peerPeAvg', 'val.peerPeHigh', 'val.peerPeLow'];
+    if (none && none.page.chapterNotFound)
+      // found without the chapter: the sentence may stand anywhere and speak of something else, so
+      // the fields stay gaps to check and are not marked "not applicable"
+      noteUnread(
+        ctx,
+        PEER_FIELDS,
+        `A sentence on page ${none.page.printedPage ?? none.page.pageNo} says there are no listed companies in a business similar to the Company's, but it was read without the chapter "${none.page.chapterNotFound.name}" (not in the chapter map of this document): the industry comparison is left as a gap to check.`,
+      );
+    else if (none)
       noteAbsent(
         ctx,
-        ['val.peers', 'val.peerPeAvg', 'val.peerPeHigh', 'val.peerPeLow'],
+        PEER_FIELDS,
         `The offer document states that there are no listed companies in a business similar to the Company's, and gives no industry comparison (page ${none.page.printedPage ?? none.page.pageNo}).`,
       );
   }
@@ -1448,6 +1485,7 @@ function classify(ctx: ExtractContext) {
           bbox: biz.citation.bbox,
           confidence: 0.72,
           method: 'derived-in-source',
+          basedOn: [biz],
           notes: [`Keyword classification of the business description into the bank industry list ("${industry}"); reviewer to confirm.`],
         });
         break;
@@ -1464,6 +1502,7 @@ function classify(ctx: ExtractContext) {
       bbox: prom.citation.bbox,
       confidence: 0.7,
       method: 'derived-in-source',
+      basedOn: [prom],
       notes: ['Derived from the promoter list; reviewer to confirm the group mapping used for concentration limits.'],
     });
   }
@@ -1484,15 +1523,15 @@ export function extractRhp(ctx: ExtractContext): void {
   contingentLiabilities(ctx);
   basisForOfferPrice(ctx);
   const scale = documentScale(ctx);
-  const summary = pagesIn(ctx.parsed, sec(/SUMMARY (?:OF )?FINANCIAL INFORMATION/i));
+  const summary = pagesIn(ctx.parsed, CH.summaryFinancial);
   if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
-  const restated = pagesIn(ctx.parsed, sec(/RESTATED (CONSOLIDATED|STANDALONE)? ?FINANCIAL (STATEMENTS|INFORMATION)/i)).slice(0, 14);
+  const restated = pagesIn(ctx.parsed, CH.restated).slice(0, 14);
   if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
   // the accounting ratios table, read only for periods the statements above report
   const statementPeriods = new Set(ctx.out.flatMap((c) => (c.fieldKey.startsWith('fin.') && c.period ? [c.period] : [])));
-  const otherFinancial = pagesIn(ctx.parsed, sec(/^OTHER FINANCIAL INFORMATION/i)).slice(0, 6);
+  const otherFinancial = pagesIn(ctx.parsed, CH.otherFinancial).slice(0, 6);
   extractAccountingRatios(ctx, otherFinancial, statementPeriods);
-  extractCapitalisation(ctx, pagesIn(ctx.parsed, sec(/^CAPITALI[SZ]ATION STATEMENT/i)).slice(0, 3), statementPeriods);
+  extractCapitalisation(ctx, pagesIn(ctx.parsed, CH.capitalisation).slice(0, 3), statementPeriods);
   extractKpiTable(ctx, pagesIn(ctx.parsed, BASIS_FOR_PRICE), statementPeriods);
   // EBITDA where the company's own indicators print only an adjusted measure, or none
   extractPlainEbitda(ctx, otherFinancial, statementPeriods);

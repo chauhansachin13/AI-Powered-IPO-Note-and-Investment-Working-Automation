@@ -852,7 +852,13 @@ export function extractAccountingRatios(ctx: ExtractContext, pages: ParsedPage[]
 // ---------------------------------------------------------------------------
 
 /** The total borrowings row of the capitalisation statement, not a ratio row ("Total borrowings/Total equity"). */
-export const CAP_TOTAL_ROW: LabelSpec = { any: ['total borrowings', 'total debt'], not: ['equity', 'ratio'] };
+export const CAP_TOTAL_ROW: LabelSpec = { any: ['total borrowings', 'total debt', 'total debts'], not: ['equity', 'ratio'] };
+
+/**
+ * A ratio row of the capitalisation statement: one caption over another ("Total debt / shareholders'
+ * funds", "Long term debt to equity"). Its figure is a number of times, never an amount of borrowings.
+ */
+const CAP_RATIO_ROW = /\bratio\b|\btimes\b|(?:\/|\bto\b|\bby\b|\bdivided\b)\W*(?:total\s+|long[- ]term\s+|short[- ]term\s+)?(?:share\s?holders?\b|equity\b|net\s?worth\b|own(?:ed)?\s+funds?\b|funds?\b|capital\b)/i;
 
 /** Drop the line references these tables print after a label: "(B)", "(C = A + B)", "(E=B+C)", "(III = I + II)". */
 const lineRefsOff = (label: string) => label.replace(/\(\s*[A-Za-z]{1,4}(?:\s*[=+\-/]\s*[A-Za-z]{1,4})*\s*\)/g, ' ');
@@ -877,7 +883,7 @@ export function extractCapitalisation(ctx: ExtractContext, pages: ParsedPage[], 
     const stated = opening ? (findDates(page.text.slice(from, from + 40)).find((d) => d.index === 0)?.iso ?? null) : null;
     for (const t of readTables(page, { minNumericCols: 1 })) {
       if (!t.scale) continue;
-      const rows = t.rows.filter((r) => matchLabel(lineRefsOff(r.label), CAP_TOTAL_ROW) > 0);
+      const rows = t.rows.filter((r) => !CAP_RATIO_ROW.test(lineRefsOff(r.label)) && matchLabel(lineRefsOff(r.label), CAP_TOTAL_ROW) > 0);
       if (rows.length !== 1) continue;
       const r = rows[0];
       const ci = r.values.findIndex((v, i) => v !== null && v.parsed.value !== null && !/adjusted|post/i.test(t.columns[i].header));

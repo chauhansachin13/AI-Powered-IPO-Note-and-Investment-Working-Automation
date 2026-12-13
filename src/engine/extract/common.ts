@@ -2,6 +2,7 @@
 
 import type {
   Candidate,
+  ChapterNotFound,
   Citation,
   ExtractionMethod,
   FieldNote,
@@ -15,6 +16,7 @@ import type {
 import { fieldDef, fieldId } from '../catalog/fields';
 import { cleanProse, truncate } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
+import { CONTENTS_PAGE, HEADING_LINES } from '../pdf/sections';
 
 export interface ExtractContext {
   doc: SourceDocument;
@@ -89,6 +91,12 @@ export interface AddOptions {
   derivedFrom?: string[];
   /** The same quantity at the floor price, where it depends on the offer price (see Candidate.atFloor). */
   atFloor?: number;
+  /**
+   * The readings of this document the value is worked out from, or the other pages it draws on. It
+   * is no surer than they are: where one of them was read for a chapter the chapter map does not
+   * have, this value carries the same mark.
+   */
+  basedOn?: (Candidate | ParsedPage | null | undefined)[];
 }
 
 export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddOptions): Candidate | null {
@@ -100,6 +108,12 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
     return null;
   }
   const id = `${ctx.doc.docId}/${fieldId(key, o.period ?? null)}/${ctx.out.filter((c) => c.fieldKey === key && (c.period ?? null) === (o.period ?? null)).length}`;
+  // read outside its chapter, which the document's chapter map does not have: a weaker reading
+  const inherited = o.basedOn?.find((b) => b?.chapterNotFound)?.chapterNotFound;
+  const lost =
+    o.page?.chapterNotFound ??
+    (typeof inherited === 'string' ? (ctx.parsed.chaptersNotFound?.find((x) => x.name === inherited) ?? { name: inherited, searched: 'document' as const }) : inherited);
+  const notes = lost ? [...(o.notes ?? []), chapterNotFoundNote(lost)] : o.notes;
   const c: Candidate = {
     id,
     fieldKey: key,
@@ -108,13 +122,14 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
     unit: o.unit ?? def.unit,
     rawText: o.raw,
     citation: cite(ctx, o.page, o.excerpt ?? o.raw, o.bbox ?? null, o.locator),
-    confidence: Math.max(0, Math.min(1, o.confidence)),
+    confidence: Math.max(0, Math.min(1, lost ? Math.min(o.confidence, CHAPTER_NOT_FOUND_CONFIDENCE) : o.confidence)),
     method: o.method,
     hierarchyRank: ctx.doc.hierarchyRank,
     observedAt: o.observedAt ?? null,
-    notes: o.notes,
+    notes,
     precision: o.precision ?? null,
   };
+  if (lost) c.chapterNotFound = lost.name;
   if (o.derivedFrom?.length) c.derivedFrom = o.derivedFrom;
   if (typeof o.atFloor === 'number' && Number.isFinite(o.atFloor)) c.atFloor = o.atFloor;
   ctx.out.push(c);
@@ -149,18 +164,116 @@ export interface SearchScope {
   pages?: number[]; // physical page numbers
   from?: number;
   to?: number;
+  /** the chapter to read: matched against the chapter title of each page */
   section?: RegExp;
+  /** that chapter's usual name, for the report when the document's chapter map does not have it */
+  sectionName?: string;
   maxHits?: number;
 }
 
+/**
+ * A value read for a chapter the chapter map does not have is never above this confidence, which is
+ * below the default low-confidence threshold: alone, it is shown as a reading to check.
+ */
+export const CHAPTER_NOT_FOUND_CONFIDENCE = 0.6;
+/** The pages read under a heading found in the body: at most this many. */
+const HEADING_RANGE_PAGES = 40;
+/** A heading is a short line. */
+const HEADING_MAX_CHARS = 90;
+/** The front cover of an offer document and its back: never the start of a chapter. */
+const COVER_PAGES = 2;
+
+export function chapterNotFoundNote(c: ChapterNotFound): string {
+  return c.searched === 'heading'
+    ? `The chapter "${c.name}" is not in the chapter map of this document. This was read from the pages under a heading of that name on page ${c.page}; check it on the page.`
+    : `The chapter "${c.name}" was not found in this document. This was read from a search of the whole document; check it on the page.`;
+}
+
+/** A name for a chapter pattern that was given none. */
+function nameOf(re: RegExp): string {
+  return re.source.replace(/\(\?[:=!]/g, '(').replace(/[\^$\\?]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The page in the body of the document that carries the chapter's name as a heading: a short line
+ * that is (little more than) the name. A chapter starts a page, so the top lines of each page are
+ * tried first, in capitals and then in any case; a heading further down a page is taken only when
+ * no page starts with one. The cover and the contents list are not the body: a box on the cover
+ * headed "THE ISSUE" is not the chapter. Lines of the contents list and sentences that only
+ * mention the chapter ("see “Risk Factors” on page 27") are not headings.
+ */
+export function headingPage(parsed: ParsedDocument, chapter: RegExp): number | null {
+  const isHeading = (text: string, capitalsOnly: boolean): boolean => {
+    const t = text.trim().replace(/\s+/g, ' ');
+    if (t.length < 4 || t.length > HEADING_MAX_CHARS) return false;
+    if (capitalsOnly && t !== t.toUpperCase()) return false;
+    if (!/^[A-Z0-9(]/.test(t) || /[.,;]$/.test(t) || /(?:\.{2,}|…)\s*\d{1,4}$/.test(t)) return false;
+    if (/[“”"]|\bpages?\s+\d/i.test(t)) return false;
+    // "12. Summary of contingent liabilities", "(c) Capital structure", "SECTION IV – RISK FACTORS"
+    // and a bracketed remark or footnote mark after the name: "RISK FACTORS (CONTINUED)", "THE OFFER*"
+    const bare = t
+      .replace(/^(?:SECTION\s+[IVXLC\d]+\s*[-–—:.]?\s*|\(?[A-Za-z0-9]{1,4}[.)]\s+)/i, '')
+      .replace(/(?:\s*\([^()]*\)|\s*[:*#^])+$/, '');
+    const m = chapter.exec(bare) ?? chapter.exec(t);
+    return !!m && m[0].length >= bare.length * 0.6;
+  };
+  const contents = parsed.pages.filter((p) => p.pageNo <= 20 && CONTENTS_PAGE.test(p.text)).map((p) => p.pageNo);
+  // the body starts after the contents list, or after the cover and its back where there is none
+  const bodyFrom = contents.length ? Math.max(...contents) + 1 : COVER_PAGES + 1;
+  const body = parsed.pages.filter((p) => p.pageNo >= bodyFrom);
+  for (const top of [true, false]) {
+    for (const capitalsOnly of [true, false]) {
+      for (const p of body) {
+        const lines = top ? p.lines.slice(0, HEADING_LINES) : p.lines;
+        if (lines.some((ln) => isHeading(ln.text, capitalsOnly))) return p.pageNo;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * What a reader gets for a chapter the chapter map does not have: the pages under a heading of
+ * that name when one is found in the body, and the whole document otherwise. The pages are copies
+ * marked with the missing chapter, so every value read from them is marked too (`add`), and the
+ * document keeps the list for its "Section not found" exceptions.
+ */
+function withoutChapter(parsed: ParsedDocument, scope: SearchScope): ParsedPage[] {
+  const name = scope.sectionName ?? nameOf(scope.section!);
+  const known = (parsed.chaptersNotFound ??= []);
+  let lost = known.find((c) => c.name === name);
+  if (!lost) {
+    const page = headingPage(parsed, scope.section!);
+    lost = page === null ? { name, searched: 'document' } : { name, searched: 'heading', page };
+    known.push(lost);
+  }
+  let pages = parsed.pages;
+  if (lost.searched === 'heading' && lost.page) {
+    const from = lost.page;
+    // to the end of the chapter the heading stands in, or to the start of the next chapter
+    const inside = parsed.sections.filter((x) => from >= x.startPage && from <= x.endPage).sort((a, b) => b.level - a.level)[0];
+    const next = parsed.sections.filter((x) => x.startPage > from).sort((a, b) => a.startPage - b.startPage)[0];
+    const last = parsed.pages.reduce((n, p) => Math.max(n, p.pageNo), 0);
+    const to = Math.min(inside ? inside.endPage : next ? next.startPage - 1 : last, from + HEADING_RANGE_PAGES - 1);
+    pages = pages.filter((p) => p.pageNo >= from && p.pageNo <= to);
+  }
+  const mark = lost;
+  return pages.map((p) => ({ ...p, chapterNotFound: mark }));
+}
+
 export function pagesIn(parsed: ParsedDocument, scope: SearchScope = {}): ParsedPage[] {
-  return parsed.pages.filter((p) => {
+  const within = (p: ParsedPage) => {
     if (scope.pages && !scope.pages.includes(p.pageNo)) return false;
     if (scope.from !== undefined && p.pageNo < scope.from) return false;
     if (scope.to !== undefined && p.pageNo > scope.to) return false;
-    if (scope.section && !(p.section && scope.section.test(p.section))) return false;
     return true;
-  });
+  };
+  if (!scope.section) return parsed.pages.filter(within);
+  const section = scope.section;
+  const chapter = parsed.pages.filter((p) => p.section && section.test(p.section));
+  // the chapter is in the map: its pages, as far as the rest of the scope allows
+  if (chapter.length) return chapter.filter(within);
+  return withoutChapter(parsed, scope).filter(within);
 }
 
 /** Search page texts (newlines preserved) for a regex; returns hits with the lines they span. */
