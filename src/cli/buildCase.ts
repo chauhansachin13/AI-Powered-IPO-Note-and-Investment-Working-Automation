@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CaseParameters, Candidate, FieldNote, ParsedDocument, ReviewEvent, SourceDocument } from '../engine/types';
 import type { CaseData } from '../engine/pipeline';
-import { extractDocument } from '../engine/extract';
+import { extractDocument, type ExtractOptions } from '../engine/extract';
 import { DEMO_USERS } from '../engine/review/events';
 import { loadDocument, readManifest } from './loadCase';
 import { REPO_ROOT } from './nodePlatform';
@@ -36,7 +36,20 @@ export function minutesAfter(base: string, n: number): string {
   return `${local}${off ? off[0] : 'Z'}`;
 }
 
-export async function buildCaseData(manifestFile: string, log = (s: string) => console.error(s)): Promise<BuiltCase> {
+/**
+ * VERIIPO_STATEMENTS=off runs the fallback test of the summary-table readers: the readers of the
+ * financial statements are switched off (see ExtractOptions.statements). Only the holdout report
+ * asks for it, and says so in its title: no other command reads the variable, so nothing else can
+ * be run with half the readers off by an environment left set.
+ */
+export function extractOptions(): ExtractOptions {
+  const v = process.env.VERIIPO_STATEMENTS;
+  if (!v) return {};
+  if (v !== 'off') throw new Error('VERIIPO_STATEMENTS takes off');
+  return { statements: false };
+}
+
+export async function buildCaseData(manifestFile: string, log = (s: string) => console.error(s), options: ExtractOptions = {}): Promise<BuiltCase> {
   const m = readManifest(manifestFile);
   const createdAt = m.createdAt ?? DEFAULT_CREATED_AT;
   const at = (n: number) => minutesAfter(createdAt, n);
@@ -62,7 +75,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   for (const d of m.documents) {
     const ingestedAt = at(minute);
     const L = await loadDocument(d, m.createdBy, ingestedAt, log);
-    const ctx = extractDocument(L.doc, L.parsed);
+    const ctx = extractDocument(L.doc, L.parsed, options);
     docs.push(L.doc);
     parsed[L.doc.docId] = L.parsed;
     candidates.push(...ctx.out);

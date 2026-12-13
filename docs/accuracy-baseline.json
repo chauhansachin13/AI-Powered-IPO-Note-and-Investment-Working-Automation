@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T17:30:50.318Z",
+  "updatedAt": "2026-12-13T22:26:17.996Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -144,14 +144,14 @@
         "missing": 1,
         "sectionsPct": 81.3,
         "calcsComputed": 116,
-        "criticalMissing": 7
+        "criticalMissing": 5
       },
       "matangi": {
         "gold": 75,
-        "correct": 75,
+        "correct": 74,
         "wrongReliable": 0,
         "wrongFlagged": 0,
-        "disagree": 0,
+        "disagree": 1,
         "missing": 0,
         "sectionsPct": 75,
         "calcsComputed": 79,
@@ -200,6 +200,14 @@
     {
       "at": "2026-12-13T17:30:50.319Z",
       "event": "raised"
+    },
+    {
+      "at": "2026-12-13T22:26:17.997Z",
+      "event": "raised",
+      "acceptedLower": "Matangi: its abridged prospectus (page 6) prints the net asset value per share for FY2026 as 55.89 where the prospectus prints 60.65 (pages 134, 367). The abridged prospectus is now read as a second reading, so the field is a disagreement for a person to settle instead of a value in use: 74 of 75 gold values, 0 wrong.",
+      "items": [
+        "holdout matangi: 74/75 gold values correct, below the floor 75/75"
+      ]
     }
   ]
 }

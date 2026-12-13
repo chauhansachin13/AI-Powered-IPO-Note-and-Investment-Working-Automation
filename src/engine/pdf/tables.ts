@@ -69,20 +69,27 @@ const YEARISH = /^(?:fiscal\s*|fy\s*'?)?(19|20)\d{2}[#*^]*$/i;
 const STUB_HEADING = /^(?:particulars?|description|notes?(?:\s+nos?\.?)?|(?:sr|sl|s)\.?\s*no\.?|schedule)$/i;
 
 /**
+ * How the words of a column heading begin: "As at", "For the", "ended", "Year", "Period", a month
+ * of any name ("July 31, 2026" beside the years of the other columns), a day ("31 March"), or the
+ * length of a part-year period ("three months", over "period ended" and "June 30, 2026").
+ */
+const HEADING_WORDS =
+  /^(as at|as on|as of|for the|ended|year|period|quarter|half[\s-]?year|january|february|march|april|may\b|june|july|august|september|october|november|december|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[\s-]*months?\b|\d{1,2},?)/i;
+
+/**
  * A line made only of year tokens ("2026 2025 2024") is a column header, not data. So is a line of
  * two or more years beside the headings of the label and note columns ("Particulars Note 2026 2026
  * 2025 2024", under a line of "As at 30th June," headings): read as data, it would be a one-row
- * table of its own, and the statement below it would lose the years of its columns.
+ * table of its own, and the statement below it would lose the years of its columns. And so is a
+ * line of years beside the words of another column's heading ("three months 2026 2025 2024",
+ * "July 31, 2026 2026 2025 2024").
  */
 export function isYearHeaderLine(line: Line): boolean {
   const cells = line.cells.map((c) => c.text.trim()).filter(Boolean);
   if (!cells.length) return false;
   const years = cells.filter((t) => YEARISH.test(t));
   const words = cells.filter((t) => !YEARISH.test(t));
-  return (
-    years.length >= 1 &&
-    words.every((w) => /^(as at|as on|march|june|september|december|ended|for the|year|period|\d{1,2},?)/i.test(w) || w.length < 3 || (years.length >= 2 && STUB_HEADING.test(w)))
-  );
+  return years.length >= 1 && words.every((w) => HEADING_WORDS.test(w) || w.length < 3 || (years.length >= 2 && STUB_HEADING.test(w)));
 }
 
 function numericCellsOf(line: Line, labelMaxX: number | null): Cell[] {

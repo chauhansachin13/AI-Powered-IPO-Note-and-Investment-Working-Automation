@@ -25,7 +25,7 @@ The Kannada edition (Vishwavani) is read with Kannada and English OCR; the adver
 
 **Result: 102/102 values read correctly, 102/102 citing the expected page.**
 
-Coverage beyond the gold set is reported from the whole field catalogue: 350 fields, 331 applicable, 323 with a value, 212 confirmed by two independent sources. Missing: 1 critical field (post-issue promoter holding, not stated in the documents; a calculation is offered, not filled in) and 1 non-critical field (the outstanding litigation summary). Mandatory coverage is 99.3%.
+Coverage beyond the gold set is reported from the whole field catalogue: 350 fields, 331 applicable, 323 with a value, 247 confirmed: 26 by sources that do not depend on each other, the others by the same figure in a second place of the issuer's own documents (internal consistency) or by a cross-check that adds up. Missing: 1 critical field (post-issue promoter holding, not stated in the documents; a calculation is offered, not filled in) and 1 non-critical field (the outstanding litigation summary). Mandatory coverage is 99.3%.
 
 ## 2. Numerical accuracy
 

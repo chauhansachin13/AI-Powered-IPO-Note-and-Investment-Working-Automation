@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { REPO_ROOT, terminateOcr, useNodePlatform } from './nodePlatform';
-import { buildCaseData } from './buildCase';
+import { buildCaseData, extractOptions } from './buildCase';
 import { runCase, type CaseResult } from '../engine/pipeline';
 import { DEMO_USERS } from '../engine/review/events';
 import { generateOutputs } from '../engine/output';
@@ -104,11 +104,25 @@ function outcome(f: FieldRecord | undefined, g: GoldField): Outcome {
 const show = (v: unknown) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const pct = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) : '0.0');
 
+/**
+ * The kinds of field the summary tables of an offer document repeat (and its statements give
+ * first): the outcome of the gold values is also reported for each of them.
+ */
+const KINDS: [string, string][] = [
+  ['financial', 'Financial statements'],
+  ['valuation', 'Valuation ratios'],
+  ['kpi', 'Key performance indicators'],
+  ['capital', 'Capital structure'],
+];
+const noCounts = (): Record<Outcome, number> => ({ correct: 0, wrong: 0, 'wrong-flagged': 0, conflict: 0, missing: 0 });
+
 interface CaseScore {
   name: string;
   title: string;
   n: number;
   counts: Record<Outcome, number>;
+  /** the same outcomes for each kind of field in KINDS */
+  byKind: Record<string, Record<Outcome, number>>;
   /** price-dependent fields (scored apart): how many there are, and how many hold neither the cap nor the floor figure */
   pdWrong: number;
   pdN: number;
@@ -121,7 +135,7 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   const manifest = `data/cases/${name}.case.json`;
   const gold = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, `data/gold/${name}.json`), 'utf8'));
   const t0 = performance.now();
-  const built = await buildCaseData(manifest, (s) => (s.startsWith('  OCR') ? undefined : console.error(s)));
+  const built = await buildCaseData(manifest, (s) => (s.startsWith('  OCR') ? undefined : console.error(s)), extractOptions());
   const tIngest = performance.now() - t0;
   const t1 = performance.now();
   const r: CaseResult = runCase(built.data);
@@ -130,7 +144,8 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   const files = await generateOutputs(r, DEMO_USERS[0], new Date().toISOString());
   const tOut = performance.now() - t2;
 
-  const counts: Record<Outcome, number> = { correct: 0, wrong: 0, 'wrong-flagged': 0, conflict: 0, missing: 0 };
+  const counts: Record<Outcome, number> = noCounts();
+  const byKind: CaseScore['byKind'] = Object.fromEntries(KINDS.map(([k]) => [k, noCounts()]));
   const rows: string[] = [];
   const byType: Record<string, { n: number; ok: number }> = {};
   let citeOk = 0;
@@ -142,6 +157,8 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
     const f = r.fields[g.id];
     const o = outcome(f, g);
     counts[o]++;
+    const kind = FIELD_MAP[splitFieldId(g.id).key]?.group;
+    if (kind && byKind[kind]) byKind[kind][o]++;
     if (o === 'correct' && f.status !== 'low-confidence') reliableOk++;
     const doc = r.docs.find((d) => d.fileName === g.file);
     const type = doc ? DOC_TYPE_LABELS[doc.docType] : 'not in case';
@@ -203,7 +220,7 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   }
   const s = r.stats;
   L.push('');
-  L.push(`Case statistics: ${s.withValue} values in use (${s.validated} confirmed by two sources), traceability ${s.traceabilityPct.toFixed(1)}%, ${s.missingCritical} critical and ${s.missingNonCritical} non-critical fields missing, ${s.conflictsOpen} open conflicts, ${s.metricsOk}/${s.metricsTotal} calculations computed, issuer figures re-derived ${s.reportedWithin}/${s.reportedChecked}, cross-checks ${s.crossChecksPassed}/${s.crossChecksRun}, note sections populated ${s.sectionsPopulatedPct.toFixed(1)}%. Open exceptions ${s.exceptionsOpen}: ${Object.entries(s.exceptionsByType).map(([k, v]) => `${k} ${v}`).join(', ')}.`);
+  L.push(`Case statistics: ${s.withValue} values in use (${s.validated} confirmed: ${s.validatedIndependent} by sources that do not depend on each other, the others by the same figure in a second place of the issuer's own documents or by a cross-check that adds up), traceability ${s.traceabilityPct.toFixed(1)}%, ${s.missingCritical} critical and ${s.missingNonCritical} non-critical fields missing, ${s.conflictsOpen} open conflicts, ${s.metricsOk}/${s.metricsTotal} calculations computed, issuer figures re-derived ${s.reportedWithin}/${s.reportedChecked}, cross-checks ${s.crossChecksPassed}/${s.crossChecksRun}, note sections populated ${s.sectionsPopulatedPct.toFixed(1)}%. Open exceptions ${s.exceptionsOpen}: ${Object.entries(s.exceptionsByType).map(([k, v]) => `${k} ${v}`).join(', ')}.`);
   L.push('');
   L.push(`Document health: ${healthText(documentHealth({ docs: r.docs, fields: r.fields, periods: r.resolved.periods, stats: s }))}`);
   L.push('');
@@ -211,7 +228,7 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   L.push('');
   L.push(`Time: documents ${(tIngest / 1000).toFixed(1)} s${cold ? ' (cold: parse and OCR)' : ' (parse cache)'}, engine ${(tRun / 1000).toFixed(2)} s, six output files ${(tOut / 1000).toFixed(1)} s (${files.length} files, ${files.reduce((a, f) => a + f.bytes.length, 0).toLocaleString('en-IN')} bytes).`);
   L.push('');
-  return { name, title: r.note.title, n, counts, pdWrong, pdN: pdRows.length, reliableOk, lines: L };
+  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, lines: L };
 }
 
 async function main() {
@@ -226,11 +243,16 @@ async function main() {
   }
   const scores: CaseScore[] = [];
   for (const name of names) scores.push(await scoreCase(name, cold));
+  const fallback = extractOptions().statements === false;
   const L: string[] = [];
-  L.push('# Results on cases not used to build the engine');
+  L.push(fallback ? '# Fallback test: the summary-table readers alone' : '# Results on cases not used to build the engine');
   L.push('');
-  L.push(`Generated by \`npm run holdout -- ${names.map((n) => `--case ${n}`).join(' ')}${cold ? ' --cold' : ''}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`);
+  L.push(`Generated by \`${fallback ? 'VERIIPO_STATEMENTS=off ' : ''}npm run holdout -- ${names.map((n) => `--case ${n}`).join(' ')}${cold ? ' --cold' : ''}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`);
   L.push('');
+  if (fallback) {
+    L.push('**The readers of the financial statements were switched off for this run.** Every figure below was read from the summary tables alone (the basis for the offer price, the accounting ratios, the capitalisation statement, the summary of the offer document and the abridged prospectus). This is a test of those second readers, not a result of the engine as it is used.');
+    L.push('');
+  }
   L.push('| Case | Gold values | Correct | Wrong (reliable) | Wrong (flagged) | Disagree | Missing | Price-dependent values wrong |');
   L.push('|---|---|---|---|---|---|---|---|');
   const tot: Record<Outcome, number> = { correct: 0, wrong: 0, 'wrong-flagged': 0, conflict: 0, missing: 0 };
@@ -245,6 +267,20 @@ async function main() {
     for (const k of Object.keys(tot) as Outcome[]) tot[k] += s.counts[k];
   }
   if (scores.length > 1) L.push(`| all | ${n} | ${tot.correct} (${pct(tot.correct, n)}%) | ${tot.wrong} | ${tot['wrong-flagged']} | ${tot.conflict} | ${tot.missing} | ${pdWrong} of ${pdN} |`);
+  L.push('');
+  // the kinds of field the summary tables repeat; the "x of y" form keeps these rows apart from the rows by case
+  L.push('| Kind of field | Correct | Wrong (reliable) | Wrong (flagged) | Disagree | Missing |');
+  L.push('|---|---|---|---|---|---|');
+  const kinds = noCounts();
+  for (const [kind, label] of KINDS) {
+    const c = noCounts();
+    for (const s of scores) for (const k of Object.keys(c) as Outcome[]) c[k] += s.byKind[kind][k];
+    const of = Object.values(c).reduce((a, b) => a + b, 0);
+    for (const k of Object.keys(c) as Outcome[]) kinds[k] += c[k];
+    L.push(`| ${label} | ${c.correct} of ${of} (${pct(c.correct, of)}%) | ${c.wrong} | ${c['wrong-flagged']} | ${c.conflict} | ${c.missing} |`);
+  }
+  const ofKinds = Object.values(kinds).reduce((a, b) => a + b, 0);
+  L.push(`| These four kinds | ${kinds.correct} of ${ofKinds} (${pct(kinds.correct, ofKinds)}%) | ${kinds.wrong} | ${kinds['wrong-flagged']} | ${kinds.conflict} | ${kinds.missing} |`);
   L.push('');
   // precision of what the engine vouches for: a value shown without a low-confidence flag
   const reliableOk = scores.reduce((a, s) => a + s.reliableOk, 0);

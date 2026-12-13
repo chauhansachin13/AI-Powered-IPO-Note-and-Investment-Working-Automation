@@ -255,7 +255,7 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
           <span className="tile-num">{s.traceabilityPct.toFixed(1)}%</span>
           <span className="tile-label">Values traceable to a source page</span>
           <span className="tile-sub">
-            {s.withValue} values, {s.validated} validated
+            {s.withValue} values, {s.validated} validated ({s.validatedIndependent} by independent sources)
           </span>
         </button>
         <button type="button" className="tile" onClick={() => go('calculations')}>

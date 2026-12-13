@@ -164,7 +164,18 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
         const within = value !== null && !s.reportedDefinitionDiffers && Math.abs(diff) <= tol;
         reported = { value: r.value as number, citation: r.primary.citation, difference: diff, withinTolerance: within };
         if (s.reportedDefinitionDiffers) messages.push(`Reported figure shown for reference: ${s.reportedDefinitionDiffers}`);
-        else if (value !== null && !within) messages.push(`Differs from the reported figure by ${fmtGap(Math.abs(diff), s.unit)}; rounding in the inputs explains up to ${fmtGap(tol, s.unit)}`);
+        else if (value !== null && !within) {
+          messages.push(`Differs from the reported figure by ${fmtGap(Math.abs(diff), s.unit)}; rounding in the inputs explains up to ${fmtGap(tol, s.unit)}`);
+          // A total printed without one of its parts: where the formula is a plain sum and the
+          // reported figure is exactly one of the parts, say which, and what was left out of it.
+          if (/^\{\d\}(?:\+\{\d\})+$/.test(s.xl ?? '')) {
+            const alone = s.inputs.filter((inp) => Math.abs((inp.value as number) - (r.value as number)) <= inputPrec(inp) / 2 + rp / 2 + 1e-9 * Math.max(1, Math.abs(r.value as number)));
+            if (alone.length === 1) {
+              const rest = s.inputs.filter((inp) => inp !== alone[0]);
+              messages.push(`The reported figure equals ${alone[0].label} alone: ${rest.map((inp) => `${inp.label}, ${fmtValue(inp.value, inp.unit)}`).join(' and ')}, ${rest.length > 1 ? 'are' : 'is'} not in it`);
+            }
+          }
+        }
       }
     }
     const rec: MetricRecord = { id, key: s.key, label: s.label, category: s.category, period: s.period, value, unit: s.unit, formula: s.formula, xl: s.xl ?? null, inputs: s.inputs, status, messages, reported };

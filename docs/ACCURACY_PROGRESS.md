@@ -10,7 +10,7 @@ Cost limit for live language model runs: **US$15 a run**. A live run needs `ANTH
 |---|---|---|---|
 | WP0 | Rules, gate, baseline, this file | done (13 Dec) | Gate passes; baseline in `docs/accuracy-baseline.json` |
 | WP1 | A section map that cannot fail silently | done (13 Dec) | Bookmarks as a third route, one map from the three routes with the route kept for each chapter, a reader whose chapter is missing reads under a heading of that name or searches the whole document at low confidence, one "Section not found" exception for each such chapter, Document health on Overview and in the holdout report. Numbers under "WP1" below |
-| WP2 | Second readers on SEBI's summary tables | todo | |
+| WP2 | Second readers on SEBI's summary tables | done (14 Dec) | A reader of the summary tables apart from the statement readers; the abridged prospectus is read (751 second readings), the accounting ratios (110) and the shareholding total (6). Thirteen cases: 955 of 960, 0 wrong, 1 disagreement left to a person (Matangi, deliberate). Fallback test without the statement readers: 397 of 581 gold values of the four kinds (319 before) |
 | WP3 | Fill the gaps with checked AI readings | todo | Page search for the lookup is already fused from three searches (`fb68133`) |
 | WP4 | A second reading of single-source critical values | todo | Item 4 (verified precision in the holdout report) is done in `abcef5a` |
 | WP5 | A complete IC note on any IPO | todo | Since `abcef5a` a document's own statement that something does not exist (no promoter, no listed peers) fills its fields as not applicable |
@@ -112,7 +112,98 @@ Not done here, and why:
 - The statements reader, when its chapter has no heading anywhere in the document, searches only the opening pages it would read of a chapter; a search for the statements by their own titles is left for WP2, which gives the statements a second reader.
 - No test covers the re-reading of chapters from a cached parse (`src/cli/loadCase.ts`): the two real-document tests go through the cache, but nothing compares a cached read with a fresh one.
 
+## WP2: second readers on SEBI's summary tables (14 Dec 2026)
+
+What was built:
+
+- **A reader of the summary tables** (`src/engine/extract/summaryTables.ts`), kept apart from the statement readers so that the two fail in different ways. It does not ask which statement a table is. A row is known by its whole label (21 rules: share capital, revenue, total income, profit before and after tax, basic and diluted EPS, net asset value per share, return on net worth, total equity, total assets, the three cash-flow totals, EBITDA and its margin, PAT margin, gross profit and margin, RoE, RoCE); a label that says more than the measure ("Adjusted EBITDA", "Revenue from operations (from India)", "Return on average net worth") matches nothing. The period of each column has to be settled twice: by the periods the sentence above the table names, in order (or else by each column's own heading), and by the year printed over the column. A table is not read when its columns cannot be settled that way, when it is introduced as a comparison with other companies, or when it prints fewer than three of the rows. A part-year column that could not run from 1 April is not read. An amount needs its unit, a percentage is read only where the row or the figure says it is one, and where the pages give two different figures for one measure and period neither is used and a note says so. A table carried on to the next page, or set apart further down the page, takes the columns and the unit of its first part.
+- **Where it reads**: the abridged prospectus (which was registered and not read before), the accounting ratios of "Other Financial Information" (EPS and return on net worth; its net asset value and EBITDA were read already), and "Summary of the Offer Document" where the chapter map has that chapter (none of the thirteen prospectuses has it; the reader says nothing where it is absent). A fourth second reading comes from the row that closes the shareholding pattern, for the shares before the offer; it is taken only where the figure stands whole.
+- **What agreement means** (`src/engine/resolve/reconcile.ts`): the same figure in the prospectus and in the abridged prospectus makes the field validated, marked as internal consistency (the issuer saying it twice), with both pages in the note. Two documents of one kind (the draft and the final prospectus, two copies of an advertisement) do not confirm each other. Neither do two readings made by the summary-table reader, in one document or across two: it knows a row by its label, so the same table printed twice is misread the same way. Such a field stays single-source, with a note that says so (each reading carries the mark `reader: 'summary-table'`). Different figures are a conflict for a person, with the prospectus's figure proposed. The reports now say how many validated values are confirmed by sources that do not depend on each other: the old wording, "validated by two independent sources", counted internal consistency and cross-checks as well.
+- **Two rows of the prescribed summary are left unread on purpose**, because an issuer defines them its own way: "Net worth" (not total equity) and "Total borrowings" (see "Found in the documents" below).
+- **General fixes found on the way**: a heading line with a month of any name or a length ("July 31, 2026" or "three months" beside the years of the other columns) is a heading and no longer a row of figures (`isYearHeaderLine`); a heading whose year stands after a footnote mark ("June 30, * 2026") or whose day is printed against the month ("June30, 2026") is dated correctly (`periodFromHeader`).
+- **A reported total that equals one of its parts** is now raised with the part it equals and the part left out of it (`src/engine/calc/metrics.ts`). This one is outside the package's list: it came out of the Tonbo borrowings figure below, it is general, and it changes no value and no check.
+- **The fallback test**: `VERIIPO_STATEMENTS=off` switches the statement readers off for a run of the holdout report, which then says so in its title and first paragraph. No other command reads the variable. Every holdout report now has a table by kind of field.
+
+Numbers, before (commit `56dde9c`) and after, measured with `npx tsx src/cli/holdout.ts --case <the thirteen cases>` on the parse cache:
+
+| Measure | Before | After |
+|---|---|---|
+| Gold values right, thirteen cases, engine alone, after fixes | 956 of 960 | 955 of 960 |
+| Wrong while presented as reliable | 0 | 0 |
+| Left to a person as a disagreement | 0 | 1 |
+| Missing | 4 | 4 |
+| Gate: twelve held-out cases | 854 of 858 | 853 of 858 |
+| Tonbo: gold values, calculations, issuer figures, policy outcomes | 102/102, 24/24, 44/44, 26/26 | the same |
+| Tests | 380 | 418 |
+
+Status of every catalogue field of the four kinds over the thirteen cases (not only the gold values):
+
+| Kind | Validated before → after | Single-source before → after | Conflict before → after | Missing before → after |
+|---|---|---|---|---|
+| Financial statements | 1765 → 1827 | 378 → 319 | 5 → 6 | 247 → 243 |
+| Key performance indicators | 0 → 202 | 271 → 69 | 0 → 0 | 367 → 367 |
+| Valuation ratios | 72 → 132 | 142 → 89 | 0 → 1 | 25 → 17 |
+| Capital structure | 42 → 42 | 18 → 18 | 0 → 0 | 23 → 23 |
+
+326 fields went from single-source to validated, 13 fields that were missing now have a value (each one checked on its page), 2 went from validated to conflict, and no field changed its value except one that had been filed under the wrong period. Readings added: 751 from the thirteen abridged prospectuses, 110 from the accounting ratios of eleven prospectuses, 6 share counts from shareholding patterns, 0 from "Summary of the Offer Document". Almost all of the new validations are internal consistency: in the reference case 247 fields are validated, 26 of them by sources that do not depend on each other. Validated fields per case, with the independent ones in brackets: tonbo 247 (26), ajpack 176 (14), atomberg 215 (15), crystal 132 (16), eaaa 246 (17), fibe 211 (22), foodlink 196 (15), lalbaba 171 (15), mahacoal 151 (20), matangi 193 (18), maxwell 204 (12), swara 192 (15), watrana 177 (11).
+
+**The fallback test** (statement readers switched off, thirteen cases; report: `docs/holdout/wp2-fallback-summary-readers.md`):
+
+| Gold values recovered without the statement readers | Before | After |
+|---|---|---|
+| Financial statements | 93 of 353 (26.3%) | 170 of 353 (48.2%) |
+| Valuation ratios | 118 of 118 | 117 of 118 |
+| Key performance indicators | 64 of 66 | 66 of 66 |
+| Capital structure | 44 of 44 | 44 of 44 |
+| These four kinds | 319 of 581 (54.9%) | 397 of 581 (68.3%) |
+| All gold values | 694 of 960 | 772 of 960 |
+| Wrong while presented as reliable | 0 | 2 |
+
+**How to read this table:** only the financial-statements row shows what the new readers add. The switch turns off the statement readers alone; the valuation, KPI and capital readers were there before and stay on, so their rows are the same as in a normal run. The "before" column was measured by the same command on commit `56dde9c` with the switch added to a copy of it; the independent reviewer re-ran the "after" column and did not re-check the "before" column.
+
+The statement readers are switched back on: the switch is an environment variable of a single run. What the second readers still cannot give without the statements (181 gold values): profit before tax 26, total assets 24, total equity 16, cash flow from operations 12, long-term and short-term borrowings 13 each, depreciation 13, finance costs 13, cash 13, trade receivables 13, inventories 11, total income 9, cash flow from investing 4, profit after tax 1. These are lines the prescribed summary tables of these thirteen document sets do not repeat. The 2 wrong values of the fallback run are Foodlink's cash flows: its abridged prospectus prints 439.94 and (594.26) where the prospectus prints 439.93 and (594.25) on five pages. In normal use the prospectus's figure is the one used and the difference is noted as within tolerance.
+
+**Found in the documents** (differences the second readings brought out; each checked on the pages):
+
+- Matangi: the abridged prospectus (page 6) prints the net asset value per share for FY2026 as 55.89; the prospectus prints 60.65 on pages 134, 334, 367 and 388. The answer key has 60.65. The field is now a conflict with 60.65 proposed, which costs one gold value (75 → 74 of 75). This is the deliberate lower figure of this package, recorded in the baseline with its reason.
+- Matangi: the prospectus prints diluted EPS for FY2025 as 10.99 on page 367 and as 10.79 on pages 74, 134 and 301. Now a conflict (not a gold value).
+- Foodlink: the two cash-flow figures above.
+- Fibe: the abridged prospectus prints two figures for the profit of FY2026 (2,908.25 under "Profit after tax" on page 7, 2,574.65 under "Profit for the period/year" on page 8). Neither is used as a second reading; a note says so.
+- A J Packaging: the abridged prospectus heads a column "six months ended June 30, 2026" where the prospectus reports three months. The column is not read.
+- Lalbaba: the capitalisation statement's heading "June30, 2026" was filed under FY2026 before this package. It is now filed under the three months to June 2026.
+- Tonbo, the reference case: the abridged prospectus (page 7) prints total borrowings at 31 March 2024 as 810.86, which is the short-term borrowings alone; the prospectus has 152.72 of long-term borrowings besides (page 92) and gives the total as 963.58 (page 397). **This row is not read**, so the tool does not raise it. Reading it is one line, and across the thirteen cases the row agrees with long-term plus short-term borrowings in 36 of 37 periods; but on the reference case it would turn "issuer figures matched by recalculation" from 44/44 into 46/47 and fail two assertions of `tests/case.test.ts`, and a check is not to be loosened without people deciding it. **For people to decide:** read the row and pin this one figure as a known printed difference, or leave it unread.
+
+**Independent review** (a fresh reviewer that did not write the code read the whole change against the rules, ran the tests on the old code and re-ran the numbers). It reproduced the normal run (955 of 960, 0 wrong), the fallback run (397 of 581, 2 wrong), the test count and the Matangi difference on the page, found no weakened check and no case-specific code in the engine, and found two blockers and seven smaller faults. Each is fixed, with a test on a made-up page that fails when the fix is switched off:
+
+| Found | Fix |
+|---|---|
+| Blocker: the new test file held real figures (a Matangi EBITDA row with its label, Matangi's return on net worth, Tonbo's borrowings) although it says every figure is made up | Replaced. A check then compared every figure of the test file, at the usual scales, with every value the thirteen cases read and with their answer keys: only "100.00", the percentage of a total row, coincides |
+| Blocker: any bracket in capitals was dropped as a short name, so "Revenue from operations (USA)" or "EBITDA (TTM)" was read as the whole measure | A bracket is dropped only where its letters are the first letters of the words before it ("Profit after tax (PAT)"), or where it stands alone on its line as the end of the label above |
+| The same table printed in the prospectus and in the abridged prospectus, read twice by the same reader, confirmed itself | Two readings by the summary-table reader are one reading (see "What agreement means") |
+| A block lower on the page with a heading row of its own in words ("Domestic, Exports, Others, Total") was read under the periods of the table above | A block carries a table on only when nothing over its columns names a year or heads them in words |
+| In the shareholding pattern, a whole figure before a later "100" (the shares under convertible securities, before "% assuming full conversion") was taken as the share count when the count itself was wrapped | The count is the figure before the first 100 per cent of the row: whole there, or a piece that spells the whole figure with the digits carried below it |
+| "Basic" and "Diluted" under "Weighted average number of equity shares for computing earnings per share" were read as earnings per share | The heading has to be earnings per share as a whole, not a heading that mentions it |
+| With no unit note, the unit was taken from any amount in the sentence above ("raised ₹ 25.00 crore") | A sentence gives the unit only where it states it ("₹ in lakhs", "amounts in lakhs"); otherwise the row is reported as printed without a unit and not read |
+| A column headed "Year ended December 31, 2025" was filed as nine months to December | It is twelve months that do not end in March: not read, with a note |
+| `VERIIPO_STATEMENTS=off` was honoured by every command that builds a case, and only the holdout report said so | Only the holdout report reads it |
+
+On the thirteen real cases the fixes changed four fields and no value: Mahacoal's basic and diluted EPS for the two half-years went from validated back to single-source, because both of their readings (accounting ratios, page 475, and abridged prospectus, page 7) are by the summary-table reader. The note on a figure that agrees only within tolerance now says "Consistent within tolerance" (Foodlink's cash flows).
+
+Tests: `tests/summaryTables.test.ts`, 38 tests on made-up pages (30 before the review, 8 added for its findings). The reviewer ran the first 30 against the old code (commit `56dde9c`): of the 12 that touch only modules the old engine has, 9 fail there and 3 pass. The 3 that pass are guards that hold on both: a conflict where the two documents differ, no confirmation by a second copy of the same kind of document, and nothing said where a reported total is right. The other 18 cannot run on the old code, which has no summary-table module. The 8 added after the review all fail with their fixes switched off (each fix was switched off in the working tree, the file run, and the fix restored). Whole suite: 418 tests in 15 files.
+
+Left for the closing step: `docs/evaluation-results.md` is a generated file of 8 December that still says "212 validated by two independent sources"; it is regenerated when the final numbers are written up (`docs/EVALUATION.md` is corrected now: 247 validated, 26 of them by sources that do not depend on each other).
+
+Not done here, and why:
+
+- The tables of "Management's Discussion and Analysis" (results of operations, the reconciliations of EBITDA and net debt) repeat profit before tax, finance costs, depreciation, borrowings and cash. They are not in the package's list and pair each amount with a percentage column, which the column check here does not handle. They would be the next source for the 181 values above.
+- The search for the statements by their own titles, left over from WP1, is still not done.
+- The abridged prospectus's shareholding table is on a fully diluted basis, which is another count than the shares before the offer. It is not read.
+- No rule sets aside an abridged prospectus that disagrees with the prospectus on many figures (one prepared on another basis, say): each such figure would be a conflict for a person to settle. None of the thirteen document sets shows this (2 new conflicts in all).
+- A measure whose label and figures are set over more than one line (Lalbaba's abridged prospectus prints its profit after tax for two periods on one line and for the other two on the next) is read only for the figures on the label's own line.
+- "Summary of the Offer Document" is read by code that no real document has exercised: none of the thirteen prospectuses has the chapter. Its test uses a made-up page.
+
 ## Log
 
 - **13 Dec 2026.** WP0. Kit copied in; rules, Stop hook and the `data/package/` ignore entry set up; the gate ran without any change to its parsing and passed on the first run; baseline recorded. Nothing failed before any code change.
 - **13 Dec 2026.** WP1 done. Bookmarks read from the file (`readOutline`), one chapter map from the contents list, bookmarks and page headings with the route kept on each chapter, a fallback for a reader whose chapter is not in the map (heading in the body, else the whole document, confidence capped at 0.6), a "Section not found" exception, Document health on Overview and in the holdout report, more wordings of chapter titles accepted, and a reader fault on capitalisation statements fixed. A second reader reviewed the diff: no blocker, six things to fix, all fixed with tests before the commit (listed under "WP1" above). Gate passed with 380 tests; baseline updated with `--update-baseline` (matangi and maxwell improved, nothing lower).
+- **14 Dec 2026.** WP2 done. The summary-table reader (`summaryTables.ts`), the abridged prospectus read for the first time, second readings from the accounting ratios and the shareholding pattern, agreement between the prospectus and the abridged prospectus as internal consistency, the fallback test (`VERIIPO_STATEMENTS=off`, holdout report only). The independent review found two blockers and seven smaller faults; all fixed with tests. Gate passes with one deliberate lower figure, recorded with its reason: Matangi 74 of 75 (the abridged prospectus prints another net asset value per share than the prospectus, so the field is a disagreement for a person).

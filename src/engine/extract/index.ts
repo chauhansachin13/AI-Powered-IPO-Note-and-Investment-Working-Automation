@@ -3,6 +3,7 @@
 import type { ParsedDocument, SectionMapSummary, SourceDocument } from '../types';
 import { ExtractContext, newContext } from './common';
 import { extractRhp } from './rhp';
+import { extractAbridged } from './abridged';
 import { extractAnchor } from './anchor';
 import { extractExchangeParameters } from './exchange';
 import { extractPriceBandAd } from './priceBandAd';
@@ -10,7 +11,16 @@ import { extractSnapshot } from './snapshot';
 import { extractPolicy } from './policy';
 import { extractExposure } from './exposure';
 
-export function extractDocument(doc: SourceDocument, parsed: ParsedDocument): ExtractContext {
+export interface ExtractOptions {
+  /**
+   * `false` switches off the readers of an offer document's financial statements (balance sheet,
+   * profit and loss, cash flows). What is then read of its figures comes from the summary tables
+   * alone. This is the fallback test of those second readers; it is never set in normal use.
+   */
+  statements?: boolean;
+}
+
+export function extractDocument(doc: SourceDocument, parsed: ParsedDocument, options: ExtractOptions = {}): ExtractContext {
   const ctx = newContext(doc, parsed);
   // found again on every run: the list belongs to this reading of the document
   delete parsed.chaptersNotFound;
@@ -19,7 +29,10 @@ export function extractDocument(doc: SourceDocument, parsed: ParsedDocument): Ex
     switch (doc.docType) {
       case 'RHP':
       case 'DRHP':
-        extractRhp(ctx);
+        extractRhp(ctx, options);
+        break;
+      case 'ABRIDGED_PROSPECTUS':
+        extractAbridged(ctx);
         break;
       case 'ANCHOR_ALLOCATION':
         extractAnchor(ctx);

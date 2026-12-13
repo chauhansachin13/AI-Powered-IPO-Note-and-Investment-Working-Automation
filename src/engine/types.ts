@@ -282,6 +282,13 @@ export interface Candidate {
    * from the pages under a heading of that name or from a search of the whole document: its name.
    */
   chapterNotFound?: string;
+  /**
+   * The reader that made the reading, where a second reading by the same reader says nothing more.
+   * The summary-table reader knows a row by its label alone, so the same table printed again (in
+   * the abridged prospectus, or in another chapter) is misread the same way: two of its readings
+   * are one reading made twice, and do not confirm each other.
+   */
+  reader?: 'summary-table';
 }
 
 export type FieldStatus =
@@ -323,6 +330,13 @@ export interface FieldRecord {
   setAside?: SetAsideCandidate[];
   /** Agreement, tolerance and cross-check notes shown to the reviewer. */
   notes?: string[];
+  /**
+   * How the readings of a validated value agree: 'independent' when sources that do not depend on
+   * each other state it, 'internal' when it is the same figure in more than one place of one
+   * party's own documents (consistent, but said by one party). Not set when the value was
+   * confirmed another way, such as a cross-check that adds up.
+   */
+  agreement?: 'independent' | 'internal';
   applicability?: string | null;
   /** The reason in `applicability` is a source's own statement that the item does not exist. */
   statedAbsent?: boolean;

@@ -81,12 +81,17 @@ const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4,
  * "For the year ended March 31," header. `context` carries spanning header text.
  */
 export function periodFromHeader(header: string, context = ''): Period | null {
-  // "July 31,2026": a year straight after the comma is still the date's year
-  const h = header.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ').replace(/\s+/g, ' ').trim();
+  // "July 31,2026": a year straight after the comma is still the date's year. So is a year that
+  // follows a footnote mark ("June 30, * 2026", "June 30,(1) 2026"): the mark is not part of the date.
+  const h = header
+    .replace(/(\d{1,2}(?:st|nd|rd|th)?\s*,?)\s*(?:[*#^†‡@]+|\(\d{1,2}\))\s*(?=(?:19|20)\d{2}\b)/g, '$1 ')
+    .replace(/,(?=(?:19|20)\d{2}\b)/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
   context = context.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
   const all = `${context} ${h}`.replace(/\s+/g, ' ');
-  // explicit "month day, year"
-  const md = /([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(h) || /(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/.exec(h);
+  // explicit "month day, year"; the day may be printed against the month ("June30, 2026")
+  const md = /([A-Za-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(h) || /(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/.exec(h);
   let month: number | null = null;
   let year: number | null = null;
   if (md) {

@@ -76,6 +76,18 @@ export function sourceFamily(doc: SourceDocument | undefined): string {
   return doc.docId;
 }
 
+/**
+ * Two documents of one kind are read by the same readers from the same tables: two copies of an
+ * advertisement, or the draft and the final prospectus. A figure they both print is read twice the
+ * same way, which says nothing more about the reading. The abridged prospectus is another kind
+ * than the prospectus: other tables, and another reader.
+ */
+function sameMake(a: SourceDocument | undefined, b: SourceDocument | undefined): boolean {
+  if (!a || !b) return true;
+  const kind = (d: SourceDocument) => (d.docType === 'DRHP' ? 'RHP' : d.docType);
+  return kind(a) === kind(b);
+}
+
 /** When a reading became available: snapshot data time, else the document's version date. */
 export function publishedAt(c: Candidate, doc: SourceDocument | undefined): string | null {
   if (!doc) return null;
@@ -343,7 +355,27 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
       rec.confidence = primary.confidence;
       const docsInCluster = new Set(k.members.map((m) => m.citation.docId));
       const sectionsInDoc = new Set(k.members.filter((m) => m.citation.docId === primary.citation.docId).map((m) => `${m.citation.page}`));
+      // The same figure in another document of the family, of another kind (the abridged prospectus
+      // beside the prospectus): one more place of the issuer's own documents where it is printed.
+      // It is the same issuer saying it twice, so it is internal consistency and never an
+      // independent source; copies of one kind do not count at all (see sameMake).
+      const primaryDoc = docMap.get(primary.citation.docId);
+      const otherMakes = new Map<string, Candidate>();
+      for (const m of sourceFamily(primaryDoc) === 'offer-document' ? k.members : []) {
+        const d = docMap.get(m.citation.docId);
+        if (!d || d.docId === primary.citation.docId || sameMake(d, primaryDoc) || sourceFamily(d) !== 'offer-document') continue;
+        if (!otherMakes.has(d.docId)) otherMakes.set(d.docId, m);
+      }
+      const otherKinds = new Set([...otherMakes.keys()].map((id) => docMap.get(id)!.docType));
       const compared = def.compare !== 'none' && def.unit !== 'TABLE';
+      // Two readings confirm each other only when they were made in two ways. The summary-table
+      // reader knows a row by its label, so the same table printed twice is read twice the same
+      // way, a misreading included: two of its readings are one reading (see Candidate.reader).
+      const twoWays = (a: Candidate, b: Candidate) => !(a.reader && a.reader === b.reader);
+      const inPrimaryDoc = k.members.filter((m) => m.citation.docId === primary.citation.docId);
+      const inOtherMakes = k.members.filter((m) => otherMakes.has(m.citation.docId));
+      const acrossTwoWays = inPrimaryDoc.some((a) => inOtherMakes.some((b) => twoWays(a, b)));
+      const pagesTwoWays = inPrimaryDoc.some((a) => inPrimaryDoc.some((b) => a.citation.page !== b.citation.page && twoWays(a, b)));
       // A reading made without its chapter may have been taken from the wrong place. Only a reading
       // made where it belongs (in a chapter that was found, or in another document) that states the
       // same value confirms it: a second reading made the same way does not, and neither does any
@@ -353,12 +385,28 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
         rec.notes!.push(`Read without its chapter ("${primary.chapterNotFound}" is not in the chapter map of ${primary.citation.fileName}), and no reading made where it belongs states the same value: to be checked on the page`);
       } else if (k.families.size >= 2) {
         rec.status = 'validated';
+        rec.agreement = 'independent';
         rec.notes!.push(`Agrees across ${k.families.size} independent sources (${[...docsInCluster].map((d) => docMap.get(d)?.fileName ?? d).join(', ')})`);
-      } else if (sectionsInDoc.size >= 2 && compared) {
+      } else if (otherKinds.size >= 1 && compared && acrossTwoWays) {
         rec.status = 'validated';
+        rec.agreement = 'internal';
+        const places = [...otherMakes.values()].map((m) => `${m.citation.fileName}${m.citation.page ? ` p.${m.citation.page}` : ''}`);
+        // a place that prints a figure a little off (a rounding) is said to agree within tolerance, not to be the same
+        const exact = k.members.every((m) => valuesAgree(def, primary, m).exact);
+        rec.notes!.push(
+          `${exact ? 'Consistent' : 'Consistent within tolerance'} in ${sectionsInDoc.size + otherMakes.size} places of the issuer's own documents: ${primary.citation.fileName}${primary.citation.page ? ` p.${[...sectionsInDoc].join(', ')}` : ''} and ${places.join(', ')} (internal consistency, not an independent source)`,
+        );
+      } else if (sectionsInDoc.size >= 2 && compared && pagesTwoWays) {
+        rec.status = 'validated';
+        rec.agreement = 'internal';
         rec.notes!.push(`Consistent on ${sectionsInDoc.size} pages of ${primary.citation.fileName} (internal consistency)`);
-      } else if (primary.confidence < params.lowConfidenceThreshold) rec.status = 'low-confidence';
-      else rec.status = 'single-source';
+      } else {
+        rec.status = primary.confidence < params.lowConfidenceThreshold ? 'low-confidence' : 'single-source';
+        if (compared && (otherKinds.size >= 1 || sectionsInDoc.size >= 2)) {
+          const places = [...new Set(k.members.map((m) => `${m.citation.fileName}${m.citation.page ? ` p.${m.citation.page}` : ''}`))];
+          rec.notes!.push(`Printed in ${places.length} places (${places.join(', ')}), all read by the reader of summary tables, which knows a row by its label: one reading made ${places.length} times, not a confirmation`);
+        }
+      }
       if (rec.status === 'validated' && primary.confidence < params.lowConfidenceThreshold) {
         rec.notes!.push(`Primary reading has low confidence (${primary.confidence.toFixed(2)}) but is corroborated`);
       }

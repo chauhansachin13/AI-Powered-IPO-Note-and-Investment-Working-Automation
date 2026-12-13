@@ -161,7 +161,7 @@ async function main() {
   L.push('## Case statistics (pre-bid)');
   L.push('');
   L.push(`- Documents: ${pre.docs.length}; pages ${pre.docs.reduce((a, d) => a + (d.pageCount || 0), 0)}, of which ${pre.docs.reduce((a, d) => a + d.ocrPages.length, 0)} read by OCR.`);
-  L.push(`- Fields: ${s.fieldsTotal} (${s.applicable} applicable); ${s.withValue} with a value, ${s.validated} validated by two independent sources; ${s.missingCritical} critical and ${s.missingNonCritical} non-critical missing; mandatory coverage ${f1(s.mandatoryCoveragePct)}%.`);
+  L.push(`- Fields: ${s.fieldsTotal} (${s.applicable} applicable); ${s.withValue} with a value, ${s.validated} validated (${s.validatedIndependent} by sources that do not depend on each other, the others by the same figure in a second place of the issuer's own documents or by a cross-check that adds up); ${s.missingCritical} critical and ${s.missingNonCritical} non-critical missing; mandatory coverage ${f1(s.mandatoryCoveragePct)}%.`);
   L.push(`- Calculations: ${s.metricsOk} of ${s.metricsTotal} computed; the rest are refused with a reason (missing input, negative base, non-comparable period, input unresolved, not applicable).`);
   L.push(`- Cross-checks passed: ${s.crossChecksPassed}/${s.crossChecksRun}.`);
   L.push(`- Open exceptions: ${s.exceptionsOpen} (${Object.entries(s.exceptionsBySeverity).map(([k, v]) => `${v} ${k}`).join(', ')}); by type: ${Object.entries(s.exceptionsByType).map(([k, v]) => `${k} ${v}`).join(', ')}.`);

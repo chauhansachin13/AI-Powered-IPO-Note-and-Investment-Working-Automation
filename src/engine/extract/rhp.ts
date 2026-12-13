@@ -20,6 +20,7 @@ import {
   noteAbsent,
   noteUnread,
   pagesIn,
+  pagesOfOptionalChapter,
   search,
   searchFlat,
   TextHit,
@@ -28,6 +29,7 @@ import { BlockPart, PeerTable, readPeerTable } from './peers';
 import { readProceedsTable } from './proceeds';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
 import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractPlainEbitda, extractStatementRows, readStatementTables } from './statements';
+import { readSummaryTables } from './summaryTables';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
 const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
@@ -40,6 +42,8 @@ export const CH = {
   summaryFinancial: sec(/SUMMARY (?:OF )?(?:THE )?(?:RESTATED )?(?:CONSOLIDATED |STANDALONE )?FINANCIAL (?:INFORMATION|STATEMENTS?)/i, 'Summary of Financial Information'),
   contingent: sec(/CONTINGENT LIABILIT(?:Y|IES)/i, 'Summary of Contingent Liabilities'),
   capitalStructure: sec(/CAPITAL STRUCTURE/i, 'Capital Structure'),
+  // not in every prospectus: read where the chapter map has it, and never searched for (pagesOfOptionalChapter)
+  offerSummary: sec(/SUMMARY OF THE (?:OFFER|ISSUE) DOCUMENT|(?:OFFER|ISSUE) DOCUMENT SUMMARY/i, 'Summary of the Offer Document'),
   capitalOrSummary: sec(/CAPITAL STRUCTURE|SUMMARY OF THE (?:OFFER|ISSUE) DOCUMENT|(?:OFFER|ISSUE) DOCUMENT SUMMARY/i, 'Capital Structure or Summary of the Offer Document'),
   objects: sec(/OBJECTS? OF THE (?:OFFER|ISSUE)/i, 'Objects of the Offer'),
   basisForPrice: sec(/BASIS (?:FOR|OF) (?:THE )?(?:OFFER|ISSUE) PRICE/i, 'Basis for Offer Price'),
@@ -763,8 +767,72 @@ function capitalStructure(ctx: ExtractContext) {
     }
   }
   employeeTrustRow(ctx);
+  shareholdingTotal(ctx);
   promoterTableTotal(ctx);
   postIssueFromFreshIssue(ctx);
+}
+
+/** The row that closes the shareholding pattern: "Total", "Total (A+B+C)", "Total (A)+(B)+(C2)". Never the total of one category ("Total (A)"). */
+const PATTERN_TOTAL = /^Total(?:\s*\(?\s*A\s*\)?\s*\+\s*\(?\s*B\s*\)?(?:\s*\+\s*\(?\s*C\d?\s*\)?)?\s*\)?)?$/i;
+const HUNDRED_PER_CENT = /^100(?:\.0{1,2})?%?$/;
+
+/**
+ * All the shares before the offer, from the row that closes the shareholding pattern: a second
+ * reading of the count the capital table gives. SEBI's format prints the count in several columns
+ * of that row, with 100 per cent beside it. The columns are narrow and long figures wrap
+ * ("150,116,7" over "00"), so a figure is taken only where it stands whole: a whole grouped number
+ * of seven digits or more straight before the 100 per cent, with nothing carried on to the line
+ * below it, and no figure in the row that begins with the same digits and goes on further. The row
+ * is the one under the promoters' row "(A)" of the same table.
+ */
+export function shareholdingTotal(ctx: ExtractContext) {
+  const digits = (t: string) => t.replace(/\D/g, '');
+  for (const page of pagesIn(ctx.parsed, CH.capitalStructure)) {
+    if (!/shareholding pattern/i.test(page.text)) continue;
+    const L = page.lines;
+    const a = L.findIndex((ln) => /^\(A\)\s+Promoters?\b/i.test(ln.text));
+    if (a < 0) continue;
+    for (let i = a + 1; i < L.length && i <= a + 40; i++) {
+      // every figure of the row with its place: a cell may hold more than one
+      const parts = L[i].cells.flatMap((c) => {
+        const w = (c.x1 - c.x0) / Math.max(1, c.text.length);
+        return [...c.text.matchAll(/\S+/g)].map((m) => ({ text: m[0], x0: c.x0 + m.index * w, x1: c.x0 + (m.index + m[0].length) * w }));
+      });
+      const firstFig = parts.findIndex((c) => /^(?:[\d,]+(?:\.\d+)?%?|[-–—])$/.test(c.text));
+      if (firstFig < 1 || !PATTERN_TOTAL.test(parts.slice(0, firstFig).map((c) => c.text).join(' '))) continue;
+      const figs = parts.slice(firstFig);
+      // what a figure of this row carries on to the line below
+      const below = L.slice(i + 1, i + 3)
+        .filter((ln) => L[i].y - ln.y <= L[i].h * 2.2)
+        .flatMap((ln) => ln.cells.filter((c) => /^[\d,.%]+$/.test(c.text.trim())));
+      const carried = (c: { x0: number; x1: number }) => below.filter((b) => b.x0 < c.x1 && b.x1 > c.x0);
+      const whole = figs.filter((c, k) => isWholeGroupedNumber(c.text) && digits(c.text).length >= 7 && HUNDRED_PER_CENT.test(figs[k + 1]?.text ?? '') && !carried(c).length);
+      if (!whole.length) continue;
+      const count = digits(whole[0].text);
+      // one count: every whole figure before a 100 per cent is the same, and none in the row goes on further
+      if (whole.some((c) => digits(c.text) !== count)) continue;
+      if (figs.some((c) => /^[\d,]+$/.test(c.text) && digits(c.text).startsWith(count) && (digits(c.text).length > count.length || /,$/.test(c.text)))) continue;
+      // The pattern prints the total number of shares held straight before the first percentage of
+      // the row. A later 100 per cent may follow another figure (the shares that convertible
+      // securities would give stand before "% assuming full conversion"), so the figure before the
+      // first one has to be the count itself, or the piece of it a narrow column leaves on this
+      // line with the rest of its digits straight below.
+      const lead = figs[figs.findIndex((c, k) => k >= 1 && HUNDRED_PER_CENT.test(c.text)) - 1];
+      const spelled = lead === whole[0] ? count : /^[\d,]+$/.test(lead.text) ? digits(lead.text) + carried(lead).map((b) => digits(b.text)).join('') : '';
+      if (spelled !== count) continue;
+      add(ctx, 'cap.preIssueShares', intOf(whole[0].text), {
+        raw: whole[0].text,
+        page,
+        excerpt: `Shareholding pattern — Total: ${whole[0].text} shares, 100% of the shares before the offer`,
+        bbox: lineBox([L[i]]),
+        locator: 'Capital Structure: Our shareholding pattern',
+        confidence: confidenceForPage(page, 0.94),
+        method: 'table',
+        notes: ['The total of the shareholding pattern: all the shares held before the offer'],
+      });
+      return;
+    }
+  }
 }
 
 /**
@@ -1510,7 +1578,7 @@ function classify(ctx: ExtractContext) {
 
 // ---------------------------------------------------------------------------
 
-export function extractRhp(ctx: ExtractContext): void {
+export function extractRhp(ctx: ExtractContext, options: { statements?: boolean } = {}): void {
   cover(ctx);
   theOffer(ctx);
   capitalStructure(ctx);
@@ -1523,14 +1591,27 @@ export function extractRhp(ctx: ExtractContext): void {
   contingentLiabilities(ctx);
   basisForOfferPrice(ctx);
   const scale = documentScale(ctx);
-  const summary = pagesIn(ctx.parsed, CH.summaryFinancial);
-  if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
-  const restated = pagesIn(ctx.parsed, CH.restated).slice(0, 14);
-  if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
-  // the accounting ratios table, read only for periods the statements above report
+  if (options.statements === false) {
+    ctx.notes.push('The readers of the financial statements were switched off for this run (the fallback test of the summary-table readers): figures come from the summary tables alone.');
+  } else {
+    const summary = pagesIn(ctx.parsed, CH.summaryFinancial);
+    if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
+    const restated = pagesIn(ctx.parsed, CH.restated).slice(0, 14);
+    if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
+  }
+  // the periods the statements report: the ratio tables below are read only for these
   const statementPeriods = new Set(ctx.out.flatMap((c) => (c.fieldKey.startsWith('fin.') && c.period ? [c.period] : [])));
+  // Second readings of the same figures, from the tables that repeat them (summaryTables.ts). The
+  // table of selected financial information in "Summary of the Offer Document", where the
+  // prospectus has that chapter:
+  const offerSummary = pagesOfOptionalChapter(ctx.parsed, CH.offerSummary.section);
+  if (offerSummary.length) readSummaryTables(ctx, offerSummary, { locator: 'Summary of the Offer Document: summary of financial information', kpiLocator: 'Summary of the Offer Document: key performance indicators', confidence: 0.94 });
+  // the accounting ratios table
   const otherFinancial = pagesIn(ctx.parsed, CH.otherFinancial).slice(0, 6);
   extractAccountingRatios(ctx, otherFinancial, statementPeriods);
+  // and its earnings per share and return on net worth, which "Basis for Offer Price" also prints
+  // (the net asset value and EBITDA of this table are read just above and below)
+  readSummaryTables(ctx, otherFinancial, { locator: 'Other Financial Information: accounting ratios', only: new Set(['fin.epsBasic', 'fin.epsDiluted', 'val.ronw']), confidence: 0.93 });
   extractCapitalisation(ctx, pagesIn(ctx.parsed, CH.capitalisation).slice(0, 3), statementPeriods);
   extractKpiTable(ctx, pagesIn(ctx.parsed, BASIS_FOR_PRICE), statementPeriods);
   // EBITDA where the company's own indicators print only an adjusted measure, or none

@@ -91,6 +91,8 @@ export interface AddOptions {
   derivedFrom?: string[];
   /** The same quantity at the floor price, where it depends on the offer price (see Candidate.atFloor). */
   atFloor?: number;
+  /** The reader that made the reading, where two readings by it do not confirm each other (see Candidate.reader). */
+  reader?: Candidate['reader'];
   /**
    * The readings of this document the value is worked out from, or the other pages it draws on. It
    * is no surer than they are: where one of them was read for a chapter the chapter map does not
@@ -131,6 +133,7 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
   };
   if (lost) c.chapterNotFound = lost.name;
   if (o.derivedFrom?.length) c.derivedFrom = o.derivedFrom;
+  if (o.reader) c.reader = o.reader;
   if (typeof o.atFloor === 'number' && Number.isFinite(o.atFloor)) c.atFloor = o.atFloor;
   ctx.out.push(c);
   return c;
@@ -274,6 +277,16 @@ export function pagesIn(parsed: ParsedDocument, scope: SearchScope = {}): Parsed
   // the chapter is in the map: its pages, as far as the rest of the scope allows
   if (chapter.length) return chapter.filter(within);
   return withoutChapter(parsed, scope).filter(within);
+}
+
+/**
+ * The pages of a chapter an offer document may do without ("Summary of the Offer Document" is not
+ * in every prospectus): the chapter's pages where the chapter map has it, and none where it has
+ * not. Nothing is searched in its place and nothing is reported as missing, so a reader of such a
+ * chapter stays silent where the document has no such chapter.
+ */
+export function pagesOfOptionalChapter(parsed: ParsedDocument, section: RegExp): ParsedPage[] {
+  return parsed.pages.filter((p) => p.section && section.test(p.section));
 }
 
 /** Search page texts (newlines preserved) for a regex; returns hits with the lines they span. */

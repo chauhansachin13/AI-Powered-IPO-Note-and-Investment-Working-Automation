@@ -43,6 +43,8 @@ export interface CaseStats {
   applicable: number;
   withValue: number;
   validated: number;
+  /** of the validated values, those stated by sources that do not depend on each other */
+  validatedIndependent: number;
   conflictsOpen: number;
   missingCritical: number;
   missingNonCritical: number;
@@ -127,6 +129,7 @@ function computeStats(fields: Record<string, FieldRecord>, metrics: Record<strin
     applicable: applicable.length,
     withValue: withValue.length,
     validated: applicable.filter((f) => f.status === 'validated').length,
+    validatedIndependent: applicable.filter((f) => f.status === 'validated' && f.agreement === 'independent').length,
     conflictsOpen: all.filter((f) => f.status === 'conflict').length,
     missingCritical: applicable.filter((f) => f.status === 'missing' && f.mandatory === 'critical').length,
     missingNonCritical: applicable.filter((f) => f.status === 'missing' && f.mandatory === 'non-critical').length,
