@@ -8,6 +8,8 @@ Team: Sachin Chauhan, Nishaad Gangal, Sriyansh Sharma and Dakshi Arora.
 
 **Live demo:** https://veriipo.netlify.app (runs in the browser; documents are not uploaded to a server. The optional language model features send only public page text, and only to the model you connect.)
 
+A second copy runs on Azure Static Web Apps: https://nice-flower-027e24600.3.azurestaticapps.net. Only there, the New case screen offers cloud OCR, off until it is ticked: the scanned pages of documents classed PUBLIC are then read by Azure AI Document Intelligence, and every other page is still read in the browser.
+
 VeriIPO prepares the slow parts of an IPO appraisal for the DCM desk. It reads the offer documents, exchange filings, newspaper advertisements, the Investment Policy and the exposure summary. From them it drafts the IPO Working (Excel) and the IC note (Word and PDF), with an exception report and an audit trail. It supports the decision but never makes or carries out an investment decision: people review, correct and approve every draft.
 
 ## Results on the reference case
@@ -27,7 +29,7 @@ The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A ful
 
 ### On IPOs not used to build it
 
-Tonbo was used to build the engine, so its score says little about a new IPO. Six more IPOs were run through it untouched, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
+Tonbo was used to build the engine, so its score says little about a new IPO. Twelve more IPOs were run through it untouched, in five rounds, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
 
 | Case | Board | Hand-checked values | First run | After fixes |
 |---|---|---|---|---|
@@ -43,8 +45,15 @@ Tonbo was used to build the engine, so its score says little about a new IPO. Si
 | A J Packaging | SME | 77 | 41 (53.2%), 2 wrong | 77 (100%), 0 wrong |
 | **Round E** | | **223** | **129 (57.8%), 4 wrong** | **223 (100%), 0 wrong** |
 | **All nine** | | **657** | **346 (52.7%), 16 wrong** | **654 (99.5%), 0 wrong** |
+| Social Worth Technologies (FIBE) | Mainboard | 66 | 59 (89.4%), 1 wrong | 66 (100%), 0 wrong |
+| Lalbaba Engineering | Mainboard | 70 | 47 (67.1%), 0 wrong | 69 (98.6%), 0 wrong |
+| Atomberg Technologies | Mainboard | 65 | 60 (92.3%), 0 wrong | 65 (100%), 0 wrong |
+| **Round F** | | **201** | **166 (82.6%), 1 wrong** | **200 (99.5%), 0 wrong** |
+| **All twelve** | | **858** | **512 (59.7%), 17 wrong** | **854 (99.5%), 0 wrong** |
 
 The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. The last three (round D, 8 December 2026) were run after all the earlier fixes: 124 of 219 values (56.6%) on the first run, then 217 of 219 (99.1%) after general fixes, none wrong. The three values still missing are anchor investor counts on scanned allocation letters whose tables do not read completely; the engine reports them rather than guess. After their fixes, all six are development data like Tonbo. Round E then tested three more IPOs once, after all those fixes, and kept that first run before fixing anything: 129 of 223 (57.8%), with 4 values wrong while presented as reliable, close to round D's 56.6%. The spread between issuers is wide. Swara Baby Products scored 97.2%. Matangi Rubber scored 25.3%, because its prospectus prints page numbers as "Page | 92", which the engine did not know, so it found no section to read in it. The other faults were a scanned advertisement whose junk text layer kept it from OCR, Hindi OCR that drops the digit after the rupee sign (two P/E values read as 5.73 and 6.60 instead of 15.73 and 16.60), an offer size taken from the wrong row of an advertisement table, and new wordings in two anchor letters. After general fixes for these faults the three score 223 of 223, none wrong, with Tonbo still at 102/102 and the six earlier IPOs at 431 of 434 ([section 8 of the evaluation](docs/EVALUATION.md#8-ipos-not-used-to-build-the-engine)); round E is now development data too. Across all nine IPOs not used to build the engine, the first runs found 346 of 657 values (52.7%), 16 wrong. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
+
+Round F (13 December 2026) was the first round run on an engine frozen beforehand, to test four changes taken from published research: a second OCR reading of rupee amounts, chapters found from the headings on the pages, page search merged from three searches, and optional cloud OCR. Three Mainboard IPOs that opened that day were picked after the freeze, and their 201 values were written from the pages before any run. The engine before those changes, the frozen engine and the frozen engine with cloud OCR all found the same 166 values (82.6%), with 1 wrong while presented as reliable. So a first run on new IPOs rose from about 57% to 82.6% because of the general fixes of the earlier rounds, not because of the research-based changes. What those changes did raise: the figures read on ten new scanned pages (79.5% to 83.2% of 751 hand-listed figures in the app, 91.9% with cloud OCR) and how often the page that states a value is among the pages sent to the language model (88.4% to 95.5%). After general fixes the three score 200 of 201, none wrong; the value still missing is an investor count on a scanned table, which cloud OCR reads (201 of 201) ([sections 8 and 12 of the evaluation](docs/EVALUATION.md#12-methods-taken-from-published-research)). Across all twelve IPOs the first runs found 512 of 858 values (59.7%), 17 wrong.
 
 Round D also changed how scanned pages are read. Tesseract now reads them as one column of text of variable sizes instead of one uniform block (its default). On six scanned pages from four IPOs, with all 241 figures written down by hand from the page images, the share of figures read exactly went from 75.9% to 92.1%. Those pages were also used to choose the setting, so it was tested again on ten new scanned pages of the round E IPOs, with all 762 figures written down before any run: 68.2%, against 55.9% with the old setting. Advertisements scanned at low resolution read worst (55.2%; 87.4% on the other seven pages). What the engine itself read on round E's first run was 46.9%, because of the junk text layer and the Hindi OCR above; after the fixes it reads 68.2%, the same as raw OCR ([section 11 of the evaluation](docs/EVALUATION.md#11-ocr-reading-accuracy)).
 
@@ -105,7 +114,7 @@ Use a PC browser: VeriIPO is laid out for a screen at least 1280 pixels wide, wi
 
 - **Public documents (real):** the Red Herring Prospectus and abridged prospectus, the NSE pre- and post-anchor issue information, the anchor allocation letter, and the price band advertisements in Financial Express (English), Jansatta (Hindi) and Vishwavani (Kannada).
 - **Market snapshots (public, saved with timestamps):** NSE issue information and quote, Chittorgarh.com and InvestorGain pages. These are marked unofficial where they are.
-- **Nine more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives, Maxwell Engineering Solutions (an SME issue), Foodlink F&B Holdings (India), Mahanadi Coalfields, Watrana Rentals (an SME issue), and, for round E, Matangi Rubber, Swara Baby Products and A J Packaging (an SME issue), with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
+- **Twelve more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives, Maxwell Engineering Solutions (an SME issue), Foodlink F&B Holdings (India), Mahanadi Coalfields, Watrana Rentals (an SME issue), for round E, Matangi Rubber, Swara Baby Products and A J Packaging (an SME issue), and, for round F, Social Worth Technologies (FIBE), Lalbaba Engineering and Atomberg Technologies, with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
 - **Synthetic (made for this demo):** the Investment Policy v4.2 extract and the CME and IPO exposure summary as on 30 Sep 2026. They are built by `npm run synthetic` (scripts/make-synthetic-inputs.ts) and labelled SYNTHETIC on every page. They are not the bank's documents and contain no real limits or exposure.
 
 ## Run it locally
@@ -115,10 +124,12 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 201 tests: units, the full reference case and the language model layer (first run parses and OCRs, about 5 minutes)
+npm test             # 309 tests: units, the full reference case and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed
+npm run holdout -- --case fibe,lalbaba,atomberg   # round F: three IPOs run once on a frozen engine, then fixed
+node scripts/accuracy-gate.mjs   # type check, tests, evaluation and all twelve held-out IPOs against the floor in docs/accuracy-baseline.json (--quick skips the tests)
 npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)
 npm run eval:ai -- --case swara --effort max --dry-run   # the same check on one of round E's IPOs; --resume <replies file> finishes a run that was cut off, --item <task:item> sends only the requests named
 npm run case -- --out out   # command line: run both scenarios and write all outputs to out/
@@ -134,7 +145,8 @@ TypeScript throughout. The same engine runs in the browser (React app) and in No
 ```
 src/engine/
   ingest/      document register (checksum, version, owner, class), PDF/xlsx/JSON parsing, OCR fallback
-  pdf/         text layout, table detection, section index
+  pdf/         text layout, table detection, section index (contents list and page headings)
+  ocr/         OCR settings, the second reading of rupee amounts, the client for the optional cloud OCR
   extract/     field extraction per document type (RHP, exchange filings, anchor letter, ads, policy, exposure, snapshots)
   catalog/     field catalogue (350 fields, critical / non-critical / optional), periods, source hierarchy
   resolve/     reconciliation (precision-aware agreement, set-aside rules, conflicts), exposure linking, cross-checks
@@ -150,13 +162,15 @@ src/engine/
                Anthropic SDK, checks on quotes, figures, scales and dates
 src/app/       React workspace: case list, new case, the 9 case screens, page viewer with highlights
 src/cli/       Node runner, evaluation, holdout scoring, live model check, case builder
+api/           small function for the optional cloud OCR on the Azure copy: it passes a scanned page of a PUBLIC
+               document to Azure AI Document Intelligence and returns the words with their boxes
 tests/         unit tests, end-to-end tests on the reference case (gold sets in data/gold/), and the
                language model tests, which run the real SDK against a local stand-in for the Messages API
 ```
 
 Changes from the idea pitch:
 
-- **Stack.** The pitch planned Python, FastAPI, Streamlit and PostgreSQL. The prototype instead runs as a static web app. Files are parsed and stored in the browser (IndexedDB), so documents never leave the user's machine. That keeps the "data stays inside" promise without a server, and the same code runs on a bank server through the Node runner. PDF.js replaces PyMuPDF and pdfplumber, Tesseract.js replaces Tesseract, exceljs replaces openpyxl, and docx with pdfmake replaces python-docx.
+- **Stack.** The pitch planned Python, FastAPI, Streamlit and PostgreSQL. The prototype instead runs as a static web app. Files are parsed and stored in the browser (IndexedDB), so documents never leave the user's machine (the one exception is the optional cloud OCR on the Azure copy, for the scanned pages of public documents, and only when it is ticked). That keeps the "data stays inside" promise without a server, and the same code runs on a bank server through the Node runner. PDF.js replaces PyMuPDF and pdfplumber, Tesseract.js replaces Tesseract, exceljs replaces openpyxl, and docx with pdfmake replaces python-docx.
 - **Where AI is used.** Facts are read by layout-aware patterns, table parsing and OCR, then verified against the page. This is deterministic, so every number is reproducible and testable (rule 2), and the results above do not depend on a model. The language model with page search from the pitch is an optional layer on top (see *Language model features*). It answers questions, looks for missing values and drafts narrative, and each of its outputs passes the same kind of check before a person can use it.
 
 ## Limits and next steps
@@ -167,7 +181,8 @@ Changes from the idea pitch:
 - The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.
 - The language model features were tested against a local stand-in for the API (in the tests and in the browser), in live runs of the same 18 requests on the reference case, at effort medium and at effort max, which all passed after the fix the first run led to, and in 53 requests on round E's three IPOs at effort max, of which 45 passed and none let a wrong value through; scored again with the checks as changed by round E's fixes, 48 of those replies pass, and of the five that still failed, sent again, four pass (the fifth had the right value but no citation). That is a small sample, and a model can cite differently from one run to the next. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair. They also refuse some right answers: the keyword page search can miss the page that has the value, and the check takes figures as the page text prints them, so an OCR misread on a scanned page makes a right answer unverifiable.
-- Ten IPOs is still a small sample. On the nine not used to build the engine, first runs found between 23.6% and 97.2% of the hand-checked values (56.6% and 57.8% for the last two rounds, both run after all the earlier fixes). The gaps of all nine were fixed in general code after their first runs, and the next IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values (16 of 657 were wrong on the first runs).
+- Thirteen IPOs is still a small sample. On the twelve not used to build the engine, first runs found between 23.6% and 97.2% of the hand-checked values (56.6%, 57.8% and 82.6% for the last three rounds, each run after all the earlier fixes). The gaps of all twelve were fixed in general code after their first runs, and the next IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values (17 of 858 were wrong on the first runs). The hand-checked values were written from the pages by one reader and have not been checked by a second.
+- Cloud OCR is offered only on the Azure copy and uses a free tier of 500 pages a month. It read 91.9% of the figures on ten new scanned pages against 83.2% in the app, and it changed no value on a first run.
 - The audit trail in this browser demo is kept in the browser's storage. The stored hashes show an edited or removed event, but someone who rewrites the whole store could recompute them; a deployment keeps the log and its latest hash on a server.
 - Page search is keyword based (BM25). A question in words the documents do not use can miss the right page.
 - Next: a full live run of round E's language model requests with the changed page search (only the five that failed were sent again; section 7 of the evaluation), more Mainboard and SME cases scored on their first run, BSE snapshots, harder questions for the live model check, and a bank-hosted model gateway.
