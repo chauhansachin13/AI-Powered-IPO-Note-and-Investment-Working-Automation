@@ -10,6 +10,8 @@ import { extractExchangeParameters } from '../src/engine/extract/exchange';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
+import { extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
+import { scalesNamed } from '../src/engine/util/numbers';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { EXCEPTION_TYPE_LABELS } from '../src/engine/exceptions/build';
 import { exceptionsCsv } from '../src/engine/output/audit';
@@ -512,5 +514,108 @@ describe('rule (e): a price band misread by OCR', () => {
     expect(floor.value).toBe(412);
     expect(floor.confidence).toBeLessThan(0.75);
     expect(floor.notes?.join(' ')).toMatch(/OCR/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rule (f): a scale that differs from the table heading
+// ---------------------------------------------------------------------------
+
+describe('rule (f): a scale that differs from the table heading', () => {
+  /** An advertisement whose offer table is headed by the given line (floor ₹206, cap ₹216). */
+  const headed = (heading: string, rows: string[], after: string[] = []) =>
+    documentRead(
+      'PRICE_BAND_AD',
+      [
+        line(740, [40, 'INITIAL PUBLIC OFFER BY WAY OF AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.']),
+        line(724, [40, 'PRICE BAND: ₹206 TO ₹216 PER EQUITY SHARE OF FACE VALUE OF ₹10 EACH.']),
+        line(712, [40, heading]),
+        ...rows.map((r, i) => line(698 - i * 12, [40, r])),
+        ...after.map((r, i) => line(600 - i * 12, [40, r])),
+      ],
+      extractPriceBandAd,
+    );
+  const LAKH_ROWS = ['Offer for Sale 1,280,000 2,636.80 1,280,000 2,764.80', 'Total Offer Size 1,280,000 2,636.80 1,280,000 2,764.80'];
+
+  it('doubts an offer size converted as millions when the table heading says lakhs, its rupee sign misread', () => {
+    const ctx = headed('Particulars No. of Equity Shares Amount (2 in Lakhs) No. of Equity Shares Amount (2 in Lakhs)', LAKH_ROWS, ['The market capitalisation of listed peers is stated in million.']);
+    const size = ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')!;
+    expect(size.value).toBe(2_764_800_000);
+    expect(size.doubts).toEqual([doubt('scale-vs-heading', 'The amount was converted as ₹ million, but the table heading says lakh')]);
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtFloor')?.doubts?.[0]?.rule).toBe('scale-vs-heading');
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.totalOfferShares')?.doubts).toBeUndefined();
+    const r = runCase(caseOf(ctx.out, [], [ctx.doc]));
+    expect(r.fields['issue.sizeAtCap'].status).toBe('low-confidence');
+    expect(of(r, 'implausible-value', 'issue.sizeAtCap')).toHaveLength(1);
+    expect(of(r, 'implausible-value', 'issue.sizeAtCap')[0].detail).toContain('The amount was converted as ₹ million, but the table heading says lakh');
+  });
+
+  it.each([
+    ['Particulars No. of Equity Shares Amount (₹ in lakh) No. of Equity Shares Amount (₹ in lakh)', LAKH_ROWS, 276_480_000],
+    ['Particulars At Floor Price of ₹206 per Equity Share (₹ in million) At Cap Price of ₹216 per Equity Share (₹ in million)', [OFS_ROW, 'Total Offer Size 1,280,000 263.68 1,280,000 276.48'], 276_480_000],
+  ])('does not doubt an offer size whose scale is the heading\'s own: %s', (heading, rows, size) => {
+    const ctx = headed(heading, rows);
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')?.value).toBe(size);
+    expect(ctx.out.every((c) => !c.doubts)).toBe(true);
+  });
+
+  /** A figure cell that ends at the given right edge, as figures in a column do. */
+  const fig = (right: number, text: string): [number, string] => [right - text.length * 5, text];
+  const sheetPage = (pageNo: number, lines: Line[]): ParsedPage => ({ pageNo, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null });
+  const heads = (y: number) => [line(y, [318, 'As at March 31,'], [428, 'As at March 31,']), line(y - 12, [99, 'Particulars'], fig(380, '2026'), fig(490, '2025'))];
+  const profitPage = sheetPage(40, [
+    line(752, [91, 'Restated Statement of Profit and Loss']),
+    line(738, [476, '(₹ in million)']),
+    ...heads(724),
+    line(696, [99, 'Revenue from operations'], fig(390, '3,615.40'), fig(500, '2,947.10')),
+    line(684, [99, 'Total income'], fig(390, '3,702.90'), fig(500, '3,011.60')),
+    line(672, [99, 'Restated profit for the year'], fig(390, '418.70'), fig(500, '305.20')),
+  ]);
+  /** A balance sheet with no unit of its own, and below it notes that end in the given line. */
+  const sheetWith = (last: string) =>
+    sheetPage(41, [
+      line(752, [91, 'Restated Statement of Assets and Liabilities']),
+      ...heads(738),
+      line(710, [99, 'Property, plant and equipment'], fig(390, '1,182.30'), fig(500, '1,046.90')),
+      line(698, [99, 'Inventories'], fig(390, '731.60'), fig(500, '642.80')),
+      line(686, [99, 'Cash and cash equivalents'], fig(390, '214.70'), fig(500, '188.30')),
+      line(674, [99, 'Total assets'], fig(390, '4,861.20'), fig(500, '4,127.50')),
+      line(662, [99, 'Total equity'], fig(390, '2,973.40'), fig(500, '2,554.70')),
+      line(560, [40, 'Notes: The restated statement above is to be read with the significant accounting policies and the notes to the restated financial']),
+      line(548, [40, 'information. The figures have been regrouped and reclassified wherever necessary to conform to the classification adopted for the']),
+      line(536, [40, 'latest period presented, as set out in the examination report of the statutory auditors issued for the purpose of the offer.']),
+      line(520, [40, last]),
+    ]);
+  const read = (sheet: ParsedPage) => {
+    const ctx = newContext(RHP, { docId: 'rhp', pages: [profitPage, sheet], printedPageIndex: {}, sections: [], warnings: [] });
+    extractStatementRows(ctx, readStatementTables([profitPage, sheet], null), 'Restated Financial Statements', 0.95);
+    return ctx;
+  };
+
+  it('doubts every figure of a statement whose unit is carried from an earlier table while its page names another', () => {
+    const sheet = sheetWith('Annexure VI: Statement of other income (₹ in lakh)');
+    expect(sheet.text.indexOf('(₹ in lakh)')).toBeGreaterThan(600);
+    const ctx = read(sheet);
+    const fromSheet = ctx.out.filter((c) => c.citation.page === 41);
+    expect(fromSheet.map((c) => c.fieldKey)).toEqual(expect.arrayContaining(['fin.totalAssets', 'fin.totalEquity', 'fin.cash', 'fin.inventories']));
+    const assets = fromSheet.find((c) => c.fieldKey === 'fin.totalAssets' && c.period === 'FY2026')!;
+    expect(assets.value).toBe(4_861_200_000);
+    expect(assets.doubts).toEqual([doubt('scale-vs-heading', 'The amount was converted as ₹ million, the unit of an earlier table, but page 41 says lakh')]);
+    expect(fromSheet.every((c) => c.doubts?.[0]?.rule === 'scale-vs-heading')).toBe(true);
+    expect(ctx.out.filter((c) => c.citation.page === 40).every((c) => !c.doubts)).toBe(true);
+  });
+
+  it.each([
+    'Annexure VI: Statement of other income (₹ in million)',
+    'Annexure VI: a guarantee of ₹ 1 crore given to the lenders of a subsidiary is not part of these figures.',
+  ])('does not doubt a carried unit that the page agrees with or never contradicts: %s', (last) => {
+    const ctx = read(sheetWith(last));
+    expect(ctx.out.some((c) => c.citation.page === 41 && c.fieldKey === 'fin.totalAssets')).toBe(true);
+    expect(ctx.out.every((c) => !c.doubts)).toBe(true);
+  });
+
+  it('names the unit of amounts, and not an amount, among the scales a page names', () => {
+    expect(scalesNamed('(₹ in lakh) Rs. crores INR million in billions; a fee of ₹ 1 crore')).toEqual(['LAKH', 'CRORE', 'MILLION', 'BILLION']);
+    expect(scalesNamed('a guarantee of ₹ 1 crore and Rs. 25 lakhs')).toEqual([]);
   });
 });

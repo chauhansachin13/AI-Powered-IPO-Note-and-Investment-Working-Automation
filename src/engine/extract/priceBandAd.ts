@@ -8,7 +8,7 @@ import { checkWeekdayDate, fmtDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { BAND_MULTIPLES, repairBandByMultiples, repairPriceBand } from '../util/priceBand';
 import { cleanProse } from '../util/text';
-import { add, confidenceForPage, doubt, ExtractContext, lineBox, money, noteUnread, searchFlat, TextHit } from './common';
+import { add, confidenceForPage, doubt, ExtractContext, lineBox, mergeDoubts, money, noteUnread, searchFlat, TextHit } from './common';
 
 const R = '(?:[₹XTZ%¥]\\s?)?'; // optional (mis-read) rupee glyph
 const DAY = '((?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY),?\\s+[A-Z]+\\s+\\d{1,2},?\\s+\\d{4})';
@@ -251,6 +251,30 @@ function namedAbove(ctx: ExtractContext, re: RegExp, before: TextHit | null): bo
 }
 type Put = (key: string, value: any, h: TextHit, conf: number, extra?: Record<string, any>) => void;
 
+const SCALE_WORD = /in\s+(lakhs?|crores?|million|billion)\b/i;
+
+/**
+ * The scale word printed in the offer table's heading: the lines from the one naming "Particulars",
+ * "No. of Equity Shares" or "Amount" down to the first row of the table. Any character, or none, may
+ * stand before "in" ("Amount (2 in Lakhs)", its rupee sign misread). Null when the heading names none.
+ */
+function headingScale(rows: (TextHit | null)[]): 'LAKH' | 'CRORE' | 'MILLION' | 'BILLION' | null {
+  const read = rows.filter((h): h is TextHit => !!h && h.lines.length > 0);
+  if (!read.length) return null;
+  const first = read.reduce((a, b) => (b.page.pageNo < a.page.pageNo || (b.page.pageNo === a.page.pageNo && b.match.index < a.match.index) ? b : a));
+  const lines = first.page.lines;
+  const at = lines.indexOf(first.lines[0]);
+  if (at < 0) return null;
+  for (let i = at - 1; i >= Math.max(0, at - 10); i--) {
+    if (!/Particulars|No\.?\s*of\s*Equity\s*Shares|Amount/i.test(lines[i].text)) continue;
+    const m = SCALE_WORD.exec(lines.slice(i, at).map((l) => l.text).join(' '));
+    if (!m) return null;
+    const w = m[1].toLowerCase();
+    return w.startsWith('lakh') ? 'LAKH' : w.startsWith('crore') ? 'CRORE' : w === 'million' ? 'MILLION' : 'BILLION';
+  }
+  return null;
+}
+
 /**
  * The table "Fresh Issue / Offer for Sale / Total Offer Size / Post-Offer market capitalisation",
  * each as shares and amount at the floor price and at the cap price. The offer size comes from the
@@ -271,6 +295,11 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   const ofs = part('Offer for Sale');
   const atPrice = cap ? ` (₹${cap})` : '';
   const atFloor = floor ? ` (₹${floor})` : '';
+  // the scale the amounts are converted with against the scale the table's own heading prints
+  const MCAP = 'Post\\s?[- ]?\\s?(?:Offer|Issue) market cap(?:itali[sz]ation)?(?: of (?:the|our) Company)?';
+  const mcap = row(MCAP) ?? row(MCAP, false);
+  const headed = headingScale([fresh, ofs, total, mcap]);
+  const scaleDoubt = headed && headed !== scale ? [doubt('scale-vs-heading', `The amount was converted as ₹ ${scale.toLowerCase()}, but the table heading says ${headed.toLowerCase()}`)] : undefined;
   // a part row is the whole offer only when the advertisement names no other part: a fresh issue
   // whose row was not read is still part of the offer. It is named by a count, by a placeholder
   // ("a fresh issue of up to [●] equity shares") or by an amount, above the table ("there is no
@@ -297,7 +326,7 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
       const m = money(String(a.value), scale)!;
       put(key, m.value, sizeFrom, a.repaired ? 0.6 : confidenceForPage(sizeFrom.page, 0.85), {
         precision: m.precision,
-        doubts: partAsTotal,
+        doubts: mergeDoubts(partAsTotal, scaleDoubt),
         notes: [a.repaired ? `OCR repair: ${a.repaired}` : `Offer size stated in ₹ ${scale.toLowerCase()}`, `From the ${which} row`, 'Stated net of employee discount where applicable'],
       });
     }
@@ -343,9 +372,7 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   // its share count changes with the price, as the fresh issue's does
   capShares(row('Employee Reservation(?: Portion)?[*#^]*'), 'issue.employeeReservationShares', 'Employee reservation shares');
   // "Post-Offer market capitalisation of the Company", "Post Offer Market Capitalisation of our Company",
-  // "Post-Issue Market Capitalization of the Company", or the short label "Post Offer Market Cap"
-  const MCAP = 'Post\\s?[- ]?\\s?(?:Offer|Issue) market cap(?:itali[sz]ation)?(?: of (?:the|our) Company)?';
-  const mcap = row(MCAP) ?? row(MCAP, false);
+  // "Post-Issue Market Capitalization of the Company", or the short label "Post Offer Market Cap" (read above)
   if (mcap) {
     const withShares = mcap.match.length > 3 && mcap.match[3] !== undefined && mcap.match[4] !== undefined;
     const floorRaw = withShares ? mcap.match[2] : mcap.match[1];
@@ -353,7 +380,7 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     for (const [key, raw] of [['val.mcapAtFloor', floorRaw], ['val.mcapAtCap', capRaw]] as const) {
       const a = amountOf(raw);
       const m = money(String(a.value), scale)!;
-      put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), { precision: m.precision, notes: a.repaired ? [`OCR repair: ${a.repaired}`] : undefined });
+      put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), { precision: m.precision, doubts: scaleDoubt, notes: a.repaired ? [`OCR repair: ${a.repaired}`] : undefined });
     }
     if (withShares) capShares(mcap, 'cap.postIssueShares', 'Post-offer shares');
   }

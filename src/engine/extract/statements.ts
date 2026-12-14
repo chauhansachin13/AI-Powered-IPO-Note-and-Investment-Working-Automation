@@ -1,13 +1,13 @@
 // Financial statement tables (balance sheet, profit and loss, cash flow) -> periodic fields.
 
-import type { ParsedPage } from '../types';
-import { LIST_MARKER, readTables, Table, TRow } from '../pdf/tables';
+import type { Doubt, ParsedPage } from '../types';
+import { LIST_MARKER, readTables, Table, TCell, TRow } from '../pdf/tables';
 import { LabelSpec, matchLabel, norm, tokens } from '../util/text';
-import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
+import { MoneyScale, parseNumber, scalesNamed, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { findDates } from '../util/dates';
 import { Period, periodFromKey } from '../catalog/periods';
 import { fieldDef } from '../catalog/fields';
-import { add, confidenceForPage, ExtractContext, noteUnread } from './common';
+import { add, confidenceForPage, doubt, ExtractContext, mergeDoubts, noteUnread } from './common';
 
 export type Statement = 'BS' | 'PL' | 'CF' | 'KPI';
 
@@ -216,12 +216,25 @@ export function readStatementTables(pages: ParsedPage[], defaultScale: MoneyScal
       if (stmt !== cur && classifyTable(t, null)) {
         cur = stmt;
       }
-      if (!t.scale) t.scale = lastScale;
-      else lastScale = t.scale;
+      if (!t.scale) {
+        t.scale = lastScale;
+        if (t.scale) {
+          t.scaleFrom = 'carried';
+          // the unit carried from an earlier table, on a page that names another one for its amounts
+          const other = scalesNamed(page.text).find((s) => s !== t.scale);
+          if (other) t.doubts = mergeDoubts(t.doubts, [doubt('scale-vs-heading', `The amount was converted as ₹ ${t.scale.toLowerCase()}, the unit of an earlier table, but page ${page.pageNo} says ${other.toLowerCase()}`)]);
+        }
+      } else lastScale = t.scale;
       out.push({ stmt: cur ?? stmt, table: t, page });
     }
   }
   return out;
+}
+
+/** What the table, and the column a figure is read from, give to doubt it (see Table.doubts). */
+function doubtsAt(t: Table, _cell: TCell | null | undefined): Doubt[] | undefined {
+  const d = mergeDoubts(t.doubts);
+  return d.length ? d : undefined;
 }
 
 function rowExcerpt(t: Table, r: TRow, ci: number): string {
@@ -361,6 +374,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
         confidence: confidenceForPage(hits[0].st.page, derived || under ? confidence - 0.02 : confidence),
         method: derived ? 'derived-in-source' : 'table',
         precision,
+        doubts: mergeDoubts(...hits.map((h) => doubtsAt(h.st.table, h.row.values[h.ci]))),
         notes: derived
           ? [`Sum of ${hits.length} line items disclosed in the statement${under ? ` (printed under "${under}", which has no figure of its own)` : ''}`]
           : under
@@ -431,6 +445,7 @@ function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Ma
           confidence: confidenceForPage(x.st.page, confidence - 0.02),
           method: 'table',
           precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+          doubts: doubtsAt(x.st.table, tc),
           notes: [`The bare "Total" closing the ${key === 'fin.totalAssets' ? 'assets' : 'equity and liabilities'}, equal to the total on the other side of the balance sheet`],
         });
         emitted.add(`${key}@${pk}`);
@@ -468,6 +483,7 @@ function equityFromParts(ctx: ExtractContext, values: Map<string, { value: numbe
       bbox: [Math.min(cap.hit.row.x0, other.hit.row.x0), Math.min(cap.hit.row.y, other.hit.row.y) - 2, Math.max(cap.hit.row.x1, other.hit.row.x1), Math.max(cap.hit.row.yTop, other.hit.row.yTop)],
       locator: `${locatorPrefix}: share capital and other equity`,
       confidence: confidenceForPage(cap.hit.st.page, confidence - 0.03),
+      doubts: mergeDoubts(doubtsAt(cap.hit.st.table, cap.hit.row.values[cap.hit.ci]), doubtsAt(other.hit.st.table, other.hit.row.values[other.hit.ci])),
       method: 'derived-in-source',
       precision: Math.max(cap.precision, other.precision),
       derivedFrom: ['fin.shareCapital', 'fin.otherEquity'],
@@ -525,6 +541,7 @@ function sectionTotals(ctx: ExtractContext, tables: StatementTable[], sections: 
           confidence: confidenceForPage(st.page, confidence - 0.02),
           method: 'table',
           precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+          doubts: doubtsAt(st.table, tc),
           notes: [`The "Total" closing the ${sec} heading, equal to the sum of the ${figures.length} lines printed under it`],
         });
         emitted.add(`${key}@${col.period.key}`);
@@ -567,6 +584,7 @@ function shareholdersFundsTotal(ctx: ExtractContext, tables: StatementTable[], l
         confidence: confidenceForPage(st.page, confidence - 0.02),
         method: 'table',
         precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+        doubts: doubtsAt(st.table, tc),
         notes: ["The \"Total\" of shareholders' funds, equal to share capital plus reserves on the same statement"],
       });
       emitted.add(`fin.totalEquity@${col.period.key}`);

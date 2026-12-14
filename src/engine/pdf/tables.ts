@@ -2,7 +2,7 @@
 // Finds blocks of lines with right-aligned numeric columns, reconstructs row labels
 // (including wrapped labels), reads the column headers above and maps them to periods.
 
-import type { Cell, Line, ParsedPage } from '../types';
+import type { Cell, Doubt, Line, ParsedPage } from '../types';
 import { detectScale, MoneyScale, parseNumber, ParsedNumber } from '../util/numbers';
 import { periodFromHeader, Period } from '../catalog/periods';
 import { matchLabel, LabelSpec, norm } from '../util/text';
@@ -43,6 +43,10 @@ export interface Table {
   /** the few lines above the header block (where a statement title usually sits) */
   context: string[];
   scale: MoneyScale | null;
+  /** where the scale was read: the table's heading or caption, the top of its page, or an earlier table (set by the statement reader) */
+  scaleFrom?: 'header' | 'page-top' | 'carried';
+  /** what the page gives to doubt every figure of the table (a reader sets it) */
+  doubts?: Doubt[];
   columns: TColumn[];
   rows: TRow[];
   headerText: string;
@@ -185,7 +189,10 @@ export function readTables(page: ParsedPage, opts: ReadOptions = {}): Table[] {
           if (!c.header) c.header = match.header;
         }
       }
-      if (!t.scale) t.scale = prev.scale;
+      if (!t.scale) {
+        t.scale = prev.scale;
+        t.scaleFrom = prev.scaleFrom;
+      }
     }
     tables.push(t);
   }
@@ -471,7 +478,8 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   const startCap = first - headerLines.length - 1;
   for (let i = startCap; i >= 0 && i >= startCap - 4; i--) capLines.push(lines[i].text);
   const headerText = headerLines.map((h) => h.text).join(' | ');
-  const scale = detectScale([headerText, ...capLines].join(' ')) ?? detectScale(page.text.slice(0, 600));
+  const headed = detectScale([headerText, ...capLines].join(' '));
+  const scale = headed ?? detectScale(page.text.slice(0, 600));
   const caption = capLines.find((t) => t.length > 12 && !/^\(.*\)$/.test(t.trim())) ?? capLines[0] ?? '';
 
   return {
@@ -480,6 +488,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     caption,
     context: capLines,
     scale,
+    ...(scale ? { scaleFrom: headed ? ('header' as const) : ('page-top' as const) } : {}),
     columns,
     rows,
     headerText,

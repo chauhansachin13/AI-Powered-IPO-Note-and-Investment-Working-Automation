@@ -148,6 +148,21 @@ export function detectScale(text: string): MoneyScale | null {
   return null;
 }
 
+/**
+ * Every scale a text names as the unit of its amounts: "(₹ in lakh)", "in million", "₹ crore",
+ * "Rs. lakhs", "INR million", in the order printed. A figure followed by a scale word ("₹ 1 crore")
+ * is an amount, not a unit, and is not counted.
+ */
+export function scalesNamed(text: string): MoneyScale[] {
+  const out: MoneyScale[] = [];
+  for (const m of text.matchAll(/(?:\bin|₹|\brs\.?|\binr)\s*(lakhs?|lacs?|crores?|millions?|billions?|thousands?)\b/gi)) {
+    const w = m[1].toLowerCase();
+    const s: MoneyScale = w.startsWith('la') ? 'LAKH' : w.startsWith('cr') ? 'CRORE' : w.startsWith('mi') ? 'MILLION' : w.startsWith('bi') ? 'BILLION' : 'THOUSAND';
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
 export function toInr(value: number, scale: MoneyScale): number {
   return shiftDecimal(value, SCALE_EXP[scale]);
 }
