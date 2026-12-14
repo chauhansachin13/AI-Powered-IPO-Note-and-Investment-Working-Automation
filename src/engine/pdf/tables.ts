@@ -4,7 +4,8 @@
 
 import type { Cell, Doubt, Line, ParsedPage } from '../types';
 import { detectScale, MoneyScale, parseNumber, ParsedNumber } from '../util/numbers';
-import { periodFromHeader, Period } from '../catalog/periods';
+import { periodFromHeader, periodName, Period } from '../catalog/periods';
+import { monthNumber } from '../util/dates';
 import { matchLabel, LabelSpec, norm } from '../util/text';
 
 export interface TCell {
@@ -13,6 +14,8 @@ export interface TCell {
   x0: number;
   x1: number;
   y: number;
+  /** what the table's headings give to doubt this figure (see markColumnDoubts) */
+  doubts?: Doubt[];
 }
 
 export interface TRow {
@@ -33,6 +36,8 @@ export interface TColumn {
   x0: number;
   x1: number;
   header: string;
+  /** the heading words printed over this column alone (not the ones spanning several columns) */
+  own?: string;
   period: Period | null;
 }
 
@@ -196,7 +201,116 @@ export function readTables(page: ParsedPage, opts: ReadOptions = {}): Table[] {
     }
     tables.push(t);
   }
+  for (const t of tables) markColumnDoubts(t);
   return tables;
+}
+
+interface PrintedDate {
+  raw: string;
+  year: number;
+  month: number;
+  day: number | null;
+  index: number;
+  /** the date starts a range ("April 1, 2026 to September 30, 2026"), so it does not end what the heading prints */
+  startsRange?: true;
+}
+
+const DATE_FORMS: { re: RegExp; read: (m: RegExpExecArray) => [number, number | null, number | null] }[] = [
+  // "March 31, 2026", "June30, 2026"
+  { re: /\b([A-Za-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?\s*,?\s+((?:19|20)\d{2})\b/g, read: (m) => [+m[3], monthNumber(m[1]), +m[2]] },
+  // "31 March 2026", "30th September, 2026", "30-Sep-2026"
+  { re: /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})\.?[\s,-]+((?:19|20)\d{2})\b/g, read: (m) => [+m[3], monthNumber(m[2]), +m[1]] },
+  // "30.09.2026", "31/03/2026", "30-09-2026": day first, as Indian documents print them
+  { re: /\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})\b/g, read: (m) => [+m[3], +m[2], +m[1]] },
+  // "2026-09-30"
+  { re: /\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b/g, read: (m) => [+m[1], +m[2], +m[3]] },
+];
+// "September 2026", "Sep 2026": a month and a year with no day
+const MONTH_YEAR = /\b([A-Za-z]{3,9})\.?,?\s+((?:19|20)\d{2})\b/g;
+
+/**
+ * The dates a column heading prints, in the order printed, read on their own (not through
+ * periodFromHeader): a full date in any of DATE_FORMS, or a month and a year with no day.
+ */
+export function printedDates(text: string): PrintedDate[] {
+  // a footnote mark between the day and the year is not part of the date ("June 30, * 2026")
+  const h = text.replace(/(\d{1,2}(?:st|nd|rd|th)?\s*,?)\s*(?:[*#^†‡@]+|\(\d{1,2}\))\s*(?=(?:19|20)\d{2}\b)/g, '$1 ').replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
+  const out: PrintedDate[] = [];
+  const taken: [number, number][] = [];
+  const inTaken = (a: number, b: number) => taken.some(([x, y]) => a < y && b > x);
+  for (const f of DATE_FORMS)
+    for (const m of h.matchAll(f.re)) {
+      const [year, month, day] = f.read(m as RegExpExecArray);
+      const end = m.index! + m[0].length;
+      if (!month || month < 1 || month > 12 || !day || day < 1 || day > 31 || inTaken(m.index!, end)) continue;
+      out.push({ raw: m[0].trim(), year, month, day, index: m.index! });
+      taken.push([m.index!, end]);
+    }
+  for (const m of h.matchAll(MONTH_YEAR)) {
+    const month = monthNumber(m[1]);
+    const end = m.index! + m[0].length;
+    if (!month || inTaken(m.index!, end)) continue;
+    out.push({ raw: m[0].trim(), year: +m[2], month, day: null, index: m.index! });
+    taken.push([m.index!, end]);
+  }
+  out.sort((a, b) => a.index - b.index);
+  out.forEach((d, k) => {
+    const next = out[k + 1];
+    if (next && /^\s*(?:to|till|until|[-–—])\s*$/i.test(h.slice(d.index + d.raw.length, next.index))) d.startsRange = true;
+  });
+  return out;
+}
+
+/** True when a printed date is the end of the period: its month and year, and its day where printed. */
+function endsPeriod(d: PrintedDate, p: Period): boolean {
+  const [y, m, day] = p.endDate.split('-').map(Number);
+  return d.year === y && d.month === m && (d.day === null || d.day === day);
+}
+
+/**
+ * A figure filed under a period that its column's own heading does not support:
+ * 1. the heading prints dates (a range counts as its end), and none has the month and year of the end
+ *    of the period;
+ * 2. another column of the table is filed under the same period, its heading prints exactly one
+ *    date, the period's end, and a different figure in the row, while this column's heading does
+ *    not print that date.
+ * Each doubted figure gets the doubt in TCell.doubts; the readers that file it under the period pass
+ * it on.
+ */
+export function markColumnDoubts(t: Table): void {
+  const dates = t.columns.map((c) => printedDates(c.own ?? ''));
+  t.columns.forEach((col, ci) => {
+    const p = col.period;
+    if (!p) return;
+    const name = periodName(p.key);
+    const ends = dates[ci].filter((d) => !d.startsRange);
+    const sameMonth = (d: PrintedDate) => d.year === +p.endDate.slice(0, 4) && d.month === +p.endDate.slice(5, 7);
+    const misdated = ends.length && !ends.some(sameMonth) ? ends[ends.length - 1] : null;
+    const twins = misdated
+      ? []
+      : t.columns
+          .map((c, cj) => ({ c, cj }))
+          .filter(({ c, cj }) => cj !== ci && c.period?.key === p.key && dates[cj].length === 1 && endsPeriod(dates[cj][0], p) && !dates[ci].some((d) => d.year === dates[cj][0].year && d.month === dates[cj][0].month));
+    for (const r of t.rows) {
+      const cell = r.values[ci];
+      if (!cell || cell.parsed.value === null) continue;
+      if (misdated) {
+        cell.doubts = [{ rule: 'column-vs-period', text: `It was read from a column headed ${misdated.raw}, which is not the end of ${name}` }];
+        continue;
+      }
+      const other = twins.find(({ cj }) => {
+        const v = r.values[cj];
+        return v && v.parsed.value !== null && v.parsed.value !== cell.parsed.value;
+      });
+      if (other)
+        cell.doubts = [
+          {
+            rule: 'column-vs-period',
+            text: `It was read from a column filed under ${name} whose heading does not print ${dates[other.cj][0].raw}, while the column headed ${dates[other.cj][0].raw} prints another figure (${r.values[other.cj]!.text})`,
+          },
+        ];
+    }
+  });
 }
 
 /**
@@ -471,6 +585,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   });
   columns.forEach((col, ci) => {
     col.header = [...span[ci], ...own[ci]].join(' ').trim();
+    col.own = own[ci].join(' ').trim();
     col.period = periodFromHeader(own[ci].join(' '), span[ci].join(' ')) ?? periodFromHeader(col.header, '');
   });
   // caption and scale: look a few lines above the header block

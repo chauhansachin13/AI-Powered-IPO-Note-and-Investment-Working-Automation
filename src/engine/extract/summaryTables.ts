@@ -314,6 +314,8 @@ export interface ColumnPeriods {
   sentence: string;
   /** the words straight above the first row (see Above.lead) */
   lead: string;
+  /** the columns whose period is the one the table reader gave them (so its doubts apply) */
+  fromReader?: boolean[];
 }
 
 export interface ColumnsUnread {
@@ -347,6 +349,7 @@ export function columnPeriods(page: ParsedPage, t: Table): ColumnPeriods | Colum
   let from: ColumnPeriods['from'] = 'sentence';
   let sentence = sentences[0] ?? '';
   let named: Period[] = [];
+  let fromReader: boolean[] | undefined;
   for (const s of sentences) {
     named = periodsNamedIn(s);
     if (!named.length) continue;
@@ -364,6 +367,7 @@ export function columnPeriods(page: ParsedPage, t: Table): ColumnPeriods | Colum
     if (own.some(Boolean) && distinct(own)) {
       periods = own;
       from = 'headings';
+      fromReader = t.columns.map((c, i) => !seen[i].own && !!own[i]);
     }
   }
   if (!periods) {
@@ -388,7 +392,7 @@ export function columnPeriods(page: ParsedPage, t: Table): ColumnPeriods | Colum
     return null;
   });
   if (!periods.some(Boolean)) return { unread: skipped.join('; '), headless: false, scale, lead };
-  return { periods, from, scale, skipped, sentence, lead };
+  return { periods, from, scale, skipped, sentence, lead, fromReader };
 }
 
 // ---------------------------------------------------------------------------
@@ -595,6 +599,8 @@ interface Reading {
   part: Part;
   hit: RowHit;
   cell: TCell;
+  /** the column the figure is read from */
+  ci: number;
   scale: MoneyScale | null;
 }
 
@@ -703,6 +709,7 @@ export function readSummaryTables(ctx: ExtractContext, pages: ParsedPage[], o: S
           part,
           hit,
           cell,
+          ci,
           scale,
         });
       });
@@ -748,6 +755,8 @@ export function readSummaryTables(ctx: ExtractContext, pages: ParsedPage[], o: S
         method: 'table',
         reader: 'summary-table',
         precision: r.precision,
+        // a period the table reader gave the column comes with what its heading gives to doubt it
+        doubts: cols.fromReader?.[r.ci] && part.t.columns[r.ci]?.period?.key === period.key ? cell.doubts : undefined,
         notes: notes.length ? notes : undefined,
       });
       n++;

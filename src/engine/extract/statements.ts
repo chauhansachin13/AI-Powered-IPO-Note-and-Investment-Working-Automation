@@ -232,8 +232,8 @@ export function readStatementTables(pages: ParsedPage[], defaultScale: MoneyScal
 }
 
 /** What the table, and the column a figure is read from, give to doubt it (see Table.doubts). */
-function doubtsAt(t: Table, _cell: TCell | null | undefined): Doubt[] | undefined {
-  const d = mergeDoubts(t.doubts);
+function doubtsAt(t: Table, cell: TCell | null | undefined): Doubt[] | undefined {
+  const d = mergeDoubts(t.doubts, cell?.doubts);
   return d.length ? d : undefined;
 }
 

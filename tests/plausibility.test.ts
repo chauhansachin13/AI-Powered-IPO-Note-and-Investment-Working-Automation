@@ -11,7 +11,10 @@ import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
 import { extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
-import { scalesNamed } from '../src/engine/util/numbers';
+import { parseNumber, scalesNamed } from '../src/engine/util/numbers';
+import { markColumnDoubts, printedDates, readTables, type Table } from '../src/engine/pdf/tables';
+import { readSummaryTables } from '../src/engine/extract/summaryTables';
+import { fyPeriod } from '../src/engine/catalog/periods';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { EXCEPTION_TYPE_LABELS } from '../src/engine/exceptions/build';
 import { exceptionsCsv } from '../src/engine/output/audit';
@@ -617,5 +620,141 @@ describe('rule (f): a scale that differs from the table heading', () => {
   it('names the unit of amounts, and not an amount, among the scales a page names', () => {
     expect(scalesNamed('(₹ in lakh) Rs. crores INR million in billions; a fee of ₹ 1 crore')).toEqual(['LAKH', 'CRORE', 'MILLION', 'BILLION']);
     expect(scalesNamed('a guarantee of ₹ 1 crore and Rs. 25 lakhs')).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rule (g): a statement figure whose column heading is not the period it is filed under
+// ---------------------------------------------------------------------------
+
+describe('rule (g): a column heading that is not the period the figure is filed under', () => {
+  const fig = (right: number, text: string): [number, string] => [right - text.length * 5, text];
+  const pageOf = (pageNo: number, lines: Line[]): ParsedPage => ({ pageNo, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null });
+  /** A balance sheet with a bare "Total" closing each side, under the two given column headings. */
+  const balanceSheet = (a: string, b: string) =>
+    pageOf(52, [
+      line(752, [91, 'Restated Statement of Assets and Liabilities']),
+      line(738, [476, '(₹ in million)']),
+      line(724, [99, 'Particulars'], fig(390, a), fig(500, b)),
+      line(700, [99, 'Equity and liabilities']),
+      line(688, [99, 'Equity share capital'], fig(390, '147.50'), fig(500, '147.50')),
+      line(676, [99, 'Other equity'], fig(390, '2,825.90'), fig(500, '2,407.20')),
+      line(664, [99, 'Total equity'], fig(390, '2,973.40'), fig(500, '2,554.70')),
+      line(652, [99, 'Current liabilities']),
+      line(640, [99, 'Borrowings'], fig(390, '618.20'), fig(500, '512.40')),
+      line(628, [99, 'Trade payables'], fig(390, '904.70'), fig(500, '781.30')),
+      line(616, [99, 'Other current liabilities'], fig(390, '364.90'), fig(500, '279.10')),
+      line(604, [99, 'Total'], fig(390, '4,861.20'), fig(500, '4,127.50')),
+      line(592, [99, 'Non-current assets']),
+      line(580, [99, 'Property, plant and equipment'], fig(390, '1,182.30'), fig(500, '1,046.90')),
+      line(568, [99, 'Current assets']),
+      line(556, [99, 'Inventories'], fig(390, '731.60'), fig(500, '642.80')),
+      line(544, [99, 'Trade receivables'], fig(390, '2,732.60'), fig(500, '2,249.50')),
+      line(532, [99, 'Cash and cash equivalents'], fig(390, '214.70'), fig(500, '188.30')),
+      line(520, [99, 'Total'], fig(390, '4,861.20'), fig(500, '4,127.50')),
+    ]);
+  const readSheet = (sheet: ParsedPage, tables: Table[]) => {
+    const ctx = newContext(RHP, { docId: 'rhp', pages: [sheet], printedPageIndex: {}, sections: [], warnings: [] });
+    extractStatementRows(ctx, tables.map((table) => ({ stmt: 'BS' as const, table, page: sheet })), 'Restated Financial Statements', 0.95);
+    return ctx;
+  };
+  const MISFILED = 'It was read from a column headed 30.09.2026, which is not the end of FY2026';
+
+  it('keeps a full-date heading on its own period, with no doubt', () => {
+    const [t] = readTables(balanceSheet('30.09.2026', 'March 31, 2026'));
+    expect(t.columns.map((c) => c.period?.key)).toEqual(['6M2026-09', 'FY2026']);
+    expect(t.columns[0].own).toBe('30.09.2026');
+    expect(t.columns[1].own).toMatch(/March 31, 2026$/);
+    expect(t.rows.every((r) => r.values.every((v) => !v?.doubts))).toBe(true);
+  });
+
+  it('doubts every figure of a six-month column filed under the year, on every path a figure is read by', () => {
+    const sheet = balanceSheet('30.09.2026', '31.03.2025');
+    const [t] = readTables(sheet);
+    // the column filed under the wrong period, as the round D first run did
+    t.columns[0].period = fyPeriod(2026);
+    markColumnDoubts(t);
+    const ctx = readSheet(sheet, [t]);
+    const year = ctx.out.filter((c) => c.period === 'FY2026');
+    expect(year.map((c) => c.fieldKey)).toEqual(expect.arrayContaining(['fin.inventories', 'fin.totalEquity', 'fin.totalAssets', 'fin.totalEquityAndLiabilities']));
+    for (const c of year) expect(c.doubts).toEqual([doubt('column-vs-period', MISFILED)]);
+    expect(year.find((c) => c.fieldKey === 'fin.totalAssets')?.notes?.join(' ')).toMatch(/bare "Total" closing the assets/);
+    expect(ctx.out.filter((c) => c.period === 'FY2025').every((c) => !c.doubts)).toBe(true);
+    const r = runCase(caseOf(ctx.out, [], [RHP]));
+    expect(r.fields['fin.totalAssets@FY2026'].status).toBe('low-confidence');
+    expect(of(r, 'implausible-value', 'fin.totalAssets@FY2026')[0].detail).toContain(MISFILED);
+  });
+
+  it('does not doubt a column headed with the end of the year it is filed under', () => {
+    const sheet = balanceSheet('31.03.2026', '31.03.2025');
+    const ctx = readSheet(sheet, readTables(sheet));
+    expect(ctx.out.find((c) => c.fieldKey === 'fin.totalAssets' && c.period === 'FY2026')?.value).toBe(4_861_200_000);
+    expect(ctx.out.every((c) => !c.doubts)).toBe(true);
+  });
+
+  it('passes the doubt on through a summary table that takes the column\'s period from the table reader', () => {
+    const C = [330, 410, 490];
+    const row = (y: number, label: string, ...figures: string[]): Line => line(y, [60, label], ...figures.map((f, i) => fig(C[i], f)));
+    const summary = pageOf(9, [
+      line(752, [60, 'Summary of Restated Financial Information']),
+      line(738, [430, '(in ₹ millions)']),
+      line(722, [60, 'Particulars'], [250, 'April 1, 2026 to'], [365, 'March 31,'], [445, 'March 31,']),
+      line(710, [240, 'September 30, 2026'], fig(C[1], '2026'), fig(C[2], '2025')),
+      row(690, 'Revenue from operations', '2,947.10', '5,206.30', '4,118.90'),
+      row(678, 'Restated profit for the year', '305.20', '418.70', '296.40'),
+      row(666, 'Total equity', '2,554.70', '2,973.40', '2,431.80'),
+      row(654, 'Total assets', '4,127.50', '4,861.20', '3,962.10'),
+    ]);
+    const [t] = readTables(summary);
+    expect(t.columns[0].own).toBe('April 1, 2026 to September 30, 2026');
+    const filed = t.columns[0].period!;
+    expect(filed.key).not.toBe('6M2026-09');
+    const ctx = documentOf('ap', 'ABRIDGED_PROSPECTUS', 3);
+    const read = newContext(ctx, { docId: 'ap', pages: [summary], printedPageIndex: {}, sections: [], warnings: [] });
+    readSummaryTables(read, [summary], { locator: 'Abridged prospectus: summary of financial information' });
+    const first = read.out.filter((c) => c.period === filed.key);
+    expect(first.map((c) => c.fieldKey)).toEqual(expect.arrayContaining(['fin.revenue', 'fin.totalAssets']));
+    for (const c of first) expect(c.doubts?.[0]?.text).toMatch(/^It was read from a column headed September 30, 2026, which is not the end of /);
+    expect(read.out.filter((c) => c.period !== filed.key).every((c) => !c.doubts)).toBe(true);
+  });
+
+  /** A made-up table: one row, columns with their own headings and periods. */
+  const tableOf = (columns: [string, string][], figures: string[]): Table => {
+    const t = {
+      page: 1, printedPage: null, caption: '', context: [], scale: 'MILLION', headerText: '', bbox: [0, 0, 0, 0],
+      columns: columns.map(([own, key], i) => ({ right: 300 + i * 100, x0: 260 + i * 100, x1: 300 + i * 100, header: own, own, period: fyPeriod(+key.slice(2)) })),
+      rows: [{ label: 'Total assets', group: null, values: figures.map((f, i) => ({ text: f, parsed: parseNumber(f), x0: 260 + i * 100, x1: 300 + i * 100, y: 600 })), extra: [], y: 600, yTop: 609, x0: 60, x1: 300 }],
+    } as unknown as Table;
+    markColumnDoubts(t);
+    return t;
+  };
+  const doubtsOf = (t: Table) => t.rows[0].values.map((v) => v?.doubts?.[0]?.text ?? null);
+
+  it('doubts a column filed under the same year as a column headed with its end, where the figures differ', () => {
+    expect(doubtsOf(tableOf([['March 31, 2026', 'FY2026'], ['', 'FY2026']], ['4,861.20', '2,973.40']))).toEqual([
+      null,
+      'It was read from a column filed under FY2026 whose heading does not print March 31, 2026, while the column headed March 31, 2026 prints another figure (4,861.20)',
+    ]);
+  });
+
+  it.each<[[string, string][], string[]]>([
+    [[['March 31, 2026', 'FY2026'], ['', 'FY2026']], ['4,861.20', '4,861.20']],
+    [[['March 31, 2026', 'FY2026'], ['March 31, 2026 and March 31, 2025', 'FY2026']], ['4,861.20', '2,973.40']],
+    [[['March 31, 2026 (Restated)', 'FY2026'], ['March 2026 (Audited)', 'FY2026']], ['4,861.20', '2,973.40']],
+  ])('does not doubt twin columns with the same figure, or whose headings both print the date: %j', (columns, figures) => {
+    expect(doubtsOf(tableOf(columns, figures))).toEqual([null, null]);
+  });
+
+  it('reads the dates a column heading prints, on its own, in the order printed', () => {
+    const read = (s: string) => printedDates(s).map((d) => [d.year, d.month, d.day]);
+    expect(read('As at March 31, 2026')).toEqual([[2026, 3, 31]]);
+    expect(read('As at 30th September, 2026')).toEqual([[2026, 9, 30]]);
+    expect(read('30.09.2026')).toEqual([[2026, 9, 30]]);
+    expect(read('2026-09-30')).toEqual([[2026, 9, 30]]);
+    expect(read('30-Sep-2026')).toEqual([[2026, 9, 30]]);
+    expect(read('Period ended September 2026')).toEqual([[2026, 9, null]]);
+    expect(read('June 30, * 2026')).toEqual([[2026, 6, 30]]);
+    expect(read('April 1, 2026 to September 30, 2026')).toEqual([[2026, 4, 1], [2026, 9, 30]]);
+    expect(read('Fiscal 2026')).toEqual([]);
   });
 });
