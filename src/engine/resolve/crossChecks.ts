@@ -35,9 +35,13 @@ interface Check {
   id: string;
   label: string;
   fields: string[];
-  /** returns [actual (as stated), expected (from the other fields), tolerance] */
-  eval: (g: (id: string) => Got) => [number, number, number];
-  describe: (actual: number, expected: number) => string;
+  /** returns [actual (as stated), expected (from the other fields), tolerance]; `opt` reads a field that may be absent */
+  eval: (g: (id: string) => Got, opt: Get) => [number, number, number];
+  describe: (actual: number, expected: number, g: (id: string) => Got, opt: Get) => string;
+  /** what a failure may mean, added to its detail */
+  hint?: string;
+  /** a reason the check is not run on these fields at all (it stands in for another check that ran) */
+  notRun?: (fields: Record<string, FieldRecord>) => string | null;
   /** what the allowed difference is measured in, so it can be shown with its unit */
   unit: 'money' | 'rupees' | 'pct' | 'shares' | 'times';
   /** relation instead of equality */
@@ -264,6 +268,74 @@ const ISSUE_CHECKS: Check[] = [
   },
 ];
 
+/** True when a field has no value a check can use. */
+function unresolved(fields: Record<string, FieldRecord>, id: string): boolean {
+  const r = fields[id];
+  return !r || UNRESOLVED.has(r.status) || typeof r.value !== 'number';
+}
+
+/**
+ * Both P/E figures of an advertisement come from one EPS, so before rounding the P/E at the cap is
+ * the P/E at the floor times cap / floor. The prices are exact: only the printed rounding of the two
+ * ratios is allowed. A lost digit in one P/E figure fails it. It never confirms them, and a failure
+ * says nothing against the price band.
+ */
+const PE_BAND_RATIO: Check = {
+  id: 'pe-band-ratio',
+  label: 'P/E at cap = P/E at floor x cap / floor',
+  fields: ['val.peAtCap', 'val.peAtFloor', 'issue.priceBandHigh', 'issue.priceBandLow'],
+  eval: (g) => {
+    const R = g('issue.priceBandHigh').v / g('issue.priceBandLow').floor;
+    return [g('val.peAtCap').v, g('val.peAtFloor').v * R, half(g('val.peAtCap').p || 0.01) + R * half(g('val.peAtFloor').p || 0.01)];
+  },
+  describe: (a, e, g) => `Stated ${fmtIndian(a)}x; expected ${fmtIndian(g('val.peAtFloor').v)} x ${fmtIndian(g('issue.priceBandHigh').v)} / ${fmtIndian(g('issue.priceBandLow').floor)} = ${fmtIndian(e, 2)}x`,
+  hint: 'One of the two P/E figures may be misread (a lost digit)',
+  unit: 'times',
+  promotes: false,
+  blames: ['val.peAtCap', 'val.peAtFloor'],
+};
+
+/**
+ * Where the offer size at a price cannot be worked out exactly (the employee reservation or its
+ * discount was not read, or there is none), it still cannot exceed every offer share at that price,
+ * nor fall below every share at the price less the discount: a part of the offer read as its whole
+ * fails it. Never confirms the size, and a failure says nothing against the shares or the price.
+ */
+function sizeBound(at: 'cap' | 'floor'): Check {
+  const size = at === 'cap' ? 'issue.sizeAtCap' : 'issue.sizeAtFloor';
+  const price = at === 'cap' ? 'issue.priceBandHigh' : 'issue.priceBandLow';
+  const shares = (g: (id: string) => Got) => (at === 'cap' ? g('issue.totalOfferShares').v : g('issue.totalOfferShares').floor);
+  const range = (g: (id: string) => Got, opt: Get): [number, number] => {
+    const top = shares(g) * g(price).v;
+    const d = opt('issue.employeeDiscount');
+    return [d ? shares(g) * (g(price).v - d.v) : top, top];
+  };
+  return {
+    id: `size-bound-at-${at}`,
+    label: `Offer size at ${at} against offer shares x ${at} price`,
+    fields: [size, 'issue.totalOfferShares', price],
+    // the nearest figure the range allows: the difference is how far outside the range the size is
+    eval: (g, opt) => {
+      const [lo, hi] = range(g, opt);
+      const S = g(size).v;
+      return [S, Math.min(hi, Math.max(lo, S)), half(g(size).p) + 1e-9 * hi];
+    },
+    describe: (a, _e, g, opt) => {
+      const [lo, hi] = range(g, opt);
+      const d = opt('issue.employeeDiscount');
+      return d
+        ? `Stated ${mn(a)}; offer shares x ${at} price = ${mn(hi)}, and with the employee discount of ₹${fmtIndian(d.v)} on every share ${mn(lo)}`
+        : `Stated ${mn(a)}; offer shares x ${at} price = ${mn(hi)} (no employee discount was read; one could explain a difference below that figure)`;
+    },
+    unit: 'money',
+    promotes: false,
+    blames: [size],
+    // only where the exact check cannot run for want of the employee inputs
+    notRun: (fields) =>
+      unresolved(fields, 'issue.employeeReservationShares') || unresolved(fields, 'issue.employeeDiscount') ? null : `the offer size at ${at} is checked exactly (size-at-${at})`,
+  };
+}
+
 function peChecks(periods: CasePeriods): Check[] {
   const P = periods.latestAnnual;
   if (!P) return [];
@@ -310,11 +382,12 @@ function floorFigure(r: FieldRecord, v: number): number {
 }
 
 export function runCrossChecks(fields: Record<string, FieldRecord>, periods: CasePeriods): CrossCheckResult[] {
-  const checks = [...statementChecks(periods), ...ISSUE_CHECKS, ...peChecks(periods)];
+  const checks = [...statementChecks(periods), ...ISSUE_CHECKS, sizeBound('cap'), sizeBound('floor'), ...peChecks(periods), PE_BAND_RATIO];
   const results: CrossCheckResult[] = [];
   // the checks whose pass confirms their fields
   const confirming = new Set<string>();
   for (const c of checks) {
+    if (c.notRun?.(fields)) continue;
     const recs = c.fields.map((id) => fields[id]);
     const bad = c.fields.filter((id, i) => !recs[i] || UNRESOLVED.has(recs[i].status) || typeof recs[i].value !== 'number');
     if (bad.length) {
@@ -349,19 +422,19 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
       return { v, p: r.override ? 0 : r.primary?.precision ?? 0, floor: floorFigure(r, v) };
     };
     const g = (id: string) => got(fields[id]);
-    const [actual, expected, tol] = c.eval(g);
+    const opt: Get = (id) => {
+      const r = fields[id];
+      return r && !UNRESOLVED.has(r.status) && typeof r.value === 'number' ? got(r) : null;
+    };
+    const [actual, expected, tol] = c.eval(g, opt);
     const ok = c.relation === 'lte' ? actual <= expected + tol : Math.abs(actual - expected) <= tol + 1e-9 * Math.max(1, Math.abs(expected));
     const diff = Math.abs(actual - expected);
     const truncNote = ok && c.relation !== 'lte' && diff > tol / 2 + 1e-12 && /pct|Pct/.test(c.fields[0]) ? ' (stated figure truncated, not rounded)' : '';
-    const detail = `${c.describe(actual, expected)}${c.relation === 'lte' ? '' : `; ${allowance(tol, c.unit)}`}${truncNote}`;
+    const detail = `${c.describe(actual, expected, g, opt)}${c.relation === 'lte' ? '' : `; ${allowance(tol, c.unit)}`}${truncNote}${!ok && c.hint ? `. ${c.hint}` : ''}`;
     if (!ok && c.notApplicable) {
-      const opt: Get = (id) => {
-        const r = fields[id];
-        return r && !UNRESOLVED.has(r.status) && typeof r.value === 'number' ? got(r) : null;
-      };
       const why = c.notApplicable(actual, expected, opt);
       if (why) {
-        results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected, actual, tolerance: tol, detail: `Not run as an equality: ${why}. ${c.describe(actual, expected)}` });
+        results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected, actual, tolerance: tol, detail: `Not run as an equality: ${why}. ${c.describe(actual, expected, g, opt)}` });
         continue;
       }
     }

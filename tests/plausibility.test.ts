@@ -10,6 +10,7 @@ import { extractExchangeParameters } from '../src/engine/extract/exchange';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
+import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { EXCEPTION_TYPE_LABELS } from '../src/engine/exceptions/build';
 import { exceptionsCsv } from '../src/engine/output/audit';
 import { DEMO_USERS } from '../src/engine/review/events';
@@ -404,5 +405,112 @@ describe('rule (b): a part of the offer is not its total', () => {
     const ctx = circular('Offer for Sale of up to 1,280,000 Equity Shares');
     expect(totals(ctx).map((c) => c.value)).toEqual([1_280_000]);
     expect(totals(ctx)[0].doubts).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rules (c), (d), (e): figures that do not fit the price band
+// ---------------------------------------------------------------------------
+
+/** Made-up field records with one reading each, for the checks alone. */
+function records(values: Record<string, number>, precision: Record<string, number> = {}): Record<string, FieldRecord> {
+  return Object.fromEntries(
+    Object.entries(values).map(([id, v]) => {
+      const key = id.split('@')[0];
+      const c = reading(AD, key, v, undefined, { period: id.split('@')[1] ?? null, precision: precision[id] ?? null });
+      return [id, { id, fieldKey: key, label: key, period: c.period, value: v, unit: 'INR', status: 'single-source', validation: { status: 'pass', messages: [] }, confidence: 0.9, primary: c, candidates: [c], setAside: [], notes: [] } as unknown as FieldRecord];
+    }),
+  );
+}
+const NO_PERIODS = { annual: [], stub: [], latestAnnual: null } as never;
+
+describe('rule (c): a P/E pair that does not fit the price band', () => {
+  const band = (cap: number, floor: number) => [reading(AD, 'issue.priceBandHigh', 168), reading(AD, 'issue.priceBandLow', 160), reading(AD, 'val.peAtCap', cap, undefined, { unit: 'TIMES', precision: 0.01 }), reading(AD, 'val.peAtFloor', floor, undefined, { unit: 'TIMES', precision: 0.01 })];
+
+  it('fails both P/E figures when one has lost a digit, and leaves the price band alone', () => {
+    const r = runCase(caseOf(band(9.74, 8.8)));
+    const c = r.checks.find((x) => x.id === 'pe-band-ratio')!;
+    expect(c.status).toBe('fail');
+    expect(c.detail).toBe('Stated 9.74x; expected 8.80 x 168.00 / 160.00 = 9.24x; allowed difference 0.0103x. One of the two P/E figures may be misread (a lost digit)');
+    for (const id of ['val.peAtCap', 'val.peAtFloor']) {
+      expect(r.fields[id].status).toBe('low-confidence');
+      expect(r.fields[id].validation.status).toBe('fail');
+      expect(r.exceptions.some((e) => e.id === `validation:${id}`)).toBe(true);
+    }
+    for (const id of ['issue.priceBandHigh', 'issue.priceBandLow']) {
+      expect(r.fields[id].status).toBe('single-source');
+      expect(r.fields[id].validation.status).toBe('pass');
+      expect(r.exceptions.some((e) => e.id === `validation:${id}`)).toBe(false);
+      expect(r.fields[id].notes?.some((n) => /^Cross-check failed: P\/E at cap = P\/E at floor x cap \/ floor .* the check points at /.test(n))).toBe(true);
+    }
+  });
+
+  it('passes a pair that fits, without confirming it', () => {
+    const r = runCase(caseOf(band(19.74, 18.8)));
+    expect(r.checks.find((x) => x.id === 'pe-band-ratio')?.status).toBe('pass');
+    expect(r.fields['val.peAtCap'].status).toBe('single-source');
+    expect(r.fields['val.peAtFloor'].status).toBe('single-source');
+  });
+
+  it('still fails a P/E at cap that does not fit the EPS', () => {
+    const f = records({ 'val.peAtCap': 3.13, 'issue.priceBandHigh': 168, 'fin.epsDiluted@FY2026': 12.8 }, { 'val.peAtCap': 0.01, 'fin.epsDiluted@FY2026': 0.01 });
+    const res = runCrossChecks(f, { annual: ['FY2026'], stub: [], latestAnnual: 'FY2026' } as never);
+    expect(res.find((x) => x.id === 'pe-at-cap')?.status).toBe('fail');
+  });
+});
+
+describe('rule (d): an offer size beyond offer shares x price', () => {
+  const offer = (cap: number, floor: number, extra: Candidate[] = []) => [
+    reading(AD, 'issue.priceBandHigh', 216),
+    reading(AD, 'issue.priceBandLow', 206),
+    reading(AD, 'issue.totalOfferShares', 10_470_000, undefined, { unit: 'SHARES' }),
+    reading(AD, 'issue.sizeAtCap', cap, undefined, { precision: 10_000 }),
+    reading(AD, 'issue.sizeAtFloor', floor, undefined, { precision: 10_000 }),
+    ...extra,
+  ];
+
+  it('fails a size read from a part of the offer when the employee inputs are not read, and only the size', () => {
+    const r = runCase(caseOf(offer(563_760_000, 537_660_000)));
+    const cap = r.checks.find((x) => x.id === 'size-bound-at-cap')!;
+    expect(cap.status).toBe('fail');
+    expect(cap.detail).toBe('Stated ₹563.76 mn; offer shares x cap price = ₹2,261.52 mn (no employee discount was read; one could explain a difference below that figure); allowed difference ₹0.005 mn (rounding of the stated figures)');
+    expect(r.checks.find((x) => x.id === 'size-bound-at-floor')?.status).toBe('fail');
+    expect(r.checks.find((x) => x.id === 'size-at-cap')?.status).toBe('skipped');
+    for (const id of ['issue.sizeAtCap', 'issue.sizeAtFloor']) {
+      expect(r.fields[id].status).toBe('low-confidence');
+      expect(r.exceptions.some((e) => e.id === `validation:${id}`)).toBe(true);
+    }
+    for (const id of ['issue.totalOfferShares', 'issue.priceBandHigh', 'issue.priceBandLow']) {
+      expect(r.fields[id].validation.status).toBe('pass');
+      expect(r.exceptions.some((e) => e.id === `validation:${id}`)).toBe(false);
+    }
+  });
+
+  it('allows the employee discount on every share where only the discount is read, without confirming the size', () => {
+    const discount = reading(AD, 'issue.employeeDiscount', 11);
+    const inside = runCase(caseOf(offer(2_250_000_000, 2_146_350_000, [discount])));
+    expect(inside.checks.find((x) => x.id === 'size-bound-at-cap')?.status).toBe('pass');
+    expect(inside.fields['issue.sizeAtCap'].status).toBe('single-source');
+    const outside = runCase(caseOf(offer(563_760_000, 2_146_350_000, [reading(AD, 'issue.employeeDiscount', 11)])));
+    const c = outside.checks.find((x) => x.id === 'size-bound-at-cap')!;
+    expect(c.status).toBe('fail');
+    expect(c.detail).toContain('with the employee discount of ₹11.00 on every share ₹2,146.35 mn');
+  });
+
+  it('checks the size exactly, and not by the bound, where the employee inputs are read', () => {
+    const f = records({ 'issue.sizeAtCap': 563_760_000, 'issue.totalOfferShares': 10_470_000, 'issue.priceBandHigh': 216, 'issue.employeeReservationShares': 47_500, 'issue.employeeDiscount': 11 }, { 'issue.sizeAtCap': 10_000 });
+    const res = runCrossChecks(f, NO_PERIODS);
+    expect(res.find((x) => x.id === 'size-at-cap')?.status).toBe('fail');
+    expect(res.find((x) => x.id === 'size-bound-at-cap')).toBeUndefined();
+  });
+});
+
+describe('rule (e): a price band misread by OCR', () => {
+  it('repairs a rupee sign read as "3" before the floor, at low confidence with a note', () => {
+    const ctx = documentRead('PRICE_BAND_AD', [line(724, [40, 'PRICE BAND: 3412 TO 433 PER EQUITY SHARE OF FACE VALUE OF ₹10 EACH.'])], extractPriceBandAd);
+    const floor = ctx.out.find((c) => c.fieldKey === 'issue.priceBandLow')!;
+    expect(floor.value).toBe(412);
+    expect(floor.confidence).toBeLessThan(0.75);
+    expect(floor.notes?.join(' ')).toMatch(/OCR/);
   });
 });
