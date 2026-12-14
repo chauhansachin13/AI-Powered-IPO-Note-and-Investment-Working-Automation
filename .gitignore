@@ -41,3 +41,7 @@ scratch-*.ts
 
 # the bank's data package, when the organisers provide it: never in git, never sent to a model
 data/package/
+
+# answer keys while people write and check them (scripts/gold-template.ts): a checked draft is
+# moved to data/gold/, and only then committed
+data/gold-drafts/
