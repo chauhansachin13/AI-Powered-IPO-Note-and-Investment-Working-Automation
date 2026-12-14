@@ -349,7 +349,12 @@ describe('the AI step of the holdout run', () => {
         { n, counts: alone, ai: read },
         { n, counts: alone, ai: read },
       ]);
-      expect(both).toEqual([`| all | ${2 * n} | ${2 * alone.correct} (${((alone.correct / n) * 100).toFixed(1)}%) | ${2 * read.counts.correct} (${((read.counts.correct / n) * 100).toFixed(1)}%) | ${2 * alone.wrong} and ${2 * read.counts.wrong} | ${2 * alone.missing} and ${2 * read.counts.missing} | ${2 * read.checked} | ${2 * read.acceptedRight}, ${2 * read.acceptedWrong}, ${2 * read.acceptedNoKey} |`]);
+      const sections = `lowest ${read.sectionsBefore.toFixed(1)}% and ${read.sectionsAfter.toFixed(1)}%`;
+      expect(both).toEqual([`| all | ${2 * n} | ${2 * alone.correct} (${((alone.correct / n) * 100).toFixed(1)}%) | ${2 * read.counts.correct} (${((read.counts.correct / n) * 100).toFixed(1)}%) | ${2 * alone.wrong} and ${2 * read.counts.wrong} | ${2 * alone.missing} and ${2 * read.counts.missing} | ${2 * read.checked} | ${2 * read.acceptedRight}, ${2 * read.acceptedWrong}, ${2 * read.acceptedNoKey} | ${sections} |`]);
+      // the note sections: by the engine alone, and of the case run again with the readings accepted
+      expect(read.sectionsBefore).toBe(base.stats.sectionsPopulatedPct);
+      expect(unsent.sectionsAfter).toBe(unsent.sectionsBefore);
+      expect(rows[0].split(' | ').at(-1)).toBe(`lowest ${read.sectionsBefore.toFixed(1)}% (engine alone) |`);
     });
   });
 });

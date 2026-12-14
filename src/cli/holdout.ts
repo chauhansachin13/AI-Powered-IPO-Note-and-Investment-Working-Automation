@@ -285,12 +285,12 @@ function aiSummary(scores: CaseScore[], ai: AiOptions): string[] {
   }
   L.push(readerText(ai));
   L.push('');
-  L.push('| Case | Gold values | Engine alone: correct | With checked readings accepted: correct | Wrong (reliable), before and after | Missing, before and after | Readings accepted | Right, wrong, no answer key |');
-  L.push('|---|---|---|---|---|---|---|---|');
+  L.push('| Case | Gold values | Engine alone: correct | With checked readings accepted: correct | Wrong (reliable), before and after | Missing, before and after | Readings accepted | Right, wrong, no answer key | Note sections populated, before and after |');
+  L.push('|---|---|---|---|---|---|---|---|---|');
   for (const s of scores) {
     const a = s.ai!;
     const withAi = a.skipped ? `not sent: ${a.counts.correct} (engine alone)` : `${a.counts.correct} (${pct(a.counts.correct, s.n)}%)`;
-    L.push(`| ${s.name} | ${s.n} | ${s.counts.correct} (${pct(s.counts.correct, s.n)}%) | ${withAi} | ${s.counts.wrong} and ${a.counts.wrong} | ${s.counts.missing} and ${a.counts.missing} | ${a.checked} | ${a.acceptedRight}, ${a.acceptedWrong}, ${a.acceptedNoKey} |`);
+    L.push(`| ${s.name} | ${s.n} | ${s.counts.correct} (${pct(s.counts.correct, s.n)}%) | ${withAi} | ${s.counts.wrong} and ${a.counts.wrong} | ${s.counts.missing} and ${a.counts.missing} | ${a.checked} | ${a.acceptedRight}, ${a.acceptedWrong}, ${a.acceptedNoKey} | ${a.sectionsBefore.toFixed(1)}% and ${a.skipped ? 'not sent' : `${a.sectionsAfter.toFixed(1)}%`} |`);
   }
   // a case that was not sent is left out of the total with AI (aiTotalRows)
   if (scores.length > 1) L.push(...aiTotalRows(scores.map((s) => ({ n: s.n, counts: s.counts, ai: s.ai! }))));

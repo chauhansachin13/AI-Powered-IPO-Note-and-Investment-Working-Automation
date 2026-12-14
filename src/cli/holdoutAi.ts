@@ -104,6 +104,9 @@ export interface AiScore {
   /** readings whose request failed (an error of the model service), and the first error */
   errors: number;
   firstError: string | null;
+  /** note sections populated (percent of the applicable ones) by the engine alone, and with the checked readings accepted */
+  sectionsBefore: number;
+  sectionsAfter: number;
   /** accepted readings against the answer key */
   acceptedRight: number;
   acceptedWrong: number;
@@ -378,6 +381,8 @@ export async function scoreAi(input: {
     notAsked: 0,
     errors: 0,
     firstError: null,
+    sectionsBefore: r.stats.sectionsPopulatedPct,
+    sectionsAfter: r.stats.sectionsPopulatedPct,
     acceptedRight: 0,
     acceptedWrong: 0,
     acceptedNoKey: 0,
@@ -489,6 +494,7 @@ export async function scoreAi(input: {
     const toAccept = Object.values(withReadings.fields).filter(hasCheckedReading);
     for (const a of acceptanceEvents(toAccept, 'Accepted for scoring: every reading that passed the checks', (c) => `${citeLabel(c, keys)} ${c.fileName}`, 'holdout')) events.push(makeEvent(events, a.type, analyst, a.fields));
     const after = runCase(built.data, events);
+    score.sectionsAfter = after.stats.sectionsPopulatedPct;
 
     for (const g of goldFields) {
       const oc = outcome(after.fields[g.id], g);
@@ -614,15 +620,18 @@ export function aiTotalRows(cases: AiTotalCase[]): string[] {
   const before = (list: AiTotalCase[], k: Outcome) => sum(list, (c) => c.counts[k]);
   const after = (list: AiTotalCase[], k: Outcome) => sum(list, (c) => c.ai.counts[k]);
   const sent = cases.filter((c) => !c.ai.skipped);
+  // the note sections of the weakest case, the figure the target of 90% is met or missed by
+  const lowest = (list: AiTotalCase[], f: (a: AiScore) => number) => Math.min(...list.map((c) => f(c.ai))).toFixed(1);
+  const sections = (list: AiTotalCase[]) => `lowest ${lowest(list, (a) => a.sectionsBefore)}% and ${lowest(list, (a) => a.sectionsAfter)}%`;
   if (sent.length === cases.length)
-    return [`| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${after(cases, 'correct')} (${pct(after(cases, 'correct'), n)}%) | ${before(cases, 'wrong')} and ${after(cases, 'wrong')} | ${before(cases, 'missing')} and ${after(cases, 'missing')} | ${accepted} |`];
+    return [`| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${after(cases, 'correct')} (${pct(after(cases, 'correct'), n)}%) | ${before(cases, 'wrong')} and ${after(cases, 'wrong')} | ${before(cases, 'missing')} and ${after(cases, 'missing')} | ${accepted} | ${sections(cases)} |`];
   const notSent = cases.length - sent.length;
   const L = [
-    `| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${notSent} of ${cases.length} cases not sent${sent.length ? ': the cases sent are totalled in the next row' : ''} | ${before(cases, 'wrong')} (engine alone) | ${before(cases, 'missing')} (engine alone) | ${accepted} |`,
+    `| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${notSent} of ${cases.length} cases not sent${sent.length ? ': the cases sent are totalled in the next row' : ''} | ${before(cases, 'wrong')} (engine alone) | ${before(cases, 'missing')} (engine alone) | ${accepted} | lowest ${lowest(cases, (a) => a.sectionsBefore)}% (engine alone) |`,
   ];
   if (sent.length) {
     const ns = sum(sent, (c) => c.n);
-    L.push(`| all sent (${sent.length} of ${cases.length} cases) | ${ns} | ${before(sent, 'correct')} (${pct(before(sent, 'correct'), ns)}%) | ${after(sent, 'correct')} (${pct(after(sent, 'correct'), ns)}%) | ${before(sent, 'wrong')} and ${after(sent, 'wrong')} | ${before(sent, 'missing')} and ${after(sent, 'missing')} | ${accepted} |`);
+    L.push(`| all sent (${sent.length} of ${cases.length} cases) | ${ns} | ${before(sent, 'correct')} (${pct(before(sent, 'correct'), ns)}%) | ${after(sent, 'correct')} (${pct(after(sent, 'correct'), ns)}%) | ${before(sent, 'wrong')} and ${after(sent, 'wrong')} | ${before(sent, 'missing')} and ${after(sent, 'missing')} | ${accepted} | ${sections(sent)} |`);
   }
   return L;
 }
