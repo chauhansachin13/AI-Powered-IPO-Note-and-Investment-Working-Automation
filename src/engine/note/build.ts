@@ -68,7 +68,7 @@ function citationsOf(r: FieldRecord): Citation[] {
 }
 
 /** fields shown as a table of quoted statements, and the table that shows each */
-const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths' };
+const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'risk.litigationSummary': 'litigation-summary' };
 
 function factItem(r: FieldRecord): NoteItem {
   const isAnalyst = r.status === 'analyst-input' || r.status === 'reviewer-corrected';
@@ -287,6 +287,17 @@ export function buildNote(input: NoteInput): IcNote {
       if (!t || !OK.has(t.status) || !t.value) return null;
       const v = t.value as TableValue;
       return { title: 'Risk factors (first ten, as listed in the RHP)', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
+    },
+    // the SEBI table as printed: the note shows the figures, it never adds them up
+    'litigation-summary': () => {
+      const t = f('risk.litigationSummary');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return {
+        title: 'Summary of outstanding litigation (as printed in the offer document)',
+        columns: v.columns,
+        rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })),
+      };
     },
     'policy-checks': () => ({
       title: 'Policy checks',

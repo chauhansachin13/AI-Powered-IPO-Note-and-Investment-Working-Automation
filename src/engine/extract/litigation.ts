@@ -1,0 +1,253 @@
+// The SEBI summary of outstanding litigation: the table an offer document prints (in "Summary of
+// the Offer Document", in the abridged prospectus, often again in "Risk Factors") of the cases by
+// and against the issuer, its subsidiaries, directors, promoters and managers, by kind of case
+// (criminal, tax, statutory or regulatory, disciplinary actions against the promoters, material
+// civil litigation), with the aggregate amount involved.
+//
+// The format is SEBI's, the layout the issuer's: the headings wrap over many lines (and words break
+// over them), the parties stand in groups ("Company", "Directors") with a row of cases filed by
+// them and one against them, a row's label may wrap, and the table may run onto the next page
+// under its headings printed again. The reader takes the columns from the figures of the rows (a
+// column is where the rows print their figures), gives every heading cell to the column it stands
+// over, and keeps every figure as printed ("Nil", "NA", "7", "2,559.36", footnote marks included):
+// the note shows the table, it never adds it up.
+
+import type { Cell, Line, ParsedPage, TableValue } from '../types';
+import { add, confidenceForPage, type ExtractContext } from './common';
+
+/** the sentence or heading that introduces the table */
+const INTRO = /\bsummary (?:table )?of (?:the )?outstanding litigations?\b|\boutstanding litigations?\b.{0,30}\bsummar/i;
+/** a figure of the table: a count, an amount or a nil mark, with any footnote marks */
+const VALUE = /^(?:nil|n\.?\s?a\.?|n\/a|not applicable|not quantifiable|[-–—]|\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:[#*$@^†‡%]+|\(\d\))*$/i;
+/** the words of SEBI's headings, to mend a word the layout broke over two lines ("Crimina" / "l") */
+const HEADING_WORDS = new Set(
+  'criminal proceedings proceeding disciplinary aggregate litigation litigations regulatory statutory exchanges exchange involved material actions action amount promoters promoter individuals entities category materiality outstanding'.split(' '),
+);
+/** a party of the table */
+const PARTY = /\b(?:compan(?:y|ies)|subsidiar(?:y|ies)|directors?|promoters?|managerial|personnel|kmps?|smps?|management|group|issuer|entit(?:y|ies))\b/i;
+/** a word a label cannot end on */
+const OPEN_END = /(?:\b(?:our|the|of|and|or|other|than|by|against|key|senior|group)|[/,&(-])$/i;
+
+interface Row {
+  label: string;
+  values: (string | null)[];
+  page: ParsedPage;
+  line: Line;
+  /** figures printed, and those that stood under a column already filled */
+  printed: number;
+  clashes: string[];
+}
+
+interface Found {
+  columns: string[];
+  rows: (string | number)[][];
+  pages: ParsedPage[];
+  first: Row;
+  doubts: string[];
+  unit: string | null;
+}
+
+const center = (c: Cell) => (c.x0 + c.x1) / 2;
+const MARKS_ONLY = /^(?:\(\d{1,2}\)|[#*$@^†‡]+)(?:\s*(?:\(\d{1,2}\)|[#*$@^†‡]+))*$/;
+const isPageNumber = (l: Line) => l.cells.length === 1 && /^(?:page\s*)?\d{1,4}$/i.test(l.text.trim());
+const isProse = (l: Line) => l.cells.length === 1 && l.text.trim().length > 60;
+const SCALE_LINE = /^\(?\s*(?:₹|rs\.?|inr)?\s*in\s+(?:lakhs?|millions?|crores?|thousands?)\s*\)?$/i;
+const balanced = (s: string) => (s.match(/\(/g) ?? []).length <= (s.match(/\)/g) ?? []).length;
+/** a party name without its footnote marks and the words in brackets: "Directors (other than our Promoters)**" -> "Directors" */
+const core = (s: string) => s.replace(/\([^)]*\)?/g, ' ').replace(/[#*$@^†‡]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** a word of a party name, singular: "Companies" -> "company", "KMPs" -> "kmp" */
+const stem = (w: string) => w.replace(/[^A-Za-z]/g, '').toLowerCase().replace(/ies$/, 'y').replace(/s$/, '');
+const lastWord = (s: string) => stem(core(s).split(' ').pop() ?? '');
+const names = (label: string, party: string) => core(label).split(' ').some((w) => stem(w) === lastWord(party));
+
+/** A line of the table read as a row: its label cells, then nothing but figures. */
+function asRow(l: Line, labelRight: number | null): { label: string; labelCells: Cell[]; values: Cell[] } | null {
+  const i = l.cells.findIndex((c) => VALUE.test(c.text.trim()));
+  if (i < 1) return null;
+  const label = l.cells.slice(0, i);
+  const values = l.cells.slice(i);
+  if (!values.every((c) => VALUE.test(c.text.trim()))) return null;
+  if (labelRight !== null && label.some((c) => center(c) > labelRight)) return null;
+  const text = label.map((c) => c.text.trim()).join(' ');
+  if (!/[A-Za-z]{2}/.test(text)) return null;
+  return { label: text, labelCells: label, values };
+}
+
+/** Heading fragments of one column, top to bottom, with words the layout broke mended. */
+function joinHeading(parts: string[]): string {
+  let out = '';
+  for (const p of parts) {
+    const t = p.trim();
+    if (!t) continue;
+    const prev = /([A-Za-z]+)$/.exec(out)?.[1] ?? '';
+    const next = /^([a-z]+)/.exec(t)?.[1] ?? '';
+    out = prev && next && HEADING_WORDS.has((prev + next).toLowerCase()) ? out + t : out ? `${out} ${t}` : t;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+/** The litigation summary table that starts on one of `pages`, read as printed; null where none is found. */
+export function readLitigationSummary(pages: ParsedPage[]): Found | null {
+  for (let pi = 0; pi < pages.length; pi++) {
+    const page = pages[pi];
+    const at = page.lines.findIndex((l) => INTRO.test(l.text) && !/\.{5}/.test(l.text));
+    if (at < 0) continue;
+    // the intro's page and the two after it, in order (the table may run onto them)
+    const seq: { l: Line; p: ParsedPage }[] = [];
+    for (const p of pages.filter((q) => q.pageNo >= page.pageNo && q.pageNo <= page.pageNo + 2).sort((a, b) => a.pageNo - b.pageNo))
+      for (const l of p === page ? p.lines.slice(at + 1) : p.lines) seq.push({ l, p });
+    const found = readFrom(seq);
+    if (found) return found;
+  }
+  return null;
+}
+
+function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
+  // the first row, within a page and a half of the intro, under headings that name criminal proceedings
+  const f = seq.findIndex((s, i) => i < 90 && asRow(s.l, null) !== null && (asRow(s.l, null)!.values.length >= 4));
+  if (f < 0 || !seq.slice(0, f).some((s) => /\bcrimina/i.test(s.l.text))) return null;
+  // the columns: where the rows of the most common length print their figures
+  const firstRows: Cell[][] = [];
+  // where the labels of the rows end: a heading cell that ends there heads the labels
+  let labelEdge = 0;
+  for (let i = f; i < seq.length && firstRows.length < 12; i++) {
+    const r = asRow(seq[i].l, null);
+    if (r) {
+      firstRows.push(r.values);
+      labelEdge = Math.max(labelEdge, ...r.labelCells.map((c) => c.x1));
+    } else if (isProse(seq[i].l)) break;
+  }
+  const counts = new Map<number, number>();
+  for (const v of firstRows) counts.set(v.length, (counts.get(v.length) ?? 0) + 1);
+  const k = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  const full = firstRows.filter((v) => v.length === k);
+  const centers = Array.from({ length: k }, (_, j) => {
+    const xs = full.map((v) => center(v[j])).sort((a, b) => a - b);
+    return xs[Math.floor(xs.length / 2)];
+  });
+  const gap = k > 1 ? Math.min(...centers.slice(1).map((c, j) => c - centers[j])) : 40;
+  const labelRight = centers[0] - gap / 2;
+  const nearest = (x: number) => centers.reduce((b, c, j) => (Math.abs(c - x) < Math.abs(centers[b] - x) ? j : b), 0);
+
+  // the body: rows, the groups of parties, labels that wrap, headings printed again on a new page
+  const rows: Row[] = [];
+  const doubts: string[] = [];
+  const groupX: number[] = [];
+  /** the groups named in the body: [the index of the first row under it, its name] */
+  const named: [number, string][] = [];
+  let group: string | null = null;
+  let last: 'row' | 'group' | null = null;
+  for (let i = f; i < seq.length; i++) {
+    const { l, p } = seq[i];
+    const text = l.text.trim();
+    // a page number, or the marks of footnotes printed on a line of their own ("(5)(6)"), is skipped;
+    // the footnotes themselves ("* To the extent quantifiable") end the table
+    if (isPageNumber(l) || MARKS_ONLY.test(text)) continue;
+    if (/^(?:(?:[*#$@^†‡]+|\(\d{1,2}\))\s*[A-Za-z]|notes?\b)/i.test(text) || isProse(l)) break;
+    const r = asRow(l, labelRight);
+    if (r) {
+      const values: (string | null)[] = Array(k).fill(null);
+      const clashes: string[] = [];
+      for (const c of r.values) {
+        const j = nearest(center(c));
+        if (values[j] !== null) clashes.push(`${values[j]}, ${c.text.trim()}`);
+        values[j] = c.text.trim();
+      }
+      rows.push({ label: r.label, values, page: p, line: l, printed: r.values.length, clashes });
+      last = 'row';
+      continue;
+    }
+    // a line without figures: on a page the table ran onto, the headings printed again
+    const prevPage = seq[i - 1]?.p;
+    if (prevPage && prevPage !== p && rows.length) {
+      const nextRow = seq.findIndex((s, j) => j > i && asRow(s.l, labelRight) !== null);
+      const lead = nextRow > 0 ? seq.slice(i, nextRow).filter((s) => !isPageNumber(s.l)) : [];
+      if (lead.some((s) => /\bcrimina|\bproceed|\baggrega/i.test(s.l.text))) {
+        // only the line right over the next row stays, where it is a party's name: the rest of a
+        // label that broke over the page, or the name of the next group
+        const g = lead[lead.length - 1];
+        const gi = seq.indexOf(g);
+        i = gi - 1;
+        if (!(g.l.cells.length === 1 && PARTY.test(g.l.text) && (g.l.x0 < labelRight || groupX.some((x) => Math.abs(x - g.l.x0) < 8)))) i = nextRow - 1;
+        continue;
+      }
+    }
+    if (l.cells.length > 1 && !l.cells.every((c) => center(c) < labelRight)) break;
+    const prev = rows[rows.length - 1];
+    // a label goes on where it cannot end, or with the rest of its group's name ("Against our Key
+    // Managerial" / "Personnel"); the name of another party is the next group
+    const tail = group !== null && core(group).toLowerCase().endsWith(core(text).toLowerCase()) && !core(prev?.label ?? '').toLowerCase().endsWith(core(group).toLowerCase());
+    const labelOpen = prev && (!balanced(prev.label) || OPEN_END.test(prev.label) || /^[a-z(]/.test(text) || tail);
+    if (last === 'row' && labelOpen) prev.label = `${prev.label} ${text}`;
+    else if (last === 'group' && group !== null && (!balanced(group) || OPEN_END.test(group) || /^[a-z(]/.test(text))) {
+      group = `${group} ${text}`;
+      named[named.length - 1][1] = group;
+    } else {
+      group = text;
+      groupX.push(l.x0);
+      named.push([rows.length, text]);
+      last = 'group';
+    }
+  }
+  if (rows.length < 2) return null;
+
+  // the group named just above the first row, if the line there is a party's name where groups stand
+  const before = seq.slice(0, f).filter((s) => !isPageNumber(s.l));
+  const top = before[before.length - 1];
+  const topIsGroup = top && top.l.cells.length === 1 && PARTY.test(top.l.text) && !/\d/.test(top.l.text) && (top.l.x0 < labelRight || groupX.some((x) => Math.abs(x - top.l.x0) < 8));
+  const firstGroup = topIsGroup ? top.l.text.trim() : null;
+  const groupFor = (i: number) => {
+    let g = firstGroup;
+    for (const [at, name] of named) if (at <= i) g = name;
+    return g;
+  };
+
+  // the headings: every line between the end of the intro and the first row (or the group above it)
+  const above = before.slice(0, topIsGroup ? -1 : undefined);
+  const firstHead = above.findIndex((s) => /\bcrimina/i.test(s.l.text) || s.l.cells.length > 1);
+  const introEnd = above.slice(0, Math.max(0, firstHead)).reduce((e, s, i) => (s.l.cells.length === 1 && /[:.]$/.test(s.l.text.trim()) ? i : e), -1);
+  const headLines = above.slice(introEnd + 1).filter((s) => !isProse(s.l));
+  let unit: string | null = null;
+  const parts: string[][] = Array.from({ length: k + 1 }, () => []);
+  for (const { l } of headLines) {
+    if (SCALE_LINE.test(l.text.trim())) {
+      unit = l.text.trim();
+      continue;
+    }
+    for (const c of [...l.cells].sort((a, b) => a.x0 - b.x0)) parts[c.x1 <= labelEdge + 8 ? 0 : nearest(center(c)) + 1].push(c.text);
+  }
+  const columns = parts.map((p, j) => joinHeading(p) || (j === 0 ? 'Party' : `Column ${j}`));
+  if (!columns.slice(1).some((c) => /crimina/i.test(c))) doubts.push('No column heading names criminal proceedings: the headings may stand over other columns than read');
+
+  for (const r of rows) {
+    if (r.clashes.length) doubts.push(`Row "${r.label}" on page ${r.page.pageNo}: two figures stand under one column (${r.clashes.join('; ')})`);
+    if (r.printed !== k) doubts.push(`Row "${r.label}" on page ${r.page.pageNo} prints ${r.printed} figures, not ${k}: the blank cells are left blank`);
+  }
+  const out = rows.map((r, i) => {
+    const g = groupFor(i);
+    const label = g && !names(r.label, g) ? `${core(g)}: ${r.label}` : r.label;
+    return [label, ...r.values.map((v) => v ?? '')];
+  });
+  return { columns, rows: out, pages: [...new Set(rows.map((r) => r.page))], first: rows[0], doubts, unit };
+}
+
+/** Reads the summary of outstanding litigation of the document, if it prints one, as a table field. */
+export function litigationSummary(ctx: ExtractContext, where: string, pages: ParsedPage[] = ctx.parsed.pages, confidence = 0.85): boolean {
+  const t = readLitigationSummary(pages);
+  if (!t) return false;
+  const page = t.first.page;
+  add(ctx, 'risk.litigationSummary', { columns: t.columns, rows: t.rows } as TableValue, {
+    raw: `${t.rows.length} rows of the summary of outstanding litigation`,
+    page,
+    excerpt: `${t.columns.join(' | ')} || ${t.rows[0].join(' | ')}`,
+    locator: `${where}: summary of outstanding litigation`,
+    confidence: confidenceForPage(page, t.doubts.length ? Math.min(confidence, 0.6) : confidence),
+    method: 'table',
+    basedOn: t.pages.filter((p) => p !== page),
+    notes: [
+      `As printed: ${t.rows.length} rows by party, ${t.columns.length - 1} columns by kind of case${t.unit ? `; amounts ${t.unit}` : ''}${t.pages.length > 1 ? `; pages ${t.pages.map((p) => p.pageNo).join(', ')}` : ''}`,
+      ...t.doubts,
+    ],
+  });
+  return true;
+}

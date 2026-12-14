@@ -32,6 +32,7 @@ import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
 import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractPlainEbitda, extractStatementRows, readStatementTables } from './statements';
 import { readSummaryTables } from './summaryTables';
 import { industryWords } from '../resolve/industry';
+import { litigationSummary } from './litigation';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
 const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
@@ -1941,6 +1942,7 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   industryMarket(ctx);
   risks(ctx);
   contingentLiabilities(ctx);
+  litigationSummary(ctx, 'Red herring prospectus');
   basisForOfferPrice(ctx);
   const scale = documentScale(ctx);
   if (options.statements === false) {

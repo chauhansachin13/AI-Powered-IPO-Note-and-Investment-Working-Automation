@@ -201,3 +201,17 @@ describe('industry profile and strengths', () => {
     expect(s.missing).toEqual(['Strengths (non-critical): not available in the sources']);
   });
 });
+
+describe('the summary of outstanding litigation in the key risks', () => {
+  it('is shown as the offer document prints it, as a table of the section and not as a fact line', () => {
+    const s = section(r, 'risks');
+    const f = r.fields['risk.litigationSummary'];
+    expect(f.value).not.toBeNull();
+    const t = s.tables.find((x) => x.id === 'litigation-summary')!;
+    const value = f.value as { columns: string[]; rows: (string | number)[][] };
+    expect(t.columns).toEqual(value.columns);
+    expect(t.rows.map((x) => x.cells)).toEqual(value.rows.map((x) => x.map(String)));
+    expect(t.rows.every((x) => x.citations![0].page === f.primary!.citation.page)).toBe(true);
+    expect(s.verifiedFacts.some((i) => i.refs.includes('risk.litigationSummary'))).toBe(false);
+  });
+});
