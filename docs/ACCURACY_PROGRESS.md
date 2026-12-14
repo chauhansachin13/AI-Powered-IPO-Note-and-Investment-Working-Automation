@@ -12,7 +12,7 @@ Cost limit for live language model runs: **US$15 a run**. A live run needs `ANTH
 | WP1 | A section map that cannot fail silently | done (13 Dec) | Bookmarks as a third route, one map from the three routes with the route kept for each chapter, a reader whose chapter is missing reads under a heading of that name or searches the whole document at low confidence, one "Section not found" exception for each such chapter, Document health on Overview and in the holdout report. Numbers under "WP1" below |
 | WP2 | Second readers on SEBI's summary tables | done (14 Dec) | A reader of the summary tables apart from the statement readers; the abridged prospectus is read (751 second readings), the accounting ratios (110) and the shareholding total (6). Thirteen cases: 955 of 960, 0 wrong, 1 disagreement left to a person (Matangi, deliberate). Fallback test without the statement readers: 397 of 581 gold values of the four kinds (319 before) |
 | WP3 | Fill the gaps with checked AI readings | done (14 Dec), live numbers pending (no API key) | Page search for the lookup is already fused from three searches (`fb68133`) |
-| WP4 | A second reading of single-source critical values | in progress: plausibility machinery, rules (a) to (g) and the column-heading dates done (14 Dec); the second AI reading next | Item 4 (verified precision in the holdout report) is done in `abcef5a` |
+| WP4 | A second reading of single-source critical values | in progress: part 1, the plausibility rules, done (14 Dec); part 2, the blind second AI reading, next | Item 4 (verified precision in the holdout report) is done in `abcef5a` |
 | WP5 | A complete IC note on any IPO | todo | Since `abcef5a` a document's own statement that something does not exist (no promoter, no listed peers) fills its fields as not applicable |
 | WP6 | A policy reader for a policy we did not write | todo | |
 | WP7 | A review queue cleared in 15 minutes | todo | |
@@ -218,6 +218,7 @@ Not done here, and why:
 - **14 Dec 2026.** WP4 rule (f): an advertisement's offer size and market capitalisation are doubted when the offer table's own heading (from the line naming Particulars, the share count or Amount down to the first row) prints a scale other than the one the amounts were converted with, as when a "(₹ in Lakhs)" heading whose rupee sign did not read leaves "in million" elsewhere to set the scale. A statement table with no unit of its own now records where its unit came from (its heading, the top of its page, or an earlier table); a unit carried from an earlier table onto a page that names another unit for its amounts ("(₹ in lakh)", "₹ crore"; not an amount such as "₹ 1 crore") doubts every figure of the table, on every path a statement figure is read by (line items, sums, section and grand totals, shareholders' funds, equity from its parts). On the 13 cases: no reading carries the doubt, no field changed. Gate passes.
 - **14 Dec 2026.** WP4 rule (g): the table reader keeps each column's own heading words and reads the dates they print on its own ("March 31, 2026", "31 March 2026", "30.09.2026", "2026-09-30", "30-Sep-2026", "September 2026"; a range stands for its end). A figure is doubted when its column's heading prints dates and none is the end of the period it is filed under (the round D mahacoal miss: a six-month column filed as FY2026), or when another column filed under the same period is headed with exactly that period's end and prints a different figure while its own heading does not. The doubt reaches every statement path (line items, sums, section and grand totals, shareholders' funds, equity from its parts) and the summary tables where the column's period is the table reader's. On the 13 cases: 5,504 of 10,469 period columns on statement-like pages print a date, 8 disagree with their period, and none of those feeds a value; no reading carries the doubt, no field changed. Gate passes. Seen in passing (latent, for 6b): a heading "For three months period ended June 2026" is filed under the three months to March 2026.
 - **14 Dec 2026.** WP4 step 6b: a column heading is now dated in three more forms, "2026-09-30", "30-Sep-2026" and a month and year with no day ("September 2026", "Sep 2026"; the last one printed, a range by its end, so "April 2025 to March 2026" is FY2026), only where the heading over several columns names no month itself and only for table columns (dates in running text are read as before). Before, such a column was taken as a whole year ("September 2026" as FY2026). Measured on every table of the 13 cases (31,875 columns on 7,438 pages): 52 columns on 13 pages change period, none of them in a table the engine reads values from; on statement-like pages each change is from a wrong period to the right one (matangi's "June 2026" columns were filed as FY2026; Tonbo's "For three months period ended June 2026" as the three months to March). No field changed. Gate passes.
+- **14 Dec 2026.** WP4 part 1 (the plausibility rules) is finished: section "WP4 part 1" below sums up the rules, what fired on the 13 cases (nothing) and the first-run mechanisms reached (13 of 17) and not reached. Part 2, the blind second AI reading, is next.
 
 ## WP3: fill the gaps with checked AI readings (14 Dec 2026)
 
@@ -246,3 +247,37 @@ Not done here, and why:
 - **Live numbers: pending.** No API key is at hand. The dry run estimates a live run of the second plan at about US$99.61 at list prices, over the US$15 limit, so it would be run case by case.
 
 **Gate.** `node scripts/accuracy-gate.mjs` passes: type check, 610 tests in 24 files, Tonbo and the twelve held-out cases as above.
+
+## WP4 part 1: plausibility rules (14 Dec 2026)
+
+**Two kinds of rule.**
+- **Guards** (in the readers): the page does not state this value for this field. No reading is written; a note says what was seen, so the field is missing (unless another source has it), its exception says to check the page, and the gap filling of WP3 can look it up.
+- **Flags**: the page states a figure, but something makes it doubtful. The value, the reading in use and the choice between sources do not change. The field becomes low-confidence, is never confirmed by a cross-check, and raises one "Implausible value" exception that says what to check. A person confirms, corrects, or accepts the exception with a reason. A value that another, undoubted reading agrees with is not flagged; a value a person decided is never flagged; a value already in conflict gets the doubts in its conflict explanation instead.
+
+**The rules.**
+
+| Rule | Kind | What it catches | Commit |
+|---|---|---|---|
+| (a) | guard, flag | A fresh-issue count of 0 taken from a cover whose cell does not print Nil or Not applicable; a figure read from a placeholder ("[●]"); a share count of 0 that no cited line prints | `37abd8b` |
+| (b) | guard, flag | The offer for sale row (or fresh issue row) taken as the whole offer while the other part is named; the same with a total line printed but unreadable; an exchange circular's offer-for-sale count taken as the total while a fresh issue is named as an amount or a placeholder | `e8b47b9` |
+| (c) | flag (check) | A P/E pair that does not fit the price band (P/E at cap = P/E at floor x cap / floor): a lost digit in one P/E figure | `9b865f3` |
+| (d) | flag (check) | An offer size beyond every offer share at the price, or below every share at the price less the employee discount, where the exact size check cannot run | `9b865f3` |
+| (e) | no promotion | The two price band checks no longer confirm a band (a band misread on both sides passes them) | `2bdb0af`, `9b865f3` |
+| (f) | flag | An amount whose unit differs from its table's heading (advertisement), or a statement unit carried from an earlier table onto a page that names another unit | `fe1e4b0` |
+| (g) | flag | A statement figure whose column heading prints a date that is not the end of the period it is filed under, or a twin column under the same period, headed with its end, that prints another figure | `ea7b70d` |
+| (6b) | reader fix | Column headings dated as "2026-09-30", "30-Sep-2026" or "September 2026" (taken before as a whole year) | `6d82769` |
+
+The machinery (doubts on readings, passed on to values worked out from them; checks that fail values without confirming any, and point a failure at some of their figures only; the holdout column of values flagged by a rule, gated at 0 right values) is in `2bdb0af`.
+
+**What fired on the 13 cases (development data, after fixes).**
+- Guards: 0. Readings with a doubt: 0. Values flagged: 0 (0 right, 0 wrong on every case; the gate holds right values flagged at 0).
+- Fields, checks and open exceptions: identical before WP4 (`6b0a600`) and after step 6b on all 13 cases (a dump of every field's status, validation, value, flags and cited page, and every check's status), apart from the new checks' own results: the P/E check passes on 12 cases (atomberg prints no P/E pair) and the size bounds pass on 7 and do not run on 2. Tonbo's open exceptions stay 16.
+- The three offer-for-sale-only covers (eaaa, mahacoal, tonbo) keep their fresh issue of 0, now cited on the printed "Not applicable" cell.
+
+**First-run mechanisms reached** (replayed with made-up figures; the first-run code was not re-run). Of the 17 values wrong while presented as reliable in rounds A to F, the rules reach 13: the three fresh-issue zeros (refused by (a)), the four offer sizes from the offer for sale row (refused by (b)), the two P/E figures with a lost digit (flagged by (c)), the price band floor misread (already failed by the band checks, now never confirmed), and the three statement values from a six-month column filed as the year (flagged by (g)).
+
+**Not reached by any rule:** a leading digit lost in a non-zero share count (there is no "post = pre + fresh" check), the rating agency named by the grade's prefix, the first of several ratings taken instead of the latest, and the mechanisms that end in a conflict a person already sees (a row label contained in another, cash-flow rows read as balance-sheet items, a peer table read as the issuer's, a short selling-shareholder table). The second reading (part 2) is meant for the share count and the latest rating.
+
+**Tests.** `tests/plausibility.test.ts`, 61 tests with made-up figures only (leak check: no figure of a case). Each new behaviour fails on the code before its step; regression tests pass on both, except where they call a function the step adds. All tests: 685 in 26 files.
+
+**Gate.** `node scripts/accuracy-gate.mjs` passes after every step: Tonbo 102/102, calculations 24/24, issuer figures 44/44, traceability 100% of 323 values, policy 26/26; twelve held-out cases 853 of 858, 0 wrong while presented as reliable, 0 right values flagged.
