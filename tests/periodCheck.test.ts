@@ -411,4 +411,227 @@ describe('the period check', () => {
       for (const p of [corpusPage(pg), withoutCells(corpusPage(pg))]) expect(check(p, 'Fiscal 2026 1,742.85 1,806.13', '1,742.85', 'FY2026')).toMatchObject({ ok: false });
     });
   });
+
+  // -------------------------------------------------------------------------------------------
+  describe('a passage that names one period and speaks of another by its place', () => {
+    const relative: [string, string][] = [
+      ['the previous financial year', 'Our revenue from operations grew by 13.48% in Fiscal 2026 over ₹ 5,377.62 million in the previous financial year.'],
+      ['the preceding year', 'Compared with ₹ 5,377.62 million in the preceding year, our revenue from operations rose by 13.48% in Fiscal 2026.'],
+      ['the corresponding period of the previous year', 'Our finance costs were ₹ 5,377.62 million in the corresponding period of the previous year, and fell in Fiscal 2026.'],
+    ];
+    for (const [name, t] of relative) {
+      it(`does not take the figure of ${name} for the period it names`, () => {
+        const r = check(onePassage(t), t, '5,377.62', 'FY2026');
+        expect(r).toMatchObject({ ok: false, by: 'none' });
+        expect(r.text).toMatch(/speaks of/);
+      });
+    }
+
+    it('still takes the one figure of a sentence that names its period and no other', () => {
+      const t = 'Our revenue from operations grew by 13.48% to ₹ 6,102.55 million in Fiscal 2026.';
+      expect(check(onePassage(t), t, '6,102.55', 'FY2026')).toMatchObject({ ok: true, by: 'passage' });
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('the numbers of a passage that are references, not values', () => {
+    const refs: [string, string, string, string][] = [
+      ['a page reference', 'As at March 31, 2026, our total borrowings were ₹ 1,527.83 million. For details, see “Financial Indebtedness” on page 391.', 'As at March 31, 2026, our total borrowings were ₹ 1,527.83 million.', '1,527.83'],
+      ['a note number', 'As at March 31, 2026, our contingent liabilities were ₹ 84.06 million (see Note 41 to the Restated Financial Information).', 'As at March 31, 2026, our contingent liabilities were ₹ 84.06 million', '84.06'],
+      ['a footnote marker', 'Our EBITDA(1) was ₹ 812.94 million in Fiscal 2026.', 'Our EBITDA(1) was ₹ 812.94 million in Fiscal 2026.', '812.94'],
+      ['an ordinal', 'The revenue from operations of our 3rd plant was ₹ 412.36 million in Fiscal 2026.', 'The revenue from operations of our 3rd plant was ₹ 412.36 million in Fiscal 2026.', '412.36'],
+    ];
+    for (const [name, text, quote, figure] of refs) {
+      it(`does not count ${name} as a figure of the passage`, () => {
+        const p = corpusPage(page([prose(760, 'Financial indebtedness'), prose(740, text)]));
+        expect(check(p, quote, figure, 'FY2026')).toMatchObject({ ok: true, by: 'passage' });
+        expect(check(p, quote, figure, 'FY2025')).toMatchObject({ ok: false, by: 'passage' });
+      });
+    }
+
+    it('still counts two amounts of a sentence that names one period', () => {
+      const t = 'Our total income was ₹ 7,108.25 million for Fiscal 2026 as against ₹ 6,233.90 million a year before (see page 391 and Note 41).';
+      const r = check(onePassage(t), t, '6,233.90', 'FY2026');
+      expect(r).toMatchObject({ ok: false, by: 'none' });
+      expect(r.text).toMatch(/gives 2 figures/);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('a part of a year written the short way is not the whole year', () => {
+    const sentences: [string, string, string][] = [
+      ['a half year against a half year', 'Revenue from operations was ₹ 2,987.41 million in H1 FY26 compared to ₹ 2,511.08 million in H1 FY25.', '2,987.41'],
+      ['a half year alone', 'Revenue from operations was ₹ 2,987.41 million in H1 FY26.', '2,987.41'],
+      ['a quarter against a whole year', 'Revenue from operations was ₹ 1,463.72 million in Q1 FY26 and ₹ 5,702.19 million in FY25.', '1,463.72'],
+      ['nine months against a whole year', 'Revenue from operations was ₹ 4,385.06 million in 9M FY26 against ₹ 5,702.19 million in FY25.', '4,385.06'],
+      ['a half year of a fiscal written out', 'Revenue from operations was ₹ 2,987.41 million in H1 Fiscal 2026.', '2,987.41'],
+      ['a half year in words', 'Revenue from operations was ₹ 2,987.41 million in the first half of Fiscal 2026.', '2,987.41'],
+      ['a half year of a range', 'Revenue from operations was ₹ 2,987.41 million in H1 2025-26.', '2,987.41'],
+    ];
+    for (const [name, t, figure] of sentences) {
+      it(`does not take the figure of ${name} for the whole year`, () => {
+        // the page names the year in that short form, and nowhere as a whole year
+        expect(check(onePassage(t), t, figure, 'FY2026')).toMatchObject({ ok: false });
+      });
+    }
+
+    it('still reads the whole year the same sentence names', () => {
+      const t = 'Revenue from operations was ₹ 5,702.19 million in FY25.';
+      expect(check(onePassage(t), t, '5,702.19', 'FY2025')).toMatchObject({ ok: true, by: 'passage' });
+    });
+
+    for (const heads of [
+      ['H1 FY26', 'FY25', 'FY24'],
+      ['Q1 FY26', 'FY25', 'FY24'],
+      ['H1 Fiscal 2026', 'Fiscal 2025', 'Fiscal 2024'],
+    ]) {
+      it(`does not date a column headed ${heads[0]} as the whole year`, () => {
+        const pg = page([
+          prose(760, 'KEY PERFORMANCE INDICATORS'),
+          line(744, [60, 'Particulars'], fig(C[0], heads[0]), fig(C[1], heads[1]), fig(C[2], heads[2])),
+          row(728, 'Revenue from operations', '2,987.41', '5,702.19', '4,861.33'),
+          row(716, 'EBITDA', '391.52', '742.68', '598.17'),
+        ]);
+        for (const p of [corpusPage(pg), withoutCells(corpusPage(pg))]) {
+          expect(check(p, 'Revenue from operations 2,987.41 5,702.19 4,861.33', '2,987.41', 'FY2026')).toMatchObject({ ok: false });
+        }
+      });
+    }
+
+    it('does not let a page that names only a half year settle the whole year', () => {
+      const p = corpusPage(page([prose(760, 'Key performance indicators for H1 FY26'), line(730, [60, 'Revenue from operations'], fig(C[0], '2,987.41'))]));
+      expect(check(p, 'Revenue from operations 2,987.41', '2,987.41', 'FY2026')).toMatchObject({ ok: false, by: 'page' });
+      // the same page naming the year itself
+      const q = corpusPage(page([prose(760, 'Key performance indicators for FY26'), line(730, [60, 'Revenue from operations'], fig(C[0], '5,702.19'))]));
+      expect(check(q, 'Revenue from operations 5,702.19', '5,702.19', 'FY2026')).toMatchObject({ ok: true, by: 'page' });
+    });
+
+    it('does not date a single column headed by a half year as the whole year', () => {
+      const p = corpusPage(
+        page([
+          prose(760, 'The Restated Financial Information for FY26 is set out in another section.'),
+          boxed(730, [60, 115, 'Particulars'], [320, 372, 'H1 FY26']),
+          line(714, [60, 'Revenue from operations'], fig(C[0], '2,987.41')),
+        ]),
+      );
+      expect(check(p, 'Revenue from operations 2,987.41', '2,987.41', 'FY2026')).toMatchObject({ ok: false });
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('the heading over a single column of figures, wherever it stands', () => {
+    it('reads the heading over a row far down a long column', () => {
+      const labels = Array.from({ length: 16 }, (_, i) => `Line item ${String.fromCharCode(65 + i)}`);
+      const value = (i: number) => `${(273 + i * 11).toFixed(2)}`;
+      const p = corpusPage(
+        page([
+          prose(770, 'The Restated Financial Information for Fiscal 2026 is set out elsewhere in this document.'),
+          prose(756, 'STATEMENT OF NET WORTH'),
+          boxed(740, [60, 115, 'Particulars'], [300, 372, 'As at March 31, 2025']),
+          ...labels.map((l, i) => line(724 - i * 12, [60, l], fig(C[0], value(i)))),
+        ]),
+      );
+      for (const i of [2, 12, 15]) {
+        const q = `${labels[i]} ${value(i)}`;
+        expect(check(p, q, value(i), 'FY2026')).toMatchObject({ ok: false, by: 'column' });
+        expect(check(p, q, value(i), 'FY2025')).toMatchObject({ ok: true, by: 'column' });
+      }
+    });
+
+    for (const heading of ['For the year ended March 31, 2025', 'Year ended March 31, 2025']) {
+      it(`reads a heading of several words printed on one line: ${heading}`, () => {
+        const p = corpusPage(
+          page([
+            prose(760, 'STATEMENT OF PROFIT AND LOSS'),
+            prose(746, 'The Restated Financial Information for Fiscal 2026 is set out elsewhere in this document.'),
+            boxed(730, [60, 115, 'Particulars'], [250, 372, heading]),
+            line(714, [60, 'Revenue from operations'], fig(C[0], '5,816.39')),
+            line(702, [60, 'Other income'], fig(C[0], '47.25')),
+          ]),
+        );
+        expect(check(p, 'Revenue from operations 5,816.39', '5,816.39', 'FY2026')).toMatchObject({ ok: false, by: 'column' });
+        expect(check(p, 'Revenue from operations 5,816.39', '5,816.39', 'FY2025')).toMatchObject({ ok: true, by: 'column' });
+      });
+    }
+
+    for (const x0 of [300, 285, 270]) {
+      it(`reads the heading of a statement whose dated heading starts left of its figures (from ${x0})`, () => {
+        const p = corpusPage(
+          page([
+            prose(760, 'CAPITALISATION STATEMENT'),
+            prose(746, 'The Restated Financial Information for Fiscal 2026 is set out elsewhere in this document.'),
+            boxed(730, [60, 115, 'Particulars'], [x0, 372, 'Pre-Offer as at March 31, 2025'], [400, 470, 'As adjusted for the Offer']),
+            line(714, [60, 'Total equity'], fig(C[0], '4,537.18'), fig(470, '[●]')),
+            line(702, [60, 'Total borrowings'], fig(C[0], '1,624.09'), fig(470, '[●]')),
+          ]),
+        );
+        expect(check(p, 'Total equity 4,537.18 [●]', '4,537.18', 'FY2026')).toMatchObject({ ok: false, by: 'column' });
+        expect(check(p, 'Total equity 4,537.18 [●]', '4,537.18', 'FY2025')).toMatchObject({ ok: true, by: 'column' });
+      });
+    }
+
+    it('reads the heading over a single column on a page stored without its cells', () => {
+      const p = withoutCells(
+        corpusPage(
+          page([
+            prose(750, 'The Restated Financial Information as at and for the year ended March 31, 2026 is set out in this section.'),
+            prose(720, 'Statement of net worth'),
+            boxed(706, [60, 115, 'Particulars'], [370, 460, 'As at March 31, 2025']),
+            line(690, [60, 'Total equity'], fig(C[1], '4,537.18')),
+            line(678, [60, 'Total borrowings'], fig(C[1], '1,624.09')),
+          ]),
+        ),
+      );
+      expect(check(p, 'Total equity 4,537.18', '4,537.18', 'FY2026')).toMatchObject({ ok: false, by: 'column' });
+      expect(check(p, 'Total borrowings 1,624.09', '1,624.09', 'FY2026')).toMatchObject({ ok: false, by: 'column' });
+      // without the cells the heading only turns a figure away: the right one is settled by the page as before
+      expect(check(p, 'Total equity 4,537.18', '4,537.18', 'FY2025')).toMatchObject({ ok: true, by: 'page' });
+    });
+
+    it('does not take the end of a line of running text for a row under a heading, on a page stored without its cells', () => {
+      // the figure ends a line, and the line above names the other year of the sentence
+      const p = withoutCells(
+        corpusPage(
+          page([
+            prose(760, 'Results of operations'),
+            prose(740, 'Our revenue from operations for Fiscal 2026 was ₹ 7,214.36 million as compared to'),
+            prose(728, 'revenue from operations of ₹ 6,187.09'),
+            prose(716, 'million in the year before, an increase of 14.1%.'),
+          ]),
+        ),
+      );
+      expect(check(p, 'revenue from operations of ₹ 6,187.09', '6,187.09', 'FY2026')).toMatchObject({ ok: false });
+    });
+
+    it('reads a heading cell that runs two column headings together, at every row of the table', () => {
+      // two dates printed as one cell over the first two columns, as a page's text layer can give them
+      const labels = Array.from({ length: 16 }, (_, i) => `Line item ${String.fromCharCode(65 + i)}`);
+      const v = (i: number, k: number) => `${(1203 + i * 37 + k * 211).toLocaleString('en-IN')}.${String(10 + i).padStart(2, '0')}`;
+      const p = corpusPage(
+        page([
+          prose(770, 'Restated Statement of Assets and Liabilities'),
+          prose(760, 'All amounts are in ₹ million unless otherwise stated'),
+          boxed(748, [330, 345, 'As at'], [420, 435, 'As at'], [510, 525, 'As at']),
+          boxed(744, [60, 115, 'Particulars']),
+          boxed(740, [300, 460, 'September 30, 2026 September 30, 2025'], [480, 550, 'March 31, 2026']),
+          ...labels.map((l, i) => row(724 - i * 12, l, v(i, 0), v(i, 1), v(i, 2))),
+        ]),
+      );
+      for (const i of [1, 14]) {
+        const q = `${labels[i]} ${v(i, 0)} ${v(i, 1)} ${v(i, 2)}`;
+        expect(check(p, q, v(i, 0), '6M2026-09')).toMatchObject({ ok: true, by: 'column' });
+        expect(check(p, q, v(i, 0), '6M2025-09')).toMatchObject({ ok: false, by: 'column' });
+        expect(check(p, q, v(i, 1), '6M2025-09')).toMatchObject({ ok: true, by: 'column' });
+        expect(check(p, q, v(i, 1), '6M2026-09')).toMatchObject({ ok: false, by: 'column' });
+        expect(check(p, q, v(i, 2), 'FY2026')).toMatchObject({ ok: true, by: 'column' });
+      }
+    });
+
+    it('still goes by the page on a page stored without its cells where the heading names no period', () => {
+      const p = withoutCells(
+        corpusPage(page([prose(750, 'The Restated Financial Information for Fiscal 2026 is set out in this section.'), boxed(706, [60, 115, 'Particulars'], [400, 460, 'Amount']), line(690, [60, 'Total equity'], fig(C[1], '4,537.18'))])),
+      );
+      expect(check(p, 'Total equity 4,537.18', '4,537.18', 'FY2026')).toMatchObject({ ok: true, by: 'page' });
+    });
+  });
 });

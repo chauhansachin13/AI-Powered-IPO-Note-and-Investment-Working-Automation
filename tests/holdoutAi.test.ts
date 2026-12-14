@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BuiltCase } from '../src/cli/buildCase';
-import { type AiOptions, type GoldField, type Outcome, aiFindings, liveGate, planAi, readerText, scoreAi } from '../src/cli/holdoutAi';
+import { type AiOptions, type GoldField, type Outcome, aiFindings, aiTotalRows, liveGate, planAi, readerText, scoreAi } from '../src/cli/holdoutAi';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import type { Candidate, FieldRecord, Line, ParsedDocument, ParsedPage, SourceDocument } from '../src/engine/types';
@@ -318,6 +318,38 @@ describe('the AI step of the holdout run', () => {
       expect(wt).toContain('1 whose answer-key page does not print the value');
       expect(wt).toContain('1 with no period or not a number');
       expect(wt).toContain('1 whose row has one figure');
+    });
+
+    it('keeps a case that was not sent out of the total with the checked readings accepted', async () => {
+      api.handle(() => notFound(1000));
+      // the stand-in reader fills a gap of the first case; the second case is over what is left of the limit
+      const read = await scoreAi(input(opts(), 'read'));
+      expect(read.skipped).toBeNull();
+      expect(read.counts.correct).toBeGreaterThan(engineAlone().correct);
+      const plan = planAi({ name: 'made-up', built: BUILT, result: base, options: live() }).mostUsd!;
+      const unsent = await scoreAi(input(live({ limitUsd: plan * 10, leftUsd: plan / 2 }), 'unsent'));
+      expect(unsent.skipped).toBeTruthy();
+      const n = GOLD.length;
+      const alone = engineAlone();
+      const rows = aiTotalRows([
+        { n, counts: alone, ai: read },
+        { n, counts: alone, ai: unsent },
+      ]);
+      // every case by the engine alone; the total with AI only over the case that was sent, with its own denominator
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatch(new RegExp(`^\\| all \\| ${2 * n} \\| ${2 * alone.correct} \\(`));
+      // the cell of the total with AI gives no count that mixes in the case not sent
+      const cells = rows[0].split(' | ');
+      expect(cells[3]).toMatch(/^1 of 2 cases not sent/);
+      expect(cells[3]).not.toMatch(/\d+ \(/);
+      expect(cells[4]).toBe(`${2 * alone.wrong} (engine alone)`);
+      expect(rows[1]).toMatch(new RegExp(`^\\| all sent \\(1 of 2 cases\\) \\| ${n} \\| ${alone.correct} \\([\\d.]+%\\) \\| ${read.counts.correct} \\([\\d.]+%\\) \\| ${alone.wrong} and ${read.counts.wrong} \\| ${alone.missing} and ${read.counts.missing} \\|`));
+      // with every case sent, one total row as before
+      const both = aiTotalRows([
+        { n, counts: alone, ai: read },
+        { n, counts: alone, ai: read },
+      ]);
+      expect(both).toEqual([`| all | ${2 * n} | ${2 * alone.correct} (${((alone.correct / n) * 100).toFixed(1)}%) | ${2 * read.counts.correct} (${((read.counts.correct / n) * 100).toFixed(1)}%) | ${2 * alone.wrong} and ${2 * read.counts.wrong} | ${2 * alone.missing} and ${2 * read.counts.missing} | ${2 * read.checked} | ${2 * read.acceptedRight}, ${2 * read.acceptedWrong}, ${2 * read.acceptedNoKey} |`]);
     });
   });
 });

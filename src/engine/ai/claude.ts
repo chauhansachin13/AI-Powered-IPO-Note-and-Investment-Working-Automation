@@ -19,6 +19,9 @@ export interface AiSettings {
 
 export const AI_DEFAULTS = { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' } as const;
 
+/** The output a request may use, its thinking included (max_tokens): the cost limit counts a request in flight at this. */
+export const MAX_OUTPUT_TOKENS = 64000;
+
 export type AiContent = Anthropic.Beta.Messages.BetaContentBlockParam;
 
 export interface AiCitation {
@@ -51,6 +54,8 @@ export class AiError extends Error {
     readonly kind: AiErrorKind,
     message: string,
     readonly status?: number,
+    /** the tokens the request used before it failed, when the service said (a reply cut off or refused is billed) */
+    public usage?: AiReply['usage'],
   ) {
     super(message);
     this.name = 'AiError';
@@ -154,11 +159,13 @@ export async function callClaude(s: AiSettings, req: AiRequest): Promise<AiReply
   // Server-side fallback: on Anthropic's own API, a request the requested model declines for policy
   // reasons is retried on the model's default fallback; a bank gateway may not offer this.
   const fallback = isAnthropicEndpoint(s.baseUrl) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {};
+  // the reply as far as it came, for a stream that breaks off
+  let sofar: () => Anthropic.Beta.Messages.BetaMessage | undefined = () => undefined;
   try {
     const stream = client.beta.messages.stream(
       {
         model: s.model,
-        max_tokens: 64000,
+        max_tokens: MAX_OUTPUT_TOKENS,
         ...(supportsAdaptiveThinking(s.model) ? { thinking: { type: 'adaptive' as const } } : {}),
         ...(supportsEffort(s.model) ? { output_config: { effort: s.effort ?? 'medium' } } : {}),
         system: req.system,
@@ -167,15 +174,22 @@ export async function callClaude(s: AiSettings, req: AiRequest): Promise<AiReply
       },
       { signal: req.signal },
     );
+    sofar = () => stream.currentMessage;
     if (req.onText) stream.on('text', (delta) => req.onText!(delta));
     const msg = await stream.finalMessage();
+    // a reply refused or cut off was still billed: its token counts go with the error
+    const usage = { inputTokens: msg.usage.input_tokens ?? 0, outputTokens: msg.usage.output_tokens ?? 0 };
     if (msg.stop_reason === 'refusal') {
       const d = msg.stop_details;
-      throw new AiError('refused', `The model declined this request${d?.category ? ` (${d.category.replace(/_/g, ' ')})` : ''}.${d?.explanation ? ` ${d.explanation}` : ''}`);
+      throw new AiError('refused', `The model declined this request${d?.category ? ` (${d.category.replace(/_/g, ' ')})` : ''}.${d?.explanation ? ` ${d.explanation}` : ''}`, undefined, usage);
     }
-    if (msg.stop_reason === 'max_tokens') throw new AiError('truncated', 'The answer was cut off at the output limit. Ask a narrower question.');
+    if (msg.stop_reason === 'max_tokens') throw new AiError('truncated', 'The answer was cut off at the output limit. Ask a narrower question.', undefined, usage);
     return toReply(msg, s.model);
   } catch (e) {
-    throw describe(e, A, s);
+    const err = describe(e, A, s);
+    // a reply that broke off after it began: the tokens counted so far were billed
+    const begun = sofar()?.usage;
+    if (!err.usage && begun) err.usage = { inputTokens: begun.input_tokens ?? 0, outputTokens: begun.output_tokens ?? 0 };
+    throw err;
   }
 }

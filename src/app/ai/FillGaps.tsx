@@ -6,12 +6,15 @@
 // A reading that failed a check stays with the field's exception, with the model's answer shown.
 //
 // The run belongs to the case screen, not to this view, so moving to another view while it runs
-// does not lose it; leaving the case stops it.
+// does not lose it; leaving the case stops it. Its record is made only as the person who started it:
+// when that cannot be done as it ends (someone else is signed in, the log may not be added to,
+// storage refused it), the readings are kept here, with the reason, until that person saves them.
+// A run goes ahead only on a model with a list price, so that it can be held to its cost limit.
 
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AiReading, FieldRecord } from '../../engine/types';
 import { AiError } from '../../engine/ai/claude';
-import { PRICES, type FillProgress, acceptanceEvents, costUsd, estimateTokens, fillGaps, gapFields, hasCheckedReading, planRequests, readingsEvent } from '../../engine/ai/fill';
+import { type FillProgress, acceptanceEvents, costUsd, estimateTokens, fieldsToAsk, fillGaps, gapFields, hasCheckedReading, planRequests, readingsEvent } from '../../engine/ai/fill';
 import { periodLabel } from '../../engine/catalog/periods';
 import { citeLabel } from '../../engine/output/noteModel';
 import { Chip, Cite, Row, showValue, useKeys } from '../ui';
@@ -19,6 +22,7 @@ import { useWs } from '../workspace';
 import { loadCorpus } from './corpus';
 import { aiCall, aiReady, modelName, useAiPrefs } from './settings';
 import { AiConnectionModal } from './ui';
+import { type Unsaved, recordRun, runGate, runSummary } from './runRecord';
 
 interface FillState {
   running: boolean;
@@ -26,11 +30,16 @@ interface FillState {
   error: string | null;
   /** what the last run of this screen left, in one line */
   done: string | null;
+  /** the record of the last run, when it could not be recorded as it ended */
+  unsaved: Unsaved | null;
+  saving: boolean;
 }
 
 interface FillApi extends FillState {
-  start: (o: { costLimitUsd: number | null; parallel: number }) => Promise<void>;
+  start: (o: { costLimitUsd: number; parallel: number }) => Promise<void>;
   stop: () => void;
+  /** record the kept readings of the last run, as the person who started it */
+  save: () => Promise<void>;
 }
 
 const Ctx = createContext<FillApi | null>(null);
@@ -38,11 +47,13 @@ const Ctx = createContext<FillApi | null>(null);
 export function FillGapsProvider({ children }: { children: ReactNode }) {
   const ws = useWs();
   const prefs = useAiPrefs();
-  // the run ends long after it starts: what it records goes through the workspace as it is then
+  // the run ends long after it starts: its record goes through the workspace as it is then, as the person who started it
   const latest = useRef(ws);
   latest.current = ws;
-  const [state, setState] = useState<FillState>({ running: false, progress: null, error: null, done: null });
+  const [state, setState] = useState<FillState>({ running: false, progress: null, error: null, done: null, unsaved: null, saving: false });
   const abort = useRef<AbortController | null>(null);
+  const unsaved = useRef<Unsaved | null>(null);
+  const saving = useRef(false);
   const caseId = ws.data.caseId;
 
   useEffect(
@@ -54,20 +65,26 @@ export function FillGapsProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback<FillApi['start']>(
     async (o) => {
-      if (abort.current) return;
+      // the readings of the last run are saved first: a new run would ask the same values again
+      if (abort.current || unsaved.current) return;
+      const gate = runGate(prefs.model, String(o.costLimitUsd));
+      if (!gate.ok) {
+        setState((s) => ({ ...s, error: gate.why }));
+        return;
+      }
       const ctl = new AbortController();
       abort.current = ctl;
-      setState({ running: true, progress: null, error: null, done: null });
+      setState({ running: true, progress: null, error: null, done: null, unsaved: null, saving: false });
       try {
         const w = latest.current;
+        const by = w.user;
         const corpus = await loadCorpus(w.data, w.latest.docs, w.latest.state.excludedDocIds);
-        const price = PRICES[prefs.model] ?? null;
         const run = await fillGaps(corpus, w.latest, aiCall(prefs), {
           // a value whose checked reading still waits for a person is not asked again
-          fields: gapFields(w.latest).filter((f) => !hasCheckedReading(f)),
+          fields: fieldsToAsk(w.latest),
           parallel: o.parallel,
-          price,
-          costLimitUsd: price ? o.costLimitUsd : null,
+          price: gate.price,
+          costLimitUsd: gate.limitUsd,
           signal: ctl.signal,
           onProgress: (p) => setState((s) => ({ ...s, progress: p })),
         });
@@ -75,14 +92,16 @@ export function FillGapsProvider({ children }: { children: ReactNode }) {
         const now = latest.current;
         const ev = readingsEvent(corpus, now.latest, run, now.data.caseId);
         const n = (ev.fields.payload?.readings as unknown[] | undefined)?.length ?? 0;
-        if (n) await now.recordMany([ev]);
+        const kept = await recordRun(now.recordAs, by, ev, n);
+        unsaved.current = kept;
         const p = run.progress;
-        const stopped = p.stopped === 'cost-limit' ? ' The cost limit was reached before every value was asked.' : p.stopped === 'stopped' ? ' The run was stopped before every value was asked.' : '';
         setState({
           running: false,
           progress: p,
           error: p.stopped === 'error' ? (p.message ?? 'The run stopped on an error.') : null,
-          done: `${p.checked} read and checked, ${p.failedCheck} failed a check, ${p.notFound} not found, of ${p.fields} values asked for.${stopped}`,
+          done: runSummary(p),
+          unsaved: kept,
+          saving: false,
         });
       } catch (e) {
         setState((s) => ({ ...s, running: false, error: e instanceof AiError || e instanceof Error ? e.message : String(e) }));
@@ -93,7 +112,20 @@ export function FillGapsProvider({ children }: { children: ReactNode }) {
     [prefs],
   );
   const stop = useCallback(() => abort.current?.abort(), []);
-  const api = useMemo(() => ({ ...state, start, stop }), [state, start, stop]);
+  const save = useCallback(async () => {
+    const u = unsaved.current;
+    if (!u || saving.current) return;
+    saving.current = true;
+    setState((s) => ({ ...s, saving: true }));
+    try {
+      const kept = await recordRun(latest.current.recordAs, u.by, u.event, u.readings);
+      unsaved.current = kept;
+      setState((s) => ({ ...s, unsaved: kept, saving: false }));
+    } finally {
+      saving.current = false;
+    }
+  }, []);
+  const api = useMemo(() => ({ ...state, start, stop, save }), [state, start, stop, save]);
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
@@ -109,7 +141,7 @@ const name = (f: FieldRecord) => `${f.label}${f.period ? ` (${periodLabel(f.peri
 
 /** The panel above the list of fields: the run, its progress, and the checked readings that wait for a person. */
 export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void }) {
-  const { latest, result, can, recordMany, data, readOnly } = useWs();
+  const { latest, result, can, recordMany, data, readOnly, user } = useWs();
   const prefs = useAiPrefs();
   const keys = useKeys();
   const fill = useFill();
@@ -123,14 +155,16 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
   const [open, setOpen] = useState(true);
 
   const gaps = useMemo(() => gapFields(latest), [latest]);
+  // what a run asks for, and what its plan is worked out for: the gaps with no checked reading waiting
+  const toAsk = useMemo(() => fieldsToAsk(latest), [latest]);
   const critical = gaps.filter((f) => f.mandatory === 'critical').length;
   const waiting = useMemo(() => Object.values(result.fields).filter(hasCheckedReading), [result]);
   const failed = useMemo(() => Object.values(result.fields).filter((f) => f.status === 'missing' && f.aiReading?.outcome === 'failed-check'), [result]);
-  const price = PRICES[prefs.model] ?? null;
+  // a run goes ahead only on a model with a list price, with a cost limit above zero
+  const gate = runGate(prefs.model, limit);
+  const price = gate.price;
   const canRun = can('ai-readings-recorded');
   const canAccept = can('analyst-input');
-  const limitUsd = Number(limit);
-  const limitOk = !price || (Number.isFinite(limitUsd) && limitUsd > 0);
   const parallelN = Math.min(8, Math.max(1, Math.round(Number(parallel)) || 4));
 
   // the plan is worked out from the page text, which is loaded only when someone asks for it
@@ -138,7 +172,7 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
     setPlanning(true);
     try {
       const corpus = await loadCorpus(data, latest.docs, latest.state.excludedDocIds);
-      const first = planRequests(corpus, gaps, latest.fields).requests;
+      const first = planRequests(corpus, toAsk, latest.fields).requests;
       const est = price ? first.reduce((a, q) => a + (costUsd(estimateTokens(q), price) ?? 0), 0) : null;
       setPlan({ requests: first.length, pages: first.reduce((a, q) => a + q.pages.length, 0), usd: est });
     } catch {
@@ -161,7 +195,8 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
   };
 
   const p = fill.progress;
-  if (!gaps.length && !waiting.length && !failed.length && !fill.running && !fill.done) return null;
+  const kept = fill.unsaved;
+  if (!gaps.length && !waiting.length && !failed.length && !fill.running && !fill.done && !kept) return null;
 
   return (
     <section className="panel fill-gaps" aria-label="Fill gaps with AI">
@@ -170,7 +205,7 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
           <h3>Fill gaps with AI</h3>
           <p className="muted small">
             {gaps.length
-              ? `${gaps.length} value${gaps.length === 1 ? ' is' : 's are'} missing (${critical} critical, ${gaps.length - critical} other${gaps.length - critical === 1 ? '' : 's'} the note uses). The language model looks for them in the public pages only. Each answer is checked against the page, and nothing is used until a person accepts it.`
+              ? `${gaps.length} value${gaps.length === 1 ? ' is' : 's are'} missing (${critical} critical, ${gaps.length - critical} other${gaps.length - critical === 1 ? '' : 's'} the note uses).${toAsk.length < gaps.length ? ` ${gaps.length - toAsk.length} of them ${gaps.length - toAsk.length === 1 ? 'has a checked reading' : 'have checked readings'} waiting below, so a run asks for the other ${toAsk.length}.` : ''} The language model looks for them in the public pages only. Each answer is checked against the page, and nothing is used until a person accepts it.`
               : 'No value the note uses is missing.'}
           </p>
         </div>
@@ -194,10 +229,11 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!limitOk}
+                  disabled={!gate.ok || !!kept || !toAsk.length}
+                  title={kept ? 'Save the readings of the last run first' : !toAsk.length ? 'Every missing value has a checked reading waiting below' : undefined}
                   onClick={() => {
                     if (!aiReady(prefs)) setSetup(true);
-                    else void fill.start({ costLimitUsd: price ? limitUsd : null, parallel: parallelN });
+                    else if (gate.ok) void fill.start({ costLimitUsd: gate.limitUsd, parallel: parallelN });
                   }}
                 >
                   Fill gaps with AI
@@ -212,10 +248,8 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
                   {planning ? 'Working out the plan...' : 'Show the plan first'}
                 </button>
               )}
-              <span className="muted small">
-                {modelName(prefs.model)}
-                {price ? '' : ': the price of this model is not known here, so the cost is not shown and no cost limit applies'}
-              </span>
+              <span className="muted small">{modelName(prefs.model)}</span>
+              {!gate.ok && <span className="error small">{gate.why}</span>}
             </div>
           )}
           {plan && !fill.running && (
@@ -234,15 +268,31 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
                 {p && (
                   <>
                     {' '}
-                    · {p.checked} checked · {p.failedCheck} failed a check · {p.notFound} not found · {clock(p.elapsedMs)}
-                    {p.costUsd !== null ? ` · ${usd(p.costUsd)}${price && limitOk ? ` of ${usd(limitUsd)}` : ''}` : ` · ${(p.inputTokens + p.outputTokens).toLocaleString('en-IN')} tokens`}
+                    · {p.checked} checked · {p.failedCheck} failed a check · {p.notFound} not found
+                    {p.errors ? ` · ${p.errors} not read: the request failed` : ''} · {clock(p.elapsedMs)}
+                    {p.costUsd !== null ? ` · ${usd(p.costUsd)}${gate.ok ? ` of ${usd(gate.limitUsd)}` : ''}` : ` · ${(p.inputTokens + p.outputTokens).toLocaleString('en-IN')} tokens`}
                   </>
                 )}
               </div>
+              {fill.running && p?.firstError && <div className="muted small">First request error: {p.firstError}</div>}
             </div>
           )}
           {fill.done && !fill.running && <p className="small">{fill.done}</p>}
           {fill.error && <p className="error small">{fill.error}</p>}
+          {kept && (
+            <div className="box box-warn small" role="alert">
+              <strong>
+                The {kept.readings} reading{kept.readings === 1 ? '' : 's'} of the last run {kept.readings === 1 ? 'is' : 'are'} not recorded yet
+              </strong>
+              : {kept.why}. {kept.readings === 1 ? 'It is' : 'They are'} kept on this screen until {kept.by.name}, who started the run, saves {kept.readings === 1 ? 'it' : 'them'}. Leaving the case drops {kept.readings === 1 ? 'it' : 'them'}, and no new run starts until then.
+              <div>
+                <button type="button" className="btn btn-primary" disabled={fill.saving || user.id !== kept.by.id} onClick={() => void fill.save()}>
+                  {fill.saving ? 'Saving...' : `Save the readings as ${kept.by.name}`}
+                </button>
+                {user.id !== kept.by.id && <span className="muted"> Sign in as {kept.by.name} to save them.</span>}
+              </div>
+            </div>
+          )}
 
           {waiting.length > 0 && (
             <div className="fill-waiting">

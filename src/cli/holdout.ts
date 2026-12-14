@@ -24,7 +24,7 @@ import { FIELD_MAP, splitFieldId } from '../engine/catalog/fields';
 import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 import type { FieldRecord } from '../engine/types';
 import { documentHealth, healthText } from '../engine/health';
-import { type AiOptions, type AiPlan, type AiScore, type GoldField, type Outcome, aiFindings, aiOptions, liveGate, planAi, readerText, scoreAi } from './holdoutAi';
+import { type AiOptions, type AiPlan, type AiScore, type GoldField, type Outcome, aiFindings, aiOptions, aiTotalRows, liveGate, planAi, readerText, scoreAi } from './holdoutAi';
 
 interface PriceDependent {
   id: string;
@@ -242,7 +242,7 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
 }
 
 /** The second score of every case: the engine alone against the engine with the checked AI readings accepted. */
-function aiSummary(scores: CaseScore[], ai: AiOptions, n: number, tot: Record<Outcome, number>): string[] {
+function aiSummary(scores: CaseScore[], ai: AiOptions): string[] {
   const L: string[] = [];
   const all = scores.map((s) => s.ai!).filter(Boolean);
   const sum = (f: (a: AiScore) => number) => all.reduce((a, x) => a + f(x), 0);
@@ -261,8 +261,8 @@ function aiSummary(scores: CaseScore[], ai: AiOptions, n: number, tot: Record<Ou
     const withAi = a.skipped ? `not sent: ${a.counts.correct} (engine alone)` : `${a.counts.correct} (${pct(a.counts.correct, s.n)}%)`;
     L.push(`| ${s.name} | ${s.n} | ${s.counts.correct} (${pct(s.counts.correct, s.n)}%) | ${withAi} | ${s.counts.wrong} and ${a.counts.wrong} | ${s.counts.missing} and ${a.counts.missing} | ${a.checked} | ${a.acceptedRight}, ${a.acceptedWrong}, ${a.acceptedNoKey} |`);
   }
-  const after = (k: Outcome) => sum((a) => a.counts[k]);
-  if (scores.length > 1) L.push(`| all | ${n} | ${tot.correct} (${pct(tot.correct, n)}%) | ${after('correct')} (${pct(after('correct'), n)}%) | ${tot.wrong} and ${after('wrong')} | ${tot.missing} and ${after('missing')} | ${sum((a) => a.checked)} | ${sum((a) => a.acceptedRight)}, ${sum((a) => a.acceptedWrong)}, ${sum((a) => a.acceptedNoKey)} |`);
+  // a case that was not sent is left out of the total with AI (aiTotalRows)
+  if (scores.length > 1) L.push(...aiTotalRows(scores.map((s) => ({ n: s.n, counts: s.counts, ai: s.ai! }))));
   L.push('');
   L.push(...aiFindings(all, ai));
   return L;
@@ -342,7 +342,7 @@ async function main() {
   const reliable = reliableOk + tot.wrong;
   L.push(`Verified precision: ${reliableOk} of the ${reliable} values presented as reliable match the hand-checked value (${pct(reliableOk, reliable)}%). The other ${n - reliable} were flagged low-confidence (${tot.correct - reliableOk} of them right, ${tot['wrong-flagged']} wrong), left to a person as a disagreement (${tot.conflict}) or reported as a gap (${tot.missing}).`);
   L.push('');
-  if (ai) L.push(...aiSummary(scores, ai, n, tot), '');
+  if (ai) L.push(...aiSummary(scores, ai), '');
   for (const s of scores) L.push(...s.lines);
   const report = L.join('\n') + '\n';
   process.stdout.write(report);

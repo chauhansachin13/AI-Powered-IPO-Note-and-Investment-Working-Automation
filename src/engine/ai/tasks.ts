@@ -373,6 +373,8 @@ const SCALE_WORD: Record<number, RegExp> = { 1e7: /crore/i, 1e6: /million/i, 1e5
 const SCALE_NAME: Record<number, string> = { 1e7: '₹ crore', 1e6: '₹ million', 1e5: '₹ lakh', 1e9: '₹ billion', 1: '₹' };
 /** A scale other than rupees printed on a page, as a word (the abbreviations moneyScale reads included). */
 const PRINTED_SCALE = /\b(?:crores?|millions?|lakhs?|lacs?|billions?|cr|mn|bn)\b/i;
+/** A unit line that names the currency and nothing else: "₹", "INR", "Rs.", "rupees", "Indian Rupees". */
+const BARE_CURRENCY = /^\s*(?:₹|rs\.?|inr|(?:indian\s+)?rupees?)\s*\.?\s*$/i;
 
 // A financial statement prints its lines together on one page, under the statement's name. Each
 // family is the fields of one statement, in catalogue order (first key to last key), with the names
@@ -652,10 +654,12 @@ function checkAnswer(corpus: CaseCorpus, pages: CorpusPage[], f: Pick<FieldRecor
         if (period) checks.push({ ok: period.ok, text: period.text, kind: 'period' });
       }
       if (f.unit === 'INR') {
-        // the scale is what the unit line says (a bare ₹ there says the amount is in rupees), or a scale
-        // word on the value line ("6,143.27 million"); a rupee sign on the value line is only the currency
+        // the scale is what the unit line says, or a scale word on the value line ("6,143.27 million").
+        // A currency alone, on either line ("₹", "INR", "Rs."), is not a scale: it says what the money
+        // is, not whether the page prints it in millions, so an answer that gives only that states none
+        const bare = !!answer.unit && BARE_CURRENCY.test(answer.unit);
         const inValue = moneyScale(v);
-        const stated = moneyScale(answer.unit) ?? (inValue === 1 ? null : inValue);
+        const stated = (bare ? null : moneyScale(answer.unit)) ?? (inValue === 1 ? null : inValue);
         scale = stated ?? 1;
         const word = SCALE_WORD[scale];
         // the scale is read from the pages of the value line's passages and of the passage the figure
@@ -667,7 +671,7 @@ function checkAnswer(corpus: CaseCorpus, pages: CorpusPage[], f: Pick<FieldRecor
         const onPage = !word || scaleFrom.some((s) => s.found && word.test(corpus.page(s.docId, s.page)?.text ?? ''));
         checks.push(
           printedScale
-            ? { ok: false, text: `The answer gives no scale, but the page prints amounts in "${printedScale}"` }
+            ? { ok: false, text: `The answer gives no scale${bare ? ` (only the currency, "${answer.unit!.trim()}")` : ''}, but the page prints amounts in "${printedScale}"` }
             : onPage
               ? { ok: true, text: `Scale: ${SCALE_NAME[scale] ?? scale}${word ? ', stated on the page' : ''}` }
               : { ok: false, text: `The answer gives the scale as ${SCALE_NAME[scale] ?? scale}, but the page does not mention it` },

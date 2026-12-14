@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
-import { acceptanceEvents, fillGaps, gapFields, hasCheckedReading, readingsEvent } from '../src/engine/ai/fill';
+import { acceptanceEvents, fieldsToAsk, fillGaps, gapFields, hasCheckedReading, readingsEvent } from '../src/engine/ai/fill';
 import { CaseCorpus } from '../src/engine/ai/tasks';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline';
@@ -316,6 +316,29 @@ describe('the record of an AI run', () => {
   });
 
   // -------------------------------------------------------------------------------------------
+  it('does not turn down a reading on reopening a value the person changed before recording it', async () => {
+    const read = await record(start(), RIGHT_AND_WRONG, [REV]);
+    const readingId = read[read.length - 1].id;
+    // the person typed over the checked reading before recording it: the value is the person's own
+    const [a] = acceptanceEvents([runCase(DATA, read).fields[REV]], 'Typed over the reading', label);
+    const typedOver = [...read, makeEvent(read, a.type, analyst, { ...a.fields, after: 6_143_000_000 })];
+    expect(runCase(DATA, typedOver).fields[REV].override!.ai).toBeTruthy();
+    const why = 'The typed value is not on the page';
+    const events = [...typedOver, makeEvent(typedOver, 'exception-reopened', reviewer, { target: { kind: 'exception', id: `missing:${REV}` }, reason: why, payload: { fieldId: REV } })];
+    const r = runCase(DATA, events);
+    const f = r.fields[REV];
+    expect(f.status).toBe('missing');
+    // the reading itself was never accepted: it is offered again, as it was
+    expect(r.state.declinedReadings[REV] ?? []).toEqual([]);
+    expect(f.aiReading).toMatchObject({ eventId: readingId, outcome: 'checked', value: 6_143_270_000 });
+    expect(hasCheckedReading(f)).toBe(true);
+    expect(acceptanceEvents(Object.values(r.fields), 'Accept all', label).map((x) => x.fields.target?.id)).toEqual([REV]);
+    const x = r.exceptions.find((e) => e.id === `missing:${REV}`)!;
+    expect(x.detail).not.toMatch(/accepted by|turned down|not offered again/);
+    expect(x.detail).toContain('It is a suggestion and is not used until a person accepts it');
+  });
+
+  // -------------------------------------------------------------------------------------------
   it('keeps a checked reading that waits when a later answer for the same value is not checked', async () => {
     const first = await record(start(), RIGHT_AND_WRONG, [REV]);
     const checkedId = first[first.length - 1].id;
@@ -340,11 +363,21 @@ describe('the record of an AI run', () => {
   it('asks a new run only for the values with no checked reading waiting', async () => {
     const first = await record(start(), RIGHT_AND_WRONG);
     const r = runCase(DATA, first);
-    // the fields "Fill gaps with AI" starts a run with (src/app/ai/FillGaps.tsx)
-    const ask = gapFields(r).filter((f) => !hasCheckedReading(f));
+    // the fields "Fill gaps with AI" counts, plans and starts a run with (src/app/ai/FillGaps.tsx)
+    const ask = fieldsToAsk(r);
     expect(gapFields(r).map((f) => f.id)).toContain(REV);
     expect(ask.map((f) => f.id)).not.toContain(REV);
     // the reading that failed a check is asked again
     expect(ask.map((f) => f.id)).toContain(PBT);
+    expect(ask.map((f) => f.id)).toEqual(gapFields(r).filter((f) => f.id !== REV).map((f) => f.id));
+
+    // a run that is given no list of fields asks those, and not the value whose reading waits
+    api.handle((req) => reply(req, () => null));
+    const at = api.requests.length;
+    const run = await fillGaps(corpus, r, call, { retry: false });
+    expect(run.readings.map((x) => x.fieldId)).toEqual(ask.map((f) => f.id));
+    const asked = api.requests.slice(at).flatMap((q) => [...requestPrompt(q).matchAll(/^(?:\d+\. |Find this value in the attached pages: )(.+)$/gm)].map((m) => m[1]));
+    expect(asked.some((x) => x.startsWith('Revenue from operations'))).toBe(false);
+    expect(asked.some((x) => x.startsWith('Profit before tax'))).toBe(true);
   });
 });

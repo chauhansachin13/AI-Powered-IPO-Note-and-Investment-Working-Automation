@@ -130,12 +130,33 @@ describe('the answers of a find request, and what a request carries', () => {
       }
     });
 
+    it('does not take a bare currency on the unit line for a scale when the cited page prints one', async () => {
+      // "unit: ₹" names the currency only; on a page in ₹ million the amount would be a million times too small
+      for (const unit of ['₹', 'INR', 'Rs.', 'rupees', 'Indian Rupees']) {
+        api.handle((req) => ({ kind: 'reply', blocks: answer(req, '', '418.72', PBT_ROW, `\nunit: ${unit}\nwhere: S1 page 1\n`) }));
+        const [one] = await findValues(corpus, statement, hitsOf(statement), [fields[1]], call);
+        expect(one.found).toBe(true);
+        expect(one.verified, unit).toBe(false);
+        expect(one.checks.filter((c) => !c.ok).map((c) => c.text)).toEqual([`The answer gives no scale (only the currency, "${unit}"), but the page prints amounts in "million"`]);
+      }
+      // the numbered form, the same way
+      api.handle((req) => ({ kind: 'reply', blocks: [...answer(req, '1. ', '3,482.15', REVENUE_ROW, '\n1. unit: ₹\n1. where: S1 page 1\n'), ...answer(req, '2. ', '418.72', PBT_ROW, '\n2. unit: INR\n2. where: S1 page 1\n')] }));
+      const many = await findValues(corpus, statement, hitsOf(statement), fields, call);
+      expect(many.map((r) => r.verified)).toEqual([false, false]);
+      // a currency with its scale is a scale
+      api.handle((req) => ({ kind: 'reply', blocks: answer(req, '', '418.72', PBT_ROW, '\nunit: INR million\nwhere: S1 page 1\n') }));
+      const [scaled] = await findValues(corpus, statement, hitsOf(statement), [fields[1]], call);
+      expect(scaled).toMatchObject({ verified: true, scale: 1e6, value: 418_720_000 });
+    });
+
     it('still reads an amount as rupees where the page prints no scale', async () => {
       const terms = [corpus.page('offer', 2)!];
-      api.handle((req) => ({ kind: 'reply', blocks: answer(req, '', '863,415,250', 'The Offer size at the cap price is ₹ 863,415,250.', '\nunit: none\nwhere: S1 page 2\n') }));
-      const [r] = await findValues(corpus, terms, hitsOf(terms), [gap('issue.sizeAtCap', 'Offer size at cap price', null, 'issue')], call);
-      expect(r).toMatchObject({ verified: true, scale: 1, value: 863_415_250 });
-      expect(r.checks.find((c) => c.text.startsWith('Scale'))).toEqual({ ok: true, text: 'Scale: ₹' });
+      for (const unit of ['none', '₹']) {
+        api.handle((req) => ({ kind: 'reply', blocks: answer(req, '', '863,415,250', 'The Offer size at the cap price is ₹ 863,415,250.', `\nunit: ${unit}\nwhere: S1 page 2\n`) }));
+        const [r] = await findValues(corpus, terms, hitsOf(terms), [gap('issue.sizeAtCap', 'Offer size at cap price', null, 'issue')], call);
+        expect(r).toMatchObject({ verified: true, scale: 1, value: 863_415_250 });
+        expect(r.checks.find((c) => c.text.startsWith('Scale'))).toEqual({ ok: true, text: 'Scale: ₹' });
+      }
     });
   });
 

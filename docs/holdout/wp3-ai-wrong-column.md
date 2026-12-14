@@ -53,8 +53,8 @@ Verified precision: 752 of the 754 values presented as reliable match the hand-c
 | all | 960 | 772 (80.4%) | 772 (80.4%) | 2 and 2 | 185 and 185 | 0 | 0, 0, 0 |
 
 - Gaps searched: 1423 (181 with a value in the answer key), in 592 requests.
-- Wrong-period answers that passed every check: 0. Turned away by a check: 161. The rest were not answered (the answer-key page was not sent, or the row has one figure).
-- A live run of the same plan is estimated at no more than US$100.40 at list prices (page sizes at three characters a token; every value asked twice).
+- Wrong-period answers that passed every check: 0. Turned away by a check: 161. Of the gaps with an answer key, not answered: 14 whose answer-key page was not sent, 4 whose answer-key page does not print the value, 1 with no period or not a number, 1 whose row has one figure.
+- A live run of the same plan is estimated at about US$99.61 at list prices (an estimate: page sizes at three characters a token; every value asked twice).
 
 ## Investment Committee note: A J Packaging Limited IPO
 
@@ -93,7 +93,7 @@ Document health: Prospectus chapters (to check): RHP.pdf: 40 chapters found (con
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.3 s (6 files, 5,10,469 bytes).
+Time: documents 0.7 s (parse cache), engine 0.03 s, six output files 0.4 s (6 files, 5,10,454 bytes).
 
 ### Investment Committee note: A J Packaging Limited IPO: gaps filled by checked AI readings
 
@@ -102,15 +102,15 @@ Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.3 s (6 fi
 | Engine alone | 61 of 77 | 0 | 0 | 0 | 16 |
 | With the checked readings accepted | 61 of 77 | 0 | 0 | 0 | 16 |
 
-Gaps searched: 107 (36 critical, 71 others the note uses); 15 of them have a value in the answer key. Planned: 28 first requests carrying 292 pages. Estimated cost on Claude Opus 5.5 at list prices: US$3.67 for the first requests, at most US$7.22 if every value were asked again.
+Gaps searched: 107 (36 critical, 71 others the note uses); 15 of them have a value in the answer key. Planned: 28 first requests carrying 292 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$3.67 for the first requests, about US$7.19 if every value were asked again.
 
-Requests sent: 50 (28 first, 22 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
+Requests sent: 50 (28 first, 22 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.8 s.
 
 Readings: 0 passed every check and were accepted, 14 failed a check and stay exceptions with the answer shown, 93 not found.
 
 | Field | Mandatory | What happened | Value read | Answer key | Key page | Requests | Check that failed |
 |---|---|---|---|---|---|---|---|
-| fin.financeCost@FY2026 | critical | not found: its page was not sent | - | 97528000 | p.209 | 2 | - |
+| fin.financeCost@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 97528000 | p.209 | 2 | - |
 | fin.depreciation@FY2026 | critical | turned away, and wrong | 50639000 | 58272000 | p.209 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.pbt@FY2025 | critical | turned away, and wrong | 51899000 | 72240000 | p.209 | 2 | Period: the figure stands in the column for FY2024, not FY2025 |
 | fin.pbt@FY2026 | critical | turned away, and wrong | 72240000 | 110479000 | p.209 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
@@ -169,7 +169,7 @@ Document health: Prospectus chapters (in order): Atomberg Technologies Limited -
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.7 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,73,695 bytes).
+Time: documents 0.8 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,73,701 bytes).
 
 ### Investment Committee note: Atomberg Technologies Limited IPO: gaps filled by checked AI readings
 
@@ -178,9 +178,9 @@ Time: documents 0.7 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 52 of 65 | 0 | 0 | 0 | 13 |
 | With the checked readings accepted | 52 of 65 | 0 | 0 | 0 | 13 |
 
-Gaps searched: 128 (44 critical, 84 others the note uses); 13 of them have a value in the answer key. Planned: 31 first requests carrying 356 pages. Estimated cost on Claude Opus 5.5 at list prices: US$4.81 for the first requests, at most US$11.76 if every value were asked again.
+Gaps searched: 128 (44 critical, 84 others the note uses); 13 of them have a value in the answer key. Planned: 31 first requests carrying 356 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$4.81 for the first requests, about US$11.41 if every value were asked again.
 
-Requests sent: 55 (31 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.6 s.
+Requests sent: 55 (31 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.7 s.
 
 Readings: 0 passed every check and were accepted, 13 failed a check and stay exceptions with the answer shown, 115 not found.
 
@@ -244,7 +244,7 @@ Document health: Prospectus chapters (in order): Crystal Crop Protection Ltd_RHP
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,24,158 bytes).
+Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,24,158 bytes).
 
 ### Investment Committee note: Crystal Crop Protection Limited IPO: gaps filled by checked AI readings
 
@@ -253,9 +253,9 @@ Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 64 of 79 | 0 | 0 | 0 | 15 |
 | With the checked readings accepted | 64 of 79 | 0 | 0 | 0 | 15 |
 
-Gaps searched: 98 (34 critical, 64 others the note uses); 15 of them have a value in the answer key. Planned: 23 first requests carrying 269 pages. Estimated cost on Claude Opus 5.5 at list prices: US$3.62 for the first requests, at most US$7.14 if every value were asked again.
+Gaps searched: 98 (34 critical, 64 others the note uses); 15 of them have a value in the answer key. Planned: 23 first requests carrying 269 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$3.62 for the first requests, about US$7.14 if every value were asked again.
 
-Requests sent: 40 (23 first, 17 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 40 (23 first, 17 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 10 failed a check and stay exceptions with the answer shown, 88 not found.
 
@@ -268,14 +268,14 @@ Readings: 0 passed every check and were accepted, 10 failed a check and stay exc
 | fin.pbt@FY2026 | critical | turned away, and wrong | 1674060000 | 1933910000 | p.106 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@FY2026 | critical | turned away, and wrong | 35384250000 | 39272440000 | p.104 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@3M2026-06 | critical | turned away, and wrong | 39272440000 | 44982710000 | p.104 | 2 | Period: the figure stands in the column for FY2026, not 3 months to Jun 2026 |
-| fin.totalEquity@FY2024 | critical | not found: its page was not sent | - | 13246980000 | p.104 | 2 | - |
-| fin.totalEquity@FY2026 | critical | not found: its page was not sent | - | 18256780000 | p.104 | 2 | - |
-| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent | - | 2642180000 | p.104 | 2 | - |
-| fin.stBorrowings@FY2026 | critical | not found: its page was not sent | - | 5558210000 | p.105 | 2 | - |
+| fin.totalEquity@FY2024 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 13246980000 | p.104 | 2 | - |
+| fin.totalEquity@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 18256780000 | p.104 | 2 | - |
+| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 2642180000 | p.104 | 2 | - |
+| fin.stBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 5558210000 | p.105 | 2 | - |
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 11032200000 | 13790720000 | p.104 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 6629800000 | 6046070000 | p.104 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 243050000 | 749780000 | p.104 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| anchor.investorCount | non-critical | not found, though its page was sent | - | 17 | p.2 | 2 | - |
+| anchor.investorCount | non-critical | not answered: the value has no period or is not a number | - | 17 | p.2 | 2 | - |
 
 ## Investment Committee note: Eaaa India Alternatives Limited IPO
 
@@ -314,7 +314,7 @@ Document health: Prospectus chapters (in order): EAAA INDIA ALTERNATIVES LIMITED
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R6 Industry and business group IPO limit.
 
-Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,43,738 bytes).
+Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,43,751 bytes).
 
 ### Investment Committee note: Eaaa India Alternatives Limited IPO: gaps filled by checked AI readings
 
@@ -323,9 +323,9 @@ Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 59 of 68 | 0 | 0 | 0 | 9 |
 | With the checked readings accepted | 59 of 68 | 0 | 0 | 0 | 9 |
 
-Gaps searched: 117 (33 critical, 84 others the note uses); 9 of them have a value in the answer key. Planned: 25 first requests carrying 279 pages. Estimated cost on Claude Opus 5.5 at list prices: US$3.51 for the first requests, at most US$7.72 if every value were asked again.
+Gaps searched: 117 (33 critical, 84 others the note uses); 9 of them have a value in the answer key. Planned: 25 first requests carrying 279 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$3.51 for the first requests, about US$7.72 if every value were asked again.
 
-Requests sent: 45 (25 first, 20 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 45 (25 first, 20 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 8 failed a check and stay exceptions with the answer shown, 109 not found.
 
@@ -337,7 +337,7 @@ Readings: 0 passed every check and were accepted, 8 failed a check and stay exce
 | fin.pbt@FY2026 | critical | turned away, and wrong | 2843070000 | 3386360000 | p.85 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalEquity@FY2026 | critical | turned away, and wrong | 9664520000 | 10755360000 | p.83 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.ltBorrowings@FY2026 | critical | turned away, and wrong | 2959210000 | 2500000000 | p.83 | 2 | Period: the figure stands in the column for 3 months to Jun 2025, not FY2026 |
-| fin.stBorrowings@FY2026 | critical | not found, though its page was sent | - | 1910270000 | p.83 | 2 | - |
+| fin.stBorrowings@FY2026 | critical | not found: its page was sent, but does not print the value | - | 1910270000 | p.83 | 2 | - |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 1201720000 | 1669000000 | p.83 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 1610400000 | 1605390000 | p.83 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 
@@ -382,7 +382,7 @@ Document health: Prospectus chapters (in order): Social Worth Technologies Limit
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R3 Profit after tax in each of the preceding years; R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,67,576 bytes).
+Time: documents 0.7 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,67,585 bytes).
 
 ### Investment Committee note: Social Worth Technologies Limited IPO: gaps filled by checked AI readings
 
@@ -391,7 +391,7 @@ Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 55 of 66 | 0 | 0 | 0 | 11 |
 | With the checked readings accepted | 55 of 66 | 0 | 0 | 0 | 11 |
 
-Gaps searched: 115 (32 critical, 83 others the note uses); 11 of them have a value in the answer key. Planned: 28 first requests carrying 327 pages. Estimated cost on Claude Opus 5.5 at list prices: US$4.39 for the first requests, at most US$8.97 if every value were asked again.
+Gaps searched: 115 (32 critical, 83 others the note uses); 11 of them have a value in the answer key. Planned: 28 first requests carrying 327 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$4.39 for the first requests, about US$8.97 if every value were asked again.
 
 Requests sent: 47 (28 first, 19 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
@@ -406,10 +406,10 @@ Readings: 0 passed every check and were accepted, 8 failed a check and stay exce
 | fin.pat@FY2026 | critical | turned away, and wrong | 1137320000 | 2574650000 | p.318 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@FY2026 | critical | turned away, and wrong | 37693620000 | 60807420000 | p.317 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@6M2026-09 | critical | turned away, and wrong | 46647860000 | 71895370000 | p.317 | 2 | Period: the figure stands in the column for 6 months to Sep 2025, not 6 months to Sep 2026 |
-| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent | - | 16704050000 | p.317 | 2 | - |
-| fin.stBorrowings@FY2026 | critical | not found: its page was not sent | - | 18829650000 | p.317 | 2 | - |
+| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 16704050000 | p.317 | 2 | - |
+| fin.stBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 18829650000 | p.317 | 2 | - |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 180730000 | 384360000 | p.317 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| fin.cash@FY2026 | non-critical | not found: its page was not sent | - | 4352640000 | p.317 | 2 | - |
+| fin.cash@FY2026 | non-critical | not found: its page was not sent, but another page that was sent prints the value | - | 4352640000 | p.317 | 2 | - |
 
 ## Investment Committee note: Foodlink F&B Holdings (India) Limited IPO
 
@@ -456,7 +456,7 @@ Document health: Prospectus chapters (in order): Foodlink F&B Holdings (India) L
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,11,181 bytes).
+Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,11,188 bytes).
 
 ### Investment Committee note: Foodlink F&B Holdings (India) Limited IPO: gaps filled by checked AI readings
 
@@ -465,9 +465,9 @@ Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 55 of 71 | 2 | 0 | 0 | 14 |
 | With the checked readings accepted | 55 of 71 | 2 | 0 | 0 | 14 |
 
-Gaps searched: 102 (34 critical, 68 others the note uses); 14 of them have a value in the answer key. Planned: 20 first requests carrying 226 pages. Estimated cost on Claude Opus 5.5 at list prices: US$2.81 for the first requests, at most US$5.99 if every value were asked again.
+Gaps searched: 102 (34 critical, 68 others the note uses); 14 of them have a value in the answer key. Planned: 20 first requests carrying 226 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$2.81 for the first requests, about US$5.96 if every value were asked again.
 
-Requests sent: 37 (20 first, 17 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 37 (20 first, 17 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 14 failed a check and stay exceptions with the answer shown, 88 not found.
 
@@ -532,7 +532,7 @@ Document health: Prospectus chapters (in order): Lalbaba Engineering Limited_RHP
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,27,361 bytes).
+Time: documents 0.7 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,27,374 bytes).
 
 ### Investment Committee note: Lalbaba Engineering Limited IPO: gaps filled by checked AI readings
 
@@ -541,9 +541,9 @@ Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 56 of 70 | 0 | 0 | 0 | 14 |
 | With the checked readings accepted | 56 of 70 | 0 | 0 | 0 | 14 |
 
-Gaps searched: 103 (33 critical, 70 others the note uses); 14 of them have a value in the answer key. Planned: 23 first requests carrying 248 pages. Estimated cost on Claude Opus 5.5 at list prices: US$3.29 for the first requests, at most US$6.79 if every value were asked again.
+Gaps searched: 103 (33 critical, 70 others the note uses); 14 of them have a value in the answer key. Planned: 23 first requests carrying 248 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$3.29 for the first requests, about US$6.78 if every value were asked again.
 
-Requests sent: 41 (23 first, 18 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 41 (23 first, 18 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.6 s.
 
 Readings: 0 passed every check and were accepted, 11 failed a check and stay exceptions with the answer shown, 92 not found.
 
@@ -557,12 +557,12 @@ Readings: 0 passed every check and were accepted, 11 failed a check and stay exc
 | fin.totalAssets@FY2026 | critical | turned away, and wrong | 5869610000 | 7715420000 | p.329 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@3M2026-06 | critical | turned away, and wrong | 7715420000 | 7324200000 | p.329 | 2 | Period: the figure stands in the column for FY2026, not 3 months to Jun 2026 |
 | fin.totalEquity@FY2026 | critical | turned away, and wrong | 1825490000 | 2562590000 | p.329 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent | - | 658660000 | p.329 | 2 | - |
-| fin.stBorrowings@FY2026 | critical | not found: its page was not sent | - | 3033550000 | p.329 | 2 | - |
+| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 658660000 | p.329 | 2 | - |
+| fin.stBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 3033550000 | p.329 | 2 | - |
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 1379950000 | 1678030000 | p.329 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 1566740000 | 1857970000 | p.329 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 44760000 | 14350000 | p.329 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| anchor.investorCount | non-critical | not found, though its page was sent | - | 28 | p.3 | 2 | - |
+| anchor.investorCount | non-critical | not found: its page was sent, but does not print the value | - | 28 | p.3 | 2 | - |
 
 ## Investment Committee note: Mahanadi Coalfields Limited IPO
 
@@ -600,7 +600,7 @@ Document health: Prospectus chapters (in order): Mahanadi Coalfields Ltd - (RHP)
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,67,334 bytes).
+Time: documents 0.7 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,67,339 bytes).
 
 ### Investment Committee note: Mahanadi Coalfields Limited IPO: gaps filled by checked AI readings
 
@@ -609,9 +609,9 @@ Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 61 of 76 | 0 | 0 | 0 | 15 |
 | With the checked readings accepted | 61 of 76 | 0 | 0 | 0 | 15 |
 
-Gaps searched: 127 (44 critical, 83 others the note uses); 15 of them have a value in the answer key. Planned: 32 first requests carrying 352 pages. Estimated cost on Claude Opus 5.5 at list prices: US$4.31 for the first requests, at most US$9.69 if every value were asked again.
+Gaps searched: 127 (44 critical, 83 others the note uses); 15 of them have a value in the answer key. Planned: 32 first requests carrying 352 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$4.31 for the first requests, about US$9.36 if every value were asked again.
 
-Requests sent: 56 (32 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.6 s.
+Requests sent: 56 (32 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.7 s.
 
 Readings: 0 passed every check and were accepted, 14 failed a check and stay exceptions with the answer shown, 113 not found.
 
@@ -631,7 +631,7 @@ Readings: 0 passed every check and were accepted, 14 failed a check and stay exc
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 18801900000 | 22390200000 | p.322 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 26760500000 | 37436800000 | p.322 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 20884900000 | 18468200000 | p.322 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| anchor.investorCount | non-critical | not found, though its page was sent | - | 53 | p.3 | 2 | - |
+| anchor.investorCount | non-critical | not found: its page was sent, but does not print the value | - | 53 | p.3 | 2 | - |
 
 ## Investment Committee note: Matangi Rubber Limited IPO
 
@@ -671,7 +671,7 @@ Document health: Prospectus chapters (in order): Matangi Rubber Limited_RHP.pdf:
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R4 Post-issue free float; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.4 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,04,281 bytes).
+Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,04,269 bytes).
 
 ### Investment Committee note: Matangi Rubber Limited IPO: gaps filled by checked AI readings
 
@@ -680,9 +680,9 @@ Time: documents 0.4 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 58 of 75 | 0 | 0 | 1 | 16 |
 | With the checked readings accepted | 58 of 75 | 0 | 0 | 1 | 16 |
 
-Gaps searched: 107 (36 critical, 71 others the note uses); 15 of them have a value in the answer key. Planned: 28 first requests carrying 282 pages. Estimated cost on Claude Opus 5.5 at list prices: US$3.44 for the first requests, at most US$6.66 if every value were asked again.
+Gaps searched: 107 (36 critical, 71 others the note uses); 15 of them have a value in the answer key. Planned: 28 first requests carrying 282 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$3.44 for the first requests, about US$6.65 if every value were asked again.
 
-Requests sent: 48 (28 first, 20 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 48 (28 first, 20 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 14 failed a check and stay exceptions with the answer shown, 93 not found.
 
@@ -702,7 +702,7 @@ Readings: 0 passed every check and were accepted, 14 failed a check and stay exc
 | fin.cfo@FY2026 | critical | turned away, and wrong | 183884000 | 32980000 | p.303 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 347260000 | 550627000 | p.299 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 243455000 | 278354000 | p.299 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| fin.cash@FY2026 | non-critical | not found: its page was not sent | - | 56791000 | p.299 | 2 | - |
+| fin.cash@FY2026 | non-critical | not found: its page was not sent, but another page that was sent prints the value | - | 56791000 | p.299 | 2 | - |
 
 ## Investment Committee note: Maxwell Engineering Solutions Limited IPO
 
@@ -742,7 +742,7 @@ Document health: Prospectus chapters (in order): RHP_Maxwell.pdf: 44 chapters fo
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook.
 
-Time: documents 0.3 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,11,360 bytes).
+Time: documents 0.3 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,11,349 bytes).
 
 ### Investment Committee note: Maxwell Engineering Solutions Limited IPO: gaps filled by checked AI readings
 
@@ -751,9 +751,9 @@ Time: documents 0.3 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 51 of 68 | 0 | 0 | 0 | 17 |
 | With the checked readings accepted | 51 of 68 | 0 | 0 | 0 | 17 |
 
-Gaps searched: 113 (41 critical, 72 others the note uses); 16 of them have a value in the answer key. Planned: 29 first requests carrying 298 pages. Estimated cost on Claude Opus 5.5 at list prices: US$4.84 for the first requests, at most US$8.41 if every value were asked again.
+Gaps searched: 113 (41 critical, 72 others the note uses); 16 of them have a value in the answer key. Planned: 29 first requests carrying 298 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$4.84 for the first requests, about US$8.40 if every value were asked again.
 
-Requests sent: 50 (29 first, 21 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.3 s.
+Requests sent: 50 (29 first, 21 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
 
 Readings: 0 passed every check and were accepted, 16 failed a check and stay exceptions with the answer shown, 97 not found.
 
@@ -820,7 +820,7 @@ Document health: Prospectus chapters (in order): Swara Baby Products Limited_RHP
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,20,662 bytes).
+Time: documents 0.6 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,20,632 bytes).
 
 ### Investment Committee note: Swara Baby Products Limited IPO: gaps filled by checked AI readings
 
@@ -829,9 +829,9 @@ Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 58 of 71 | 0 | 0 | 0 | 13 |
 | With the checked readings accepted | 58 of 71 | 0 | 0 | 0 | 13 |
 
-Gaps searched: 97 (34 critical, 63 others the note uses); 13 of them have a value in the answer key. Planned: 19 first requests carrying 202 pages. Estimated cost on Claude Opus 5.5 at list prices: US$2.81 for the first requests, at most US$6.00 if every value were asked again.
+Gaps searched: 97 (34 critical, 63 others the note uses); 13 of them have a value in the answer key. Planned: 19 first requests carrying 202 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$2.81 for the first requests, about US$6.00 if every value were asked again.
 
-Requests sent: 35 (19 first, 16 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 35 (19 first, 16 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 11 failed a check and stay exceptions with the answer shown, 86 not found.
 
@@ -845,8 +845,8 @@ Readings: 0 passed every check and were accepted, 11 failed a check and stay exc
 | fin.totalAssets@FY2026 | critical | turned away, and wrong | 10023130000 | 13681970000 | p.361 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@3M2026-06 | critical | turned away, and wrong | 13681970000 | 14371540000 | p.361 | 2 | Period: the figure stands in the column for FY2026, not 3 months to Jun 2026 |
 | fin.totalEquity@FY2026 | critical | turned away, and wrong | 3999220000 | 5532150000 | p.361 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent | - | 2290100000 | p.361 | 2 | - |
-| fin.stBorrowings@FY2026 | critical | not found: its page was not sent | - | 2140510000 | p.361 | 2 | - |
+| fin.ltBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 2290100000 | p.361 | 2 | - |
+| fin.stBorrowings@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 2140510000 | p.361 | 2 | - |
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 2234740000 | 2350980000 | p.361 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 1049100000 | 1366920000 | p.361 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 100000 | 12730000 | p.361 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
@@ -890,7 +890,7 @@ Document health: Prospectus chapters (in order): tonbo_rhp.pdf: 43 chapters foun
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Policy breach in R6 (clause 5.1): the proposal needs IC exception approval or a change in amount.
 
-Time: documents 0.4 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,36,112 bytes).
+Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,36,104 bytes).
 
 ### Investment Committee note: Tonbo Imaging India Limited IPO: gaps filled by checked AI readings
 
@@ -899,9 +899,9 @@ Time: documents 0.4 s (parse cache), engine 0.01 s, six output files 0.2 s (6 fi
 | Engine alone | 84 of 102 | 0 | 0 | 0 | 18 |
 | With the checked readings accepted | 84 of 102 | 0 | 0 | 0 | 18 |
 
-Gaps searched: 98 (37 critical, 61 others the note uses); 17 of them have a value in the answer key. Planned: 18 first requests carrying 207 pages. Estimated cost on Claude Opus 5.5 at list prices: US$2.62 for the first requests, at most US$5.33 if every value were asked again.
+Gaps searched: 98 (37 critical, 61 others the note uses); 17 of them have a value in the answer key. Planned: 18 first requests carrying 207 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$2.62 for the first requests, about US$5.30 if every value were asked again.
 
-Requests sent: 32 (18 first, 14 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
+Requests sent: 32 (18 first, 14 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.5 s.
 
 Readings: 0 passed every check and were accepted, 16 failed a check and stay exceptions with the answer shown, 82 not found.
 
@@ -916,7 +916,7 @@ Readings: 0 passed every check and were accepted, 16 failed a check and stay exc
 | fin.totalAssets@3M2026-06 | critical | turned away, and wrong | 7824980000 | 7828650000 | p.92 | 2 | Period: the figure stands in the column for FY2026, not 3 months to Jun 2026 |
 | fin.totalEquity@FY2024 | critical | turned away, and wrong | 4901380000 | 2301300000 | p.92 | 2 | Period: the figure stands in the column for FY2025, not FY2024 |
 | fin.totalEquity@FY2026 | critical | turned away, and wrong | 4901380000 | 5531590000 | p.92 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| fin.ltBorrowings@FY2024 | critical | not found, though its page was sent | - | 152720000 | p.92 | 2 | - |
+| fin.ltBorrowings@FY2024 | critical | not answered: its row has one figure | - | 152720000 | p.92 | 2 | - |
 | fin.stBorrowings@FY2026 | critical | turned away, and wrong | 781350000 | 1160640000 | p.92 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cfo@FY2024 | critical | turned away, and wrong | 1361190000 | 783330000 | p.95 | 2 | Period: the figure stands in the column for FY2025, not FY2024 |
 | fin.cfo@FY2025 | critical | turned away, and wrong | -783330000 | -1361190000 | p.95 | 2 | Period: the figure stands in the column for FY2024, not FY2025 |
@@ -960,7 +960,7 @@ Document health: Prospectus chapters (to check): RHP.pdf: 42 chapters found (con
 
 Policy outcome (synthetic policy and exposure samples): Indicative only, for the Investment Committee: Conclusion withheld until resolved: Mandatory checks in manual review: R1 Issuer credit rating and outlook; R6 Industry and business group IPO limit; R8 Single issuer IPO limit; R9 Annual IPO investment limit; R10 Direct capital market exposure limit; R11 Aggregate capital market exposure limit.
 
-Time: documents 0.4 s (parse cache), engine 0.00 s, six output files 0.1 s (6 files, 5,00,616 bytes).
+Time: documents 0.5 s (parse cache), engine 0.01 s, six output files 0.2 s (6 files, 5,00,617 bytes).
 
 ### Investment Committee note: Watrana Rentals Limited IPO: gaps filled by checked AI readings
 
@@ -969,9 +969,9 @@ Time: documents 0.4 s (parse cache), engine 0.00 s, six output files 0.1 s (6 fi
 | Engine alone | 58 of 72 | 0 | 0 | 0 | 14 |
 | With the checked readings accepted | 58 of 72 | 0 | 0 | 0 | 14 |
 
-Gaps searched: 111 (39 critical, 72 others the note uses); 14 of them have a value in the answer key. Planned: 32 first requests carrying 331 pages. Estimated cost on Claude Opus 5.5 at list prices: US$4.87 for the first requests, at most US$8.74 if every value were asked again.
+Gaps searched: 111 (39 critical, 72 others the note uses); 14 of them have a value in the answer key. Planned: 32 first requests carrying 331 pages. Estimated cost on Claude Opus 5.5 at list prices: about US$4.87 for the first requests, about US$8.74 if every value were asked again.
 
-Requests sent: 56 (32 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.3 s.
+Requests sent: 56 (32 first, 24 asked again with the pages of the whole chapter). The stand-in reader costs nothing; its token counts are not a model's and are not reported. Time 0.4 s.
 
 Readings: 0 passed every check and were accepted, 12 failed a check and stay exceptions with the answer shown, 99 not found.
 
@@ -984,11 +984,11 @@ Readings: 0 passed every check and were accepted, 12 failed a check and stay exc
 | fin.pbt@FY2026 | critical | turned away, and wrong | 328468000 | 391795000 | p.226 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@FY2026 | critical | turned away, and wrong | 2018215000 | 2870667000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.totalAssets@3M2026-06 | critical | turned away, and wrong | 2870667000 | 3017140000 | p.225 | 2 | Period: the figure stands in the column for FY2026, not 3 months to Jun 2026 |
-| fin.totalEquity@FY2026 | critical | not found: its page was not sent | - | 855537000 | p.225 | 2 | - |
+| fin.totalEquity@FY2026 | critical | not found: its page was not sent, but another page that was sent prints the value | - | 855537000 | p.225 | 2 | - |
 | fin.ltBorrowings@FY2026 | critical | turned away, and wrong | 601896000 | 631771000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.stBorrowings@FY2026 | critical | turned away, and wrong | 499539000 | 1009059000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.inventories@FY2026 | non-critical | turned away, and wrong | 16438000 | 26232000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.tradeReceivables@FY2026 | non-critical | turned away, and wrong | 358486000 | 380188000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
 | fin.cash@FY2026 | non-critical | turned away, and wrong | 6883000 | 23182000 | p.225 | 2 | Period: the figure stands in the column for FY2025, not FY2026 |
-| anchor.investorCount | non-critical | not found, though its page was sent | - | 8 | p.2 | 2 | - |
+| anchor.investorCount | non-critical | not found: its page was sent, but does not print the value | - | 8 | p.2 | 2 | - |
 

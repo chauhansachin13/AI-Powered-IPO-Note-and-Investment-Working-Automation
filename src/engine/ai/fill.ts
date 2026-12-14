@@ -7,10 +7,17 @@
 //   requests   fields whose pages overlap are asked together; several requests run at one time
 //   checks     every answer goes through the checks of the one-field lookup, and for a field with
 //              a period, the period check (periodCheck.ts)
-//   retry      a field that was not found, or whose answer failed a check, is asked once more with
-//              the pages of its whole chapter and the next pages of the search
-//   cost       the spend is counted from the token counts of the replies; no request is sent once
-//              the next one could take the run past the limit
+//   retry      a field that was not found, whose answer failed a check, or whose request failed on
+//              an error that may pass, is asked once more with the best pages of its chapter and
+//              the next pages of the search
+//   errors     an error that will repeat on every request stops the run (a key or model refused,
+//              the service out of reach, the same refusal of the request twice in a row)
+//   cost       the spend is counted from the token counts of the replies, a billed reply that gave
+//              no answer included; every request in flight is counted at its estimated input and
+//              its full output limit, so no request is sent that could take the run past the limit.
+//              A request that does not fit waits for those in flight to end (their replies usually
+//              cost far less); the run stops at the limit only when nothing is in flight and the
+//              next request still does not fit
 //
 // Nothing here changes the case. A reading that passed every check is a suggestion for a person
 // to accept; one that failed stays with its field's exception, with the model's answer shown.
@@ -18,8 +25,9 @@
 import type { AiReading, Citation, FieldRecord, ReviewEvent, ReviewEventType } from '../types';
 import { templateFor } from '../note/templates';
 import { AccessIndex, type AccessSource } from '../security/access';
-import { type AiCall, AiError } from './claude';
+import { type AiCall, AiError, type AiErrorKind, MAX_OUTPUT_TOKENS } from './claude';
 import type { CorpusPage } from './corpus';
+import { type Hit, fuseRanks } from './search';
 import { type CaseCorpus, type FindResult, type PageHit, type SectionRef, findPages, findValues, findable, inPlace, rankPages, sectionFor } from './tasks';
 
 /** What a gap-filling run needs of the case: its fields, the note that uses them, and what levels them. */
@@ -39,6 +47,15 @@ export function gapFields(c: FillCase): FieldRecord[] {
   return [...open.filter((f) => f.mandatory === 'critical'), ...open.filter((f) => f.mandatory === 'non-critical' && used.has(f.id))];
 }
 
+/**
+ * The values a new run asks for: the gaps, less those whose checked reading still waits for a
+ * person (asked again, the model would only read them again). The count, the plan and the run of
+ * "Fill gaps with AI" all use this list.
+ */
+export function fieldsToAsk(c: FillCase): FieldRecord[] {
+  return gapFields(c).filter((f) => !hasCheckedReading(f));
+}
+
 export interface GapRequest {
   attempt: 1 | 2;
   fields: FieldRecord[];
@@ -53,13 +70,16 @@ export interface PlanOptions {
   maxFields?: number;
   /** pages sent in one first-attempt request, at most */
   maxPages?: number;
-  /** pages of the field's chapter sent on the retry, at most */
+  /** pages of the chapter sent in one retry request, at most: the best for all the fields it asks */
   retrySectionPages?: number;
-  /** pages of the search added to them on the retry */
+  /** pages of the search added to them on the retry, for each field */
   retryNextPages?: number;
+  /** pages sent in one retry request, at most, unless one field alone needs more */
+  retryMaxPages?: number;
 }
 
-const PLAN: Required<PlanOptions> = { k: 6, maxFields: 8, maxPages: 14, retrySectionPages: 24, retryNextPages: 6 };
+/** A retry request has room for the best pages of the chapter and the next pages of four fields. */
+const PLAN: Required<PlanOptions> = { k: 6, maxFields: 8, maxPages: 14, retrySectionPages: 24, retryNextPages: 6, retryMaxPages: 24 + 4 * 6 };
 
 const siblingsOf = (f: FieldRecord, fields: Record<string, FieldRecord>) => Object.values(fields).filter((x) => x.fieldKey === f.fieldKey && x.id !== f.id);
 
@@ -71,7 +91,6 @@ interface Open {
   pages: CorpusPage[];
   hits: PageHit[];
   groupable: boolean;
-  key?: string;
 }
 
 function addPages(g: Open, pages: CorpusPage[], hits: PageHit[]) {
@@ -112,38 +131,56 @@ export function planRequests(corpus: CaseCorpus, gaps: FieldRecord[], fields: Re
 }
 
 /**
- * The retry of the fields that were not found or failed a check: the pages of the field's whole
- * chapter (the best-ranked of them when the chapter is longer than the limit, in page order), then
- * the next pages of the search that the first request did not send. Fields with the same chapter
- * are asked together.
+ * The retry of the fields that were not found, failed a check, or whose request failed on an error
+ * that may pass. A request carries the pages of its fields' chapter (the whole chapter, or when it
+ * is longer than retrySectionPages its best pages for all the request's fields at once, by their
+ * rankings fused), in page order, then for each field the next pages of its search that `sent`
+ * does not hold for it. Fields of the same chapter are asked together while the request stays
+ * within retryMaxPages pages; a field that would take it past that starts a request of its own.
  */
 export function planRetry(corpus: CaseCorpus, again: FieldRecord[], fields: Record<string, FieldRecord>, sent: Map<string, CorpusPage[]>, o: PlanOptions = {}): GapRequest[] {
   const opt = { ...PLAN, ...o };
-  const open: Open[] = [];
-  for (const f of again) {
-    const ranked = rankPages(corpus, f);
-    const place = new Map(ranked.map((h, i) => [corpus.pages[h.i], i]));
-    const sec: SectionRef | null = sectionFor(corpus, f, fields);
+  type Member = { f: FieldRecord; ranked: Hit[]; sec: SectionRef | null };
+  const pagesOf = (members: Member[]): CorpusPage[] => {
+    const sec = members[0].sec;
     let chapter = sec ? corpus.pages.filter(inPlace(sec)) : [];
     if (chapter.length > opt.retrySectionPages) {
+      const place = new Map(fuseRanks(members.map((m) => m.ranked)).map((h, i) => [corpus.pages[h.i], i]));
       const best = [...chapter].sort((a, b) => (place.get(a) ?? Infinity) - (place.get(b) ?? Infinity)).slice(0, opt.retrySectionPages);
       chapter = chapter.filter((p) => best.includes(p));
     }
-    const before = sent.get(f.id) ?? [];
-    const next = ranked.map((h) => corpus.pages[h.i]).filter((p) => !chapter.includes(p) && !before.includes(p)).slice(0, opt.retryNextPages);
-    const pages = [...chapter, ...next];
-    if (!pages.length) continue;
-    const hits = pages.map((p) => ({ docId: p.docId, page: p.page, score: 0 }));
-    const key = `${sec ? `${sec.docId}|${sec.section ?? ''}` : '-'}`;
-    let g = groupable(f) && sec ? open.find((x) => x.groupable && x.key === key && x.fields.length < opt.maxFields) : undefined;
-    if (!g) {
-      g = { fields: [], pages: [], hits: [], groupable: groupable(f), key };
-      open.push(g);
+    const next: CorpusPage[] = [];
+    for (const m of members) {
+      const before = sent.get(m.f.id) ?? [];
+      const own = m.ranked.map((h) => corpus.pages[h.i]).filter((p) => !chapter.includes(p) && !before.includes(p)).slice(0, opt.retryNextPages);
+      for (const p of own) if (!next.includes(p)) next.push(p);
     }
-    g.fields.push(f);
-    addPages(g, pages, hits);
+    return [...chapter, ...next];
+  };
+  const open: { key: string; groupable: boolean; members: Member[]; pages: CorpusPage[] }[] = [];
+  for (const f of again) {
+    const sec: SectionRef | null = sectionFor(corpus, f, fields);
+    const m: Member = { f, ranked: rankPages(corpus, f), sec };
+    const alone = pagesOf([m]);
+    if (!alone.length) continue;
+    const key = sec ? `${sec.docId}|${sec.section ?? ''}` : '-';
+    const joins = groupable(f) && !!sec;
+    let into: { g: (typeof open)[number]; pages: CorpusPage[] } | undefined;
+    if (joins)
+      for (const g of open) {
+        if (!g.groupable || g.key !== key || g.members.length >= opt.maxFields) continue;
+        const pages = pagesOf([...g.members, m]);
+        if (pages.length <= opt.retryMaxPages) {
+          into = { g, pages };
+          break;
+        }
+      }
+    if (into) {
+      into.g.members.push(m);
+      into.g.pages = into.pages;
+    } else open.push({ key, groupable: joins, members: [m], pages: alone });
   }
-  return open.map((g) => ({ attempt: 2 as const, fields: g.fields, pages: g.pages, hits: g.hits }));
+  return open.map((g) => ({ attempt: 2 as const, fields: g.members.map((m) => m.f), pages: g.pages, hits: g.pages.map((p) => ({ docId: p.docId, page: p.page, score: 0 })) }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -158,14 +195,24 @@ export function costUsd(usage: { inputTokens: number; outputTokens: number }, pr
 }
 
 /**
- * What a request may use, before it is sent: its pages and question at three characters a token
- * (tables of figures take more tokens than prose), and room for the answer and the model's
- * thinking. It is used for the plan shown before a run and for the cost limit, never for the
- * spend reported after it, which comes from the token counts of the replies.
+ * What a request is likely to use, before it is sent: its pages and question at three characters
+ * a token (tables of figures take more tokens than prose), and room for the answer and some of the
+ * model's thinking. It is the estimate of the plan shown before a run, an estimate and not a bound:
+ * a reply may think up to its full output limit. The cost limit counts a request in flight at
+ * reservedTokens, and the spend reported comes from the token counts of the replies.
  */
 export function estimateTokens(r: Pick<GapRequest, 'fields' | 'pages'>): { inputTokens: number; outputTokens: number } {
   const chars = r.pages.reduce((a, p) => a + p.text.length + 120, 0) + 900 + r.fields.length * 260;
   return { inputTokens: Math.ceil(chars / 3), outputTokens: 2000 + 400 * r.fields.length };
+}
+
+/**
+ * What the cost limit counts a request at until its reply comes: its estimated input, and the
+ * full output it is sent with (MAX_OUTPUT_TOKENS, the model's thinking included), since a reply
+ * may use all of it.
+ */
+export function reservedTokens(r: Pick<GapRequest, 'fields' | 'pages'>): { inputTokens: number; outputTokens: number } {
+  return { inputTokens: estimateTokens(r).inputTokens, outputTokens: MAX_OUTPUT_TOKENS };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -181,6 +228,10 @@ export interface FillReading {
   result: FindResult | null;
   /** requests this field was part of */
   attempts: number;
+  /** requests the model answered for this field (one that failed is not counted) */
+  answered: number;
+  /** the pages of the requests the model answered for this field, each once: the pages it read for it */
+  pages: { docId: string; page: number }[];
   /** why it was not asked, or the error of its request */
   note?: string;
 }
@@ -192,6 +243,9 @@ export interface FillProgress {
   checked: number;
   failedCheck: number;
   notFound: number;
+  /** fields whose request failed (outcome 'error'), and the error of the first of them */
+  errors: number;
+  firstError?: string;
   inputTokens: number;
   outputTokens: number;
   /** spend so far by the token counts of the replies; null when the model's price is not known */
@@ -213,11 +267,11 @@ export interface FillRun {
 export interface FillOptions extends PlanOptions {
   /** requests in flight at one time (default 4) */
   parallel?: number;
-  /** no request is sent once the spend so far plus the estimate of the requests in flight and the next one passes this (US$) */
+  /** no request is sent once the spend so far plus what the requests in flight and the next one are counted at (reservedTokens) passes this (US$) */
   costLimitUsd?: number | null;
   /** US$ per million tokens (input, output); without it the spend is not known and the limit cannot apply */
   price?: [number, number] | null;
-  /** the fields to look for; the case's gaps (gapFields) when not given */
+  /** the fields to look for; when not given, the case's gaps with no checked reading waiting (fieldsToAsk) */
   fields?: FieldRecord[];
   retry?: boolean;
   signal?: AbortSignal;
@@ -226,28 +280,46 @@ export interface FillOptions extends PlanOptions {
 }
 
 /** Errors that will repeat on every request: the run stops at the first. */
-const FATAL = new Set(['no-key', 'auth', 'permission', 'not-found']);
+const FATAL = new Set<AiErrorKind>(['no-key', 'auth', 'permission', 'not-found']);
+/** The service out of reach: the run stops when no request has been answered yet, or at the second in a row. */
+const OUT_OF_REACH = new Set<AiErrorKind>(['connection', 'timeout']);
+/** Errors that may pass: the fields of a request that failed on one are asked once more, on the retry. */
+const MAY_PASS = new Set<AiErrorKind>(['rate-limit', 'server', 'connection', 'timeout']);
 
 const outcomeOf = (r: FindResult): ReadingOutcome => (r.verified ? 'checked' : r.found ? 'failed-check' : 'not-found');
 
 export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o: FillOptions = {}): Promise<FillRun> {
   const now = o.now ?? (() => Date.now());
   const t0 = now();
-  const gaps = o.fields ?? gapFields(c);
+  const gaps = o.fields ?? fieldsToAsk(c);
   const price = o.price ?? null;
   const limit = price && o.costLimitUsd != null ? o.costLimitUsd : null;
-  const readings = new Map<string, FillReading>(gaps.map((f) => [f.id, { fieldId: f.id, outcome: 'not-asked' as ReadingOutcome, result: null, attempts: 0 }]));
-  const sent = new Map<string, CorpusPage[]>();
+  const readings = new Map<string, FillReading>(gaps.map((f) => [f.id, { fieldId: f.id, outcome: 'not-asked' as ReadingOutcome, result: null, attempts: 0, answered: 0, pages: [] }]));
+  // the pages of the requests the model answered, for each field: what the retry does not send again
+  const read = new Map<string, CorpusPage[]>();
+  // fields whose request failed on an error that may pass
+  const mayPass = new Set<string>();
   const requests: FillRun['requests'] = [];
-  const progress: FillProgress = { fields: gaps.length, requestsPlanned: 0, requestsDone: 0, checked: 0, failedCheck: 0, notFound: 0, inputTokens: 0, outputTokens: 0, costUsd: price ? 0 : null, elapsedMs: 0, stopped: null };
+  const progress: FillProgress = { fields: gaps.length, requestsPlanned: 0, requestsDone: 0, checked: 0, failedCheck: 0, notFound: 0, errors: 0, inputTokens: 0, outputTokens: 0, costUsd: price ? 0 : null, elapsedMs: 0, stopped: null };
   let model: string | null = null;
-  let inFlight = 0; // estimated US$ of the requests sent and not yet answered
+  let inFlight = 0; // US$ the requests sent and not yet answered are counted at
+  let sending = 0; // requests sent and not yet answered
+  // the workers waiting for a request in flight to end, before they check the cost limit again
+  let waiting: (() => void)[] = [];
+  const settled = () => new Promise<void>((ok) => waiting.push(ok));
+  let answered = 0; // requests answered so far
+  let outOfReach = 0; // requests in a row that could not reach the service
+  let refusal: string | null = null; // the refusal of the last request, when the service refused it as asked
 
   const tally = () => {
     const all = [...readings.values()];
     progress.checked = all.filter((r) => r.outcome === 'checked').length;
     progress.failedCheck = all.filter((r) => r.outcome === 'failed-check').length;
     progress.notFound = all.filter((r) => r.outcome === 'not-found').length;
+    const errors = all.filter((r) => r.outcome === 'error');
+    progress.errors = errors.length;
+    if (errors.length) progress.firstError = errors[0].note ?? 'The request failed';
+    else delete progress.firstError;
     progress.costUsd = costUsd(progress, price);
     progress.elapsedMs = now() - t0;
     o.onProgress?.({ ...progress });
@@ -267,23 +339,45 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
         if (progress.stopped || next >= plan.length) return;
         if (o.signal?.aborted) return stop('stopped');
         const r = plan[next];
-        const est = costUsd(estimateTokens(r), price) ?? 0;
-        if (limit !== null && (progress.costUsd ?? 0) + inFlight + est > limit) return stop('cost-limit', `The cost limit of US$${limit.toFixed(2)} would be passed by the next request`);
-        next++;
-        inFlight += est;
-        const started = now();
-        for (const f of r.fields) {
-          const rd = readings.get(f.id)!;
-          rd.attempts++;
-          sent.set(f.id, [...(sent.get(f.id) ?? []), ...r.pages]);
+        const reserve = costUsd(reservedTokens(r), price) ?? 0;
+        if (limit !== null && (progress.costUsd ?? 0) + inFlight + reserve > limit) {
+          // what a request in flight is counted at is freed when it ends, and its reply usually costs
+          // far less: wait for it, and stop only when nothing is in flight and the next one still does not fit
+          if (sending > 0) {
+            await settled();
+            continue;
+          }
+          return stop('cost-limit', `The cost limit of US$${limit.toFixed(2)} could be passed by the next request`);
         }
+        next++;
+        inFlight += reserve;
+        sending++;
+        const started = now();
+        for (const f of r.fields) readings.get(f.id)!.attempts++;
+        // the tokens of this request: from its reply, or from its error when the service billed it
+        let usage = { inputTokens: 0, outputTokens: 0 };
+        const counted: AiCall = async (req) => {
+          try {
+            const reply = await call(req);
+            usage = reply.usage;
+            model = reply.model ?? model;
+            return reply;
+          } catch (e) {
+            if (e instanceof AiError && e.usage) usage = e.usage;
+            throw e;
+          }
+        };
         try {
-          const out = await findValues(corpus, r.pages, r.hits, r.fields, call, { signal: o.signal });
-          const usage = out[0]?.usage ?? { inputTokens: 0, outputTokens: 0 };
-          model = out[0]?.model ?? model;
-          progress.inputTokens += usage.inputTokens;
-          progress.outputTokens += usage.outputTokens;
+          const out = await findValues(corpus, r.pages, r.hits, r.fields, counted, { signal: o.signal });
           requests.push({ attempt: r.attempt, fieldIds: r.fields.map((f) => f.id), pages: r.hits, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ms: now() - started });
+          answered++;
+          outOfReach = 0;
+          refusal = null;
+          for (const f of r.fields) {
+            readings.get(f.id)!.answered++;
+            const list = read.get(f.id) ?? read.set(f.id, []).get(f.id)!;
+            for (const p of r.pages) if (!list.includes(p)) list.push(p);
+          }
           for (const res of out) {
             const rd = readings.get(res.fieldId)!;
             const outcome = outcomeOf(res);
@@ -296,19 +390,39 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
           }
         } catch (e) {
           const err = e instanceof AiError ? e : new AiError('other', String((e as Error)?.message ?? e));
-          requests.push({ attempt: r.attempt, fieldIds: r.fields.map((f) => f.id), pages: r.hits, inputTokens: 0, outputTokens: 0, ms: now() - started, error: err.message });
+          requests.push({ attempt: r.attempt, fieldIds: r.fields.map((f) => f.id), pages: r.hits, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ms: now() - started, error: err.message });
           for (const f of r.fields) {
             const rd = readings.get(f.id)!;
             if (rd.result) continue;
             rd.outcome = err.kind === 'aborted' ? 'not-asked' : 'error';
             rd.note = err.message;
+            if (MAY_PASS.has(err.kind)) mayPass.add(f.id);
+            else mayPass.delete(f.id);
           }
           if (err.kind === 'aborted') stop('stopped');
           else if (FATAL.has(err.kind)) stop('error', err.message);
+          else if (OUT_OF_REACH.has(err.kind)) {
+            // the client has already tried this request three times
+            outOfReach++;
+            refusal = null;
+            if (!answered || outOfReach >= 2) stop('error', err.message);
+          } else {
+            outOfReach = 0;
+            // the same refusal of two requests in a row is a refusal of every request (a setting the service does not take)
+            if (err.kind === 'bad-request' && refusal === err.message) stop('error', err.message);
+            refusal = err.kind === 'bad-request' ? err.message : null;
+          }
         } finally {
-          inFlight -= est;
+          inFlight -= reserve;
+          sending--;
+          progress.inputTokens += usage.inputTokens;
+          progress.outputTokens += usage.outputTokens;
           progress.requestsDone++;
           tally();
+          // the workers waiting at the cost limit check it again
+          const wake = waiting;
+          waiting = [];
+          for (const ok of wake) ok();
         }
       }
     };
@@ -319,10 +433,14 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
   for (const f of first.noPages) readings.get(f.id)!.note = 'No public page matches this field';
   await run(first.requests);
   if (o.retry !== false && !progress.stopped) {
-    const again = gaps.filter((f) => ['not-found', 'failed-check'].includes(readings.get(f.id)!.outcome));
-    await run(planRetry(corpus, again, c.fields, sent, o));
+    const again = gaps.filter((f) => {
+      const rd = readings.get(f.id)!;
+      return rd.outcome === 'not-found' || rd.outcome === 'failed-check' || (rd.outcome === 'error' && mayPass.has(f.id));
+    });
+    await run(planRetry(corpus, again, c.fields, read, o));
   }
   if (progress.stopped) for (const rd of readings.values()) if (rd.outcome === 'not-asked' && !rd.note) rd.note = progress.stopped === 'cost-limit' ? 'Not asked: the cost limit was reached' : progress.stopped === 'stopped' ? 'Not asked: the run was stopped' : `Not asked: ${progress.message ?? 'the run ended on an error'}`;
+  for (const rd of readings.values()) rd.pages = (read.get(rd.fieldId) ?? []).map((p) => ({ docId: p.docId, page: p.page }));
   tally();
   return { at: new Date().toISOString(), model, readings: gaps.map((f) => readings.get(f.id)!), progress: { ...progress }, requests };
 }
@@ -335,8 +453,10 @@ type EventFields = Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | '
 
 /**
  * A reading as the case record keeps it. The citation is the passage the value was traced to (the
- * checks put it first): its document, page, quoted words and place on the page. A field that was
- * not asked, or whose request failed, leaves no reading.
+ * checks put it first): its document, page, quoted words and place on the page. The pages are every
+ * page the model read for the field, each once, and the attempts the requests it answered for it:
+ * a request that failed sent nothing the model read. A field that was not asked, or whose requests
+ * all failed, leaves no reading.
  */
 export function toAiReading(corpus: CaseCorpus, f: FieldRecord, rd: FillReading): Omit<AiReading, 'eventId' | 'at'> | null {
   const r = rd.result;
@@ -358,8 +478,8 @@ export function toAiReading(corpus: CaseCorpus, f: FieldRecord, rd: FillReading)
     scale: r.scale,
     checks: r.checks,
     citation: rd.outcome === 'not-found' ? null : citation,
-    pages: r.pages.map((p) => ({ docId: p.docId, page: p.page })),
-    attempts: rd.attempts,
+    pages: rd.pages.map((p) => ({ docId: p.docId, page: p.page })),
+    attempts: rd.answered,
   };
 }
 
@@ -368,11 +488,14 @@ export function readingsEvent(corpus: CaseCorpus, c: Pick<FillCase, 'fields'>, r
   const readings = run.readings.map((rd) => (c.fields[rd.fieldId] ? toAiReading(corpus, c.fields[rd.fieldId], rd) : null)).filter((x): x is Omit<AiReading, 'eventId' | 'at'> => !!x);
   const p = run.progress;
   const count = (o: AiReading['outcome']) => readings.filter((r) => r.outcome === o).length;
+  // a value whose request failed was asked: it is not counted as not asked
+  const failed = run.readings.filter((rd) => rd.outcome === 'error');
+  const notAsked = p.fields - readings.length - failed.length;
   return {
     type: 'ai-readings-recorded',
     fields: {
       target: { kind: 'case', id: caseId },
-      reason: `AI search for ${p.fields} missing value${p.fields === 1 ? '' : 's'}: ${count('checked')} read and checked, ${count('failed-check')} failed a check, ${count('not-found')} not found${p.fields - readings.length ? `, ${p.fields - readings.length} not asked` : ''}${p.stopped ? ` (stopped: ${p.stopped === 'cost-limit' ? 'cost limit' : p.stopped})` : ''}`,
+      reason: `AI search for ${p.fields} missing value${p.fields === 1 ? '' : 's'}: ${count('checked')} read and checked, ${count('failed-check')} failed a check, ${count('not-found')} not found${failed.length ? `, ${failed.length} not read: the request failed (${failed[0].note ?? 'error'})` : ''}${notAsked ? `, ${notAsked} not asked` : ''}${p.stopped ? ` (stopped: ${p.stopped === 'cost-limit' ? 'cost limit' : p.stopped})` : ''}`,
       payload: {
         ai: { model: run.model, task: 'fill-gaps' },
         readings,

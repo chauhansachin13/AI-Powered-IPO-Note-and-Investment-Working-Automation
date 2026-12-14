@@ -2,14 +2,15 @@
 // file plus events recorded in this browser), the signed-in demo user, and the pipeline result
 // recomputed from the events. Every review action is an event; nothing edits a value in place.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CaseData, CaseResult } from '../engine/pipeline';
 import { runCase } from '../engine/pipeline';
 import type { ReviewEvent, ReviewEventType, User } from '../engine/types';
-import { DEMO_USERS, can, makeEvent } from '../engine/review/events';
-import { recordedOnEarlierCopy, sealEvents, verifyStoredChain, type StoredChainCheck } from '../engine/output/audit';
+import { DEMO_USERS, can } from '../engine/review/events';
+import { recordedOnEarlierCopy, verifyStoredChain, type StoredChainCheck } from '../engine/output/audit';
 import { clearEvents, getCase, getFile, loadEvents, saveEvents } from './store';
 import { ensurePlatform } from './platform';
+import { EventRecorder, type EventItem, type Recorded, type RecorderNow } from './recorder';
 
 export type CaseRef = { kind: 'reference'; slug: string } | { kind: 'local'; caseId: string };
 
@@ -49,7 +50,12 @@ export interface Workspace {
   can: (t: ReviewEventType) => boolean;
   record: (type: ReviewEventType, fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>>) => Promise<ReviewEvent | null>;
   /** several events recorded together, in the order given (all of them or none): accepting a set of AI readings with one reason */
-  recordMany: (items: { type: ReviewEventType; fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>> }[]) => Promise<ReviewEvent[] | null>;
+  recordMany: (items: EventItem[]) => Promise<ReviewEvent[] | null>;
+  /**
+   * Events recorded as the given person, and only while that person is signed in: the record of
+   * work that ends long after it started (a "Fill gaps with AI" run). Says why when nothing was recorded.
+   */
+  recordAs: (as: User, items: EventItem[]) => Promise<Recorded>;
   reset: () => Promise<void>;
   fileUrl: (docId: string) => Promise<string | null>;
   openSource: (docId: string, page: number | null, opts?: { bbox?: [number, number, number, number] | null; excerpt?: string; locator?: string; rawText?: string }) => void;
@@ -81,12 +87,17 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
   const [error, setError] = useState<string | null>(null);
   const [asOfVersion, setAsOfVersion] = useState<number | null>(null);
   const [viewer, setViewer] = useState<ViewerTarget | null>(null);
+  // Events are recorded one call after another, each on the log the calls before it left (not on the
+  // log of the last screen update), and only for the person signed in when the call is carried out.
+  const [recorder, setRecorder] = useState<EventRecorder | null>(null);
+  const now = useRef<RecorderNow>({ user, logBroken: false, earlier: 0 });
   const key = ref.kind === 'reference' ? ref.slug : ref.caseId;
 
   useEffect(() => {
     let alive = true;
     ensurePlatform();
     setData(null);
+    setRecorder(null);
     setError(null);
     setAsOfVersion(null);
     (async () => {
@@ -106,8 +117,20 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
         // created in this browser keeps its own events with it, so there a mismatch is an edit.
         const stale = ref.kind === 'reference' && (await recordedOnEarlierCopy(d.events, ev));
         if (alive) {
+          const local = stale ? [] : ev;
+          const caseId = d.caseId;
+          setRecorder(
+            new EventRecorder(d.events, local, {
+              now: () => now.current,
+              show: (l) => {
+                if (alive) setLocalEvents(l);
+              },
+              save: (l) => saveEvents(caseId, l),
+              clear: () => clearEvents(caseId),
+            }),
+          );
           setData(d);
-          setLocalEvents(stale ? [] : ev);
+          setLocalEvents(local);
           setEarlier(stale ? ev : []);
         }
       } catch (e) {
@@ -140,6 +163,8 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
   }, [data, events]);
   // events recorded before hashes were stored have none to compare; that is reported on the audit screen, not treated as an edit
   const logBroken = chain !== null && !chain.ok && !(chain.brokenAt !== null && chain.unsealed.includes(chain.brokenAt));
+  // what a call to record is checked against when it is carried out, which may be after this render
+  now.current = { user, logBroken, earlier: earlier.length };
   const latest = useMemo(() => (data ? runCase(data, events) : null), [data, events]);
   const result = useMemo(() => {
     if (!data || !latest) return null;
@@ -147,36 +172,34 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     return runCase(data, events.filter((e) => e.version <= asOfVersion));
   }, [data, latest, events, asOfVersion]);
 
+  // Nothing is recorded for a person who is not signed in when the call is carried out, nor while the
+  // log is broken or earlier events are set aside (saving then would overwrite them in storage
+  // without anyone deciding to): see EventRecorder.
+  const recordAs = useCallback<Workspace['recordAs']>(
+    async (as, items) => {
+      if (!recorder) return { ok: false, why: 'the case is not loaded' };
+      if (!items.length) return { ok: false, why: 'there is nothing to record' };
+      return recorder.record(items, as);
+    },
+    [recorder],
+  );
+  // an action of the person signed in on this screen
   const recordMany = useCallback<Workspace['recordMany']>(
     async (items) => {
-      if (!data || !items.length) return null;
-      // saving now would overwrite the set-aside events in storage without anyone deciding to
-      if (items.some((it) => !can(user.role, it.type)) || logBroken || earlier.length) return null;
-      const all = [...events];
-      const fresh: ReviewEvent[] = [];
-      const at = new Date().toISOString();
-      for (const it of items) {
-        const e = makeEvent(all, it.type, user, { at, ...it.fields });
-        all.push(e);
-        fresh.push(e);
-      }
-      const sealed = await sealEvents(events, fresh);
-      const next = [...localEvents, ...sealed];
-      setLocalEvents(next);
-      await saveEvents(data.caseId, next);
-      return sealed;
+      if (!items.length) return null;
+      const r = await recordAs(user, items);
+      return r.ok ? r.events : null;
     },
-    [data, events, localEvents, user, logBroken, earlier],
+    [recordAs, user],
   );
   const record = useCallback<Workspace['record']>(async (type, fields) => (await recordMany([{ type, fields }]))?.[0] ?? null, [recordMany]);
 
   const reset = useCallback(async () => {
-    if (!data) return;
-    await clearEvents(data.caseId);
-    setLocalEvents([]);
+    if (!recorder) return;
+    await recorder.reset();
     setEarlier([]);
     setAsOfVersion(null);
-  }, [data]);
+  }, [recorder]);
 
   const fileUrl = useCallback(
     async (docId: string) => {
@@ -209,6 +232,7 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     can: (t) => asOfVersion === null && !logBroken && !earlier.length && can(user.role, t),
     record,
     recordMany,
+    recordAs,
     reset,
     fileUrl,
     openSource: (docId, page, opts) => setViewer({ docId, page, ...opts }),

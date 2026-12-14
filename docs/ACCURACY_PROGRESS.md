@@ -11,7 +11,7 @@ Cost limit for live language model runs: **US$15 a run**. A live run needs `ANTH
 | WP0 | Rules, gate, baseline, this file | done (13 Dec) | Gate passes; baseline in `docs/accuracy-baseline.json` |
 | WP1 | A section map that cannot fail silently | done (13 Dec) | Bookmarks as a third route, one map from the three routes with the route kept for each chapter, a reader whose chapter is missing reads under a heading of that name or searches the whole document at low confidence, one "Section not found" exception for each such chapter, Document health on Overview and in the holdout report. Numbers under "WP1" below |
 | WP2 | Second readers on SEBI's summary tables | done (14 Dec) | A reader of the summary tables apart from the statement readers; the abridged prospectus is read (751 second readings), the accounting ratios (110) and the shareholding total (6). Thirteen cases: 955 of 960, 0 wrong, 1 disagreement left to a person (Matangi, deliberate). Fallback test without the statement readers: 397 of 581 gold values of the four kinds (319 before) |
-| WP3 | Fill the gaps with checked AI readings | in progress, saved as work in progress on 14 Dec (see "WP3 in progress") | Page search for the lookup is already fused from three searches (`fb68133`) |
+| WP3 | Fill the gaps with checked AI readings | done (14 Dec), live numbers pending (no API key) | Page search for the lookup is already fused from three searches (`fb68133`) |
 | WP4 | A second reading of single-source critical values | todo | Item 4 (verified precision in the holdout report) is done in `abcef5a` |
 | WP5 | A complete IC note on any IPO | todo | Since `abcef5a` a document's own statement that something does not exist (no promoter, no listed peers) fills its fields as not applicable |
 | WP6 | A policy reader for a policy we did not write | todo | |
@@ -210,19 +210,32 @@ Not done here, and why:
 - **14 Dec 2026.** WP3 saved as work in progress at the owner's request (gate passes on the commit; review fixes partly applied) and deployed to Azure and Netlify.
 - **14 Dec 2026.** Outside the work packages, at the owner's request: two methods from published work on document structure tested on the frozen engines of rounds D to F and then built in (`docs/holdout/research-frozen-engines-2026-12-14.md`). Printed page numbers found as a sequence (`pageSequence.ts`): round E's first run 129 to 161 of 223, all nine first runs 419 to 451 of 643, wrong while presented as reliable 8 to 9 (an old defect reached, fixed since). Chapter titles matched to the standard chapter list (`standardChapters.ts`): no score moves on the nine first runs. Gate passes, holdout 853/858 and Tonbo unchanged. Not part of WP3; WP3's review fixes are still uncommitted in the main checkout.
 - **14 Dec 2026.** WP9, the part that needs no people: the new-round checklist (rounds G and H, six IPOs of Nov–Dec 2026, two SME issues on different boards, different lead managers, a scanned anchor letter and a Hindi or regional advertisement; one person writes each answer key, a second checks it on its page) and `scripts/gold-template.ts` with 23 tests. Gate passes, numbers unchanged. The rounds themselves wait for people.
+- **14 Dec 2026.** WP3 done. Review fixes and their second review applied (every confirmed finding fixed with a test that fails on the old code; for the three findings about weak tests, the stronger tests catch the reviewers' broken versions of the code); the three stand-in reports measured again with the same scores; gate passes. Live numbers pending (no API key).
 
-## WP3 in progress (saved on 14 Dec 2026, review fixes being applied)
+## WP3: fill the gaps with checked AI readings (14 Dec 2026)
 
-**State.** The WP3 code is saved as work in progress in this commit, at the owner's request, so that nothing is lost while the review fixes go on. Measured by `node scripts/accuracy-gate.mjs` on exactly this commit: the gate passes, the type check passes, 510 tests pass, and every engine-alone figure is unchanged (Tonbo 102/102, calculations 24/24, issuer figures 44/44, traceability 100% of 323 values, policy 26/26, note sections 93.8%; twelve held-out cases 853 of 858, 0 wrong while presented as reliable).
+**What it does.**
+- *Fill gaps with AI* for a whole case (`src/engine/ai/fill.ts`, `src/app/ai/FillGaps.tsx`): after the engine runs, it collects the missing critical fields, then the non-critical fields the IC note uses.
+- Pages come from the chapter map first (the field's chapter, and the pages where the same field was read for another period), then from the three merged page searches. Only PUBLIC pages are sent.
+- Fields that share pages go in one request where the answer format allows it. Up to 4 requests run at a time (`--ai-parallel`), with progress, time and an estimated cost; a live run stops at the cost limit, counting the requests already in flight.
+- Every earlier check is kept, and a period check is added (`src/engine/ai/periodCheck.ts`): the passage, the column heading over the figure or, failing both, the page must place the figure in the period asked for. A passage with figures of more periods than it names, a part of a year ("H1 FY26") or a period named only by its place ("the previous year") is turned away.
+- A field not found, or an answer that fails a check, is asked once more with the pages of the whole chapter.
+- A checked answer is a suggestion ("AI reading, checked"), never a used value. The analyst accepts the readings one by one, or all at once with one reason recorded with their name. An answer that fails a check stays an exception with the answer shown. After acceptance the case is computed again from its events, so the reconciliation and the cross-checks run again.
+- `npm run holdout -- --ai` scores each case twice: the engine alone, and with the checked readings accepted.
 
-**Independent review (14 Dec).** Four reviewers, each followed by a verifier who tried to refute every finding, read the uncommitted change. 38 findings: 35 confirmed, 3 refuted. The serious ones:
-- the period check let some figures of another period through: a passage that names one year but holds two amounts, years written as "FY26" or "2025-26", a column dated from another table on the page, a table with one column of figures, and page files without cells;
-- in a request for several values, a unit written on its own line was dropped, so an amount in millions came back as rupees and still passed;
-- a recorded reading, not yet accepted, changed the note's exceptions table;
-- a live run compared the cost limit with one case at a time, not with the whole run.
+**Review.** Four reviewers, each followed by a verifier who tried to refute every finding, read the change: 38 findings, 35 confirmed. Every confirmed finding was fixed with a test that fails on the code before the fix, except three that were about weak tests of code that was right: their stronger tests catch the reviewers' deliberately broken versions of the code instead. A second review of the fixes found 9 not fully fixed and 7 new defects; all 16 were fixed the same way. Test files changed or added: `periodCheck`, `fillGaps`, `fillRecord`, `fillRun`, `fillApp`, `findAnswers` and `holdoutAi`. None of them holds a figure of a case (leak check: 0).
 
-The fixes are applied group by group, each with a test that fails on the code before it. In this commit: the period check, the grouped answers and the page descriptions sent to the model (no title or version typed by the analyst), the case record and the note, and the command line. Partly applied: the run itself (request errors, retries, the cost reserve for requests in flight). Still to do: the screen (who records a run, two events recorded at the same moment, models without a list price), then a second review of all the fixes.
+**Numbers (13 cases, 960 hand-checked values, stand-in reader).**
 
-**Stand-in numbers.** The reports `docs/holdout/wp3-ai-stand-in.md`, `docs/holdout/wp3-ai-stand-in-statements-off.md` and `docs/holdout/wp3-ai-wrong-column.md` were measured before the review fixes and will be measured again. Their reader is a stand-in that knows the answer key and answers only from the answer-key page, so they measure the page choice and the checks, and are a lower bound of what a reader that reads every page sent could add; they are not a model's accuracy. Live numbers: pending (no API key at hand).
+| Run | Engine alone | With checked readings accepted | Wrong while presented as reliable | Readings accepted: right, wrong |
+|---|---|---|---|---|
+| All readers (`docs/holdout/wp3-ai-stand-in.md`) | 955 (99.5%) | 956 (99.6%) | 0 and 0 | 1, 0 |
+| Statement readers switched off (`docs/holdout/wp3-ai-stand-in-statements-off.md`) | 772 (80.4%) | 934 (97.3%) | 2 and 2 | 162, 0 |
+| Same, with a stand-in that answers every value from the wrong column (`docs/holdout/wp3-ai-wrong-column.md`) | 772 (80.4%) | 772 (80.4%) | 2 and 2 | 0, 0 (161 wrong-period answers turned away) |
 
-**Next steps.** Finish the fixes and their second review; run the three stand-in reports again; gate; the final WP3 section of this file; commit; push; deploy.
+- The stand-in is not a model. It knows the answer key and answers only from the page the key names, when that page is among the pages sent. So these runs measure the page choice and the checks, not a model's reading. The second run shows what the gap filling can add when the engine misses a whole kind of table; the third shows that the checks turn away an answer from the wrong period every time it is tried here.
+- The two wrong values in the second and third runs come from the summary-table readers with the statement readers switched off. They are not AI readings.
+- Engine-alone numbers are unchanged by WP3: Tonbo 102/102, calculations 24/24, issuer figures 44/44, traceability 100% of 323 values, policy 26/26, note sections 93.8%; twelve held-out cases 853 of 858, 0 wrong while presented as reliable.
+- **Live numbers: pending.** No API key is at hand. The dry run estimates a live run of the second plan at about US$99.61 at list prices, over the US$15 limit, so it would be run case by case.
+
+**Gate.** `node scripts/accuracy-gate.mjs` passes: type check, 610 tests in 24 files, Tonbo and the twelve held-out cases as above.

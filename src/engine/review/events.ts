@@ -188,10 +188,12 @@ function apply(s: CaseState, e: ReviewEvent): void {
       delete s.accepted[tid];
       const fid = e.payload?.fieldId ? String(e.payload.fieldId) : null;
       if (fid) {
-        // the reading the removed value came from is turned down with it: kept for the record, never offered again
+        // the reading the removed value came from is turned down with it: kept for the record, never
+        // offered again. A value the person changed before recording it was the person's own, not the
+        // reading's: the reading was not accepted, and is offered again
         const ov = s.overrides[fid];
         const rd = s.aiReadings[fid];
-        if (ov?.ai?.readingEventId && rd && rd.eventId === ov.ai.readingEventId) {
+        if (ov?.ai?.readingEventId && rd && rd.eventId === ov.ai.readingEventId && sameValue(ov.value, rd.value)) {
           (s.declinedReadings[fid] ??= []).push({ reading: rd, acceptedBy: ov.by, acceptedAt: ov.at, by, at: e.at, reason: e.reason ?? '', eventId: e.id });
           delete s.aiReadings[fid];
         }

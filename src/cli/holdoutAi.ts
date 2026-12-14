@@ -534,6 +534,40 @@ export async function scoreAi(input: {
   }
 }
 
+/** One case of the summary table: its gold values, its outcome by the engine alone, and its AI step. */
+export interface AiTotalCase {
+  n: number;
+  counts: Record<Outcome, number>;
+  ai: AiScore;
+}
+
+/**
+ * The total rows of the summary table. Every case counts by the engine alone; the total with the
+ * checked readings accepted is taken over the cases that were sent only, with its own number of
+ * gold values, and set against the engine alone on those same cases. A case that was not sent is
+ * scored by the engine alone, so counting it in the total with AI would mix the two.
+ */
+export function aiTotalRows(cases: AiTotalCase[]): string[] {
+  const pct = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) : '0.0');
+  const sum = (list: AiTotalCase[], f: (c: AiTotalCase) => number) => list.reduce((a, c) => a + f(c), 0);
+  const accepted = `${sum(cases, (c) => c.ai.checked)} | ${sum(cases, (c) => c.ai.acceptedRight)}, ${sum(cases, (c) => c.ai.acceptedWrong)}, ${sum(cases, (c) => c.ai.acceptedNoKey)}`;
+  const n = sum(cases, (c) => c.n);
+  const before = (list: AiTotalCase[], k: Outcome) => sum(list, (c) => c.counts[k]);
+  const after = (list: AiTotalCase[], k: Outcome) => sum(list, (c) => c.ai.counts[k]);
+  const sent = cases.filter((c) => !c.ai.skipped);
+  if (sent.length === cases.length)
+    return [`| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${after(cases, 'correct')} (${pct(after(cases, 'correct'), n)}%) | ${before(cases, 'wrong')} and ${after(cases, 'wrong')} | ${before(cases, 'missing')} and ${after(cases, 'missing')} | ${accepted} |`];
+  const notSent = cases.length - sent.length;
+  const L = [
+    `| all | ${n} | ${before(cases, 'correct')} (${pct(before(cases, 'correct'), n)}%) | ${notSent} of ${cases.length} cases not sent${sent.length ? ': the cases sent are totalled in the next row' : ''} | ${before(cases, 'wrong')} (engine alone) | ${before(cases, 'missing')} (engine alone) | ${accepted} |`,
+  ];
+  if (sent.length) {
+    const ns = sum(sent, (c) => c.n);
+    L.push(`| all sent (${sent.length} of ${cases.length} cases) | ${ns} | ${before(sent, 'correct')} (${pct(before(sent, 'correct'), ns)}%) | ${after(sent, 'correct')} (${pct(after(sent, 'correct'), ns)}%) | ${before(sent, 'wrong')} and ${after(sent, 'wrong')} | ${before(sent, 'missing')} and ${after(sent, 'missing')} | ${accepted} |`);
+  }
+  return L;
+}
+
 /** What the reader of the run is, and so what its numbers measure: the paragraph above the summary table. */
 export function readerText(o: AiOptions): string {
   if (o.live) return `**Reader: the real model (${o.model}, effort ${o.effort}).** Every value the engine left empty and the note uses was asked of the model on public pages only; a reading that passed every check was accepted, and the case scored again.`;
