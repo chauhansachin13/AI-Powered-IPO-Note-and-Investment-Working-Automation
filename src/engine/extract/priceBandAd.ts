@@ -3,12 +3,12 @@
 // points ("40,097 47"). Patterns tolerate those glyphs; every repair is recorded on the candidate
 // with lower confidence so a reviewer sees it, and cross-source checks decide the status.
 
-import type { ParsedPage } from '../types';
+import type { Doubt, ParsedPage } from '../types';
 import { checkWeekdayDate, fmtDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { BAND_MULTIPLES, repairBandByMultiples, repairPriceBand } from '../util/priceBand';
 import { cleanProse } from '../util/text';
-import { add, confidenceForPage, ExtractContext, lineBox, money, noteUnread, searchFlat, TextHit } from './common';
+import { add, confidenceForPage, doubt, ExtractContext, lineBox, money, noteUnread, searchFlat, TextHit } from './common';
 
 const R = '(?:[₹XTZ%¥]\\s?)?'; // optional (mis-read) rupee glyph
 const DAY = '((?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY),?\\s+[A-Z]+\\s+\\d{1,2},?\\s+\\d{4})';
@@ -227,6 +227,28 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
 }
 
 type One = (re: RegExp) => TextHit | null;
+
+/**
+ * A part of the offer named in an advertisement's text: "FRESH ISSUE OF UP TO 2,610,000 EQUITY",
+ * "FRESH ISSUE OF UP TO [●] EQUITY" (the count set by the price), or "FRESH ISSUE OF ... AGGREGATING".
+ */
+function partNamed(part: string): RegExp {
+  return new RegExp(`${part}\\s+OF\\s+(?:UP\\s+T[O0]\\s+)?(?:\\d[\\d,]*|\\[[^\\]\\d]{0,3}\\])\\s+EQUITY|${part}\\s+OF\\s[^.]{0,60}?AGGREGATING`, 'i');
+}
+
+/**
+ * Whether the advertisement names a part of the offer before the given table row (on an earlier
+ * page, or above the row on its page). A match with "no", "not", "nil" or "without" in the 20
+ * characters before it says there is no such part, and does not count.
+ */
+function namedAbove(ctx: ExtractContext, re: RegExp, before: TextHit | null): boolean {
+  if (!before) return false;
+  return searchFlat(ctx.parsed, re, { maxHits: 50 }).some((h) => {
+    const above = h.page.pageNo < before.page.pageNo || (h.page.pageNo === before.page.pageNo && h.match.index < before.match.index);
+    const lead = h.match.input.slice(Math.max(0, h.match.index - 20), h.match.index);
+    return above && !/\b(?:no|not|nil|without)\b/i.test(lead);
+  });
+}
 type Put = (key: string, value: any, h: TextHit, conf: number, extra?: Record<string, any>) => void;
 
 /**
@@ -250,10 +272,24 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
   const atPrice = cap ? ` (₹${cap})` : '';
   const atFloor = floor ? ` (₹${floor})` : '';
   // a part row is the whole offer only when the advertisement names no other part: a fresh issue
-  // whose row was not read is still part of the offer
-  const freshNamed = !!one(/FRESH\s+ISSUE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i);
-  const ofsNamed = !!one(/OFFER\s+FOR\s+SALE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i);
-  const sizeFrom = total ?? (ofs && !fresh && !freshNamed ? ofs : fresh && !ofs && !ofsNamed ? fresh : null);
+  // whose row was not read is still part of the offer. It is named by a count, by a placeholder
+  // ("a fresh issue of up to [●] equity shares") or by an amount, above the table ("there is no
+  // fresh issue of ..." does not name one).
+  const freshNamed = !!one(/FRESH\s+ISSUE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i) || namedAbove(ctx, partNamed('FRESH\\s+ISSUE'), ofs);
+  const ofsNamed = !!one(/OFFER\s+FOR\s+SALE\s+OF\s+UP\s+T[O0]\s+\d[\d,]*/i) || namedAbove(ctx, partNamed('OFFER\\s+FOR\\s+SALE'), fresh);
+  const ofsWhole = !total && !!ofs && !fresh && !freshNamed;
+  const freshWhole = !total && !!fresh && !ofs && !ofsNamed;
+  const sizeFrom = total ?? (ofsWhole ? ofs : freshWhole ? fresh : null);
+  if (!total && ofs && !fresh && freshNamed)
+    noteUnread(ctx, ['issue.sizeAtFloor', 'issue.sizeAtCap', 'issue.totalOfferShares'], `Offer table: only the offer for sale row could be read, and the advertisement also names a fresh issue (page ${ofs.page.pageNo}), so that row is part of the offer, not its size.`);
+  if (!total && fresh && !ofs && ofsNamed)
+    noteUnread(ctx, ['issue.sizeAtFloor', 'issue.sizeAtCap'], `Offer table: only the fresh issue row could be read, and the advertisement also names an offer for sale (page ${fresh.page.pageNo}), so that row is part of the offer, not its size.`);
+  // a part used as the whole offer while the table prints a total line whose figures did not read:
+  // an offer for sale alone prints the same figures twice, so this is a doubt, not a refusal
+  const partAsTotal =
+    sizeFrom && sizeFrom !== total && sizeFrom.page.lines.some((l) => /^\s*Total\s+(?:Offer|Issue)\b/i.test(l.text))
+      ? [doubt('part-as-total', `It was read from the ${sizeFrom === ofs ? 'Offer for Sale' : 'Fresh Issue'} row, because the advertisement prints a Total Offer Size row whose figures could not be read and names no ${sizeFrom === ofs ? 'fresh issue' : 'offer for sale'}`)]
+      : undefined;
   if (sizeFrom) {
     const which = sizeFrom === total ? 'total offer size' : sizeFrom === ofs ? 'offer for sale (the whole offer)' : 'fresh issue (the whole offer)';
     for (const [key, raw] of [['issue.sizeAtFloor', sizeFrom.match[2]], ['issue.sizeAtCap', sizeFrom.match[4]]] as const) {
@@ -261,18 +297,20 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
       const m = money(String(a.value), scale)!;
       put(key, m.value, sizeFrom, a.repaired ? 0.6 : confidenceForPage(sizeFrom.page, 0.85), {
         precision: m.precision,
+        doubts: partAsTotal,
         notes: [a.repaired ? `OCR repair: ${a.repaired}` : `Offer size stated in ₹ ${scale.toLowerCase()}`, `From the ${which} row`, 'Stated net of employee discount where applicable'],
       });
     }
   } else if (fresh && ofs) {
     noteUnread(ctx, ['issue.sizeAtFloor', 'issue.sizeAtCap'], 'Offer table: fresh issue and offer for sale rows read but no total row; the offer size was not added up from them.');
   }
-  const capShares = (h: TextHit | null, key: string, what: string) => {
+  const capShares = (h: TextHit | null, key: string, what: string, doubts?: Doubt[]) => {
     if (!h) return;
     const c = sharesOf(h.match[3]);
     const f = sharesOf(h.match[1]);
     const varies = c.value !== f.value;
     put(key, c.value, h, c.repaired ? 0.6 : confidenceForPage(h.page, 0.8), {
+      doubts,
       // the count at the floor price, for the checks made at that price
       ...(varies && !f.repaired ? { atFloor: f.value } : {}),
       notes: [
@@ -282,7 +320,7 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     });
   };
   capShares(fresh, 'issue.freshIssueShares', 'Fresh issue shares');
-  capShares(total ?? (ofs && !fresh ? ofs : null), 'issue.totalOfferShares', 'Shares offered');
+  capShares(total ?? (ofsWhole ? ofs : null), 'issue.totalOfferShares', 'Shares offered', total ? undefined : partAsTotal);
   if (ofs) {
     // An offer for sale of a stated number of shares does not change with the price. Where the row
     // gives one count at the floor price and another at the cap price while the advertisement

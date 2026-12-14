@@ -152,8 +152,9 @@ describe('the made-up pages of the plausibility tests hold nothing from a case',
         const big = long.get(significant(m[0]));
         if (big) found.push(`${m[0]} (${big}) at ${at}`);
         const v = Number(m[0].replace(/[,_]/g, ''));
-        // a percentage is a rule's limit ("within 120% of the floor"), not a price
-        const small = t.text[m.index + m[0].length] === '%' ? undefined : exact.get(v);
+        // a percentage is a rule's limit ("within 120% of the floor"), not a price; a number of one
+        // significant digit (8, 700, a page coordinate) is shared by too many documents to point at one
+        const small = t.text[m.index + m[0].length] === '%' || significant(m[0]).length < 2 ? undefined : exact.get(v);
         if (small) found.push(`${m[0]} (${small}) at ${at}`);
       }
     expect(found).toEqual([]);

@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { add, doubt, newContext } from '../src/engine/extract/common';
 import { extractRhp } from '../src/engine/extract/rhp';
+import { extractPriceBandAd } from '../src/engine/extract/priceBandAd';
+import { extractExchangeParameters } from '../src/engine/extract/exchange';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
@@ -296,5 +298,111 @@ describe('rule (a): no 0 the page does not print, and no figure from a placehold
     expect(loud.status).toBe('low-confidence');
     expect(exposure.flags).toBeUndefined();
     expect(other.flags).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rule (b): a part of the offer used as its total
+// ---------------------------------------------------------------------------
+
+function documentRead(docType: SourceDocument['docType'], lines: Line[], read: (ctx: ReturnType<typeof newContext>) => void) {
+  const doc = documentOf(docType === 'PRICE_BAND_AD' ? 'ad' : 'nse', docType, docType === 'PRICE_BAND_AD' ? 2 : 3);
+  const page: ParsedPage = { pageNo: 1, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null };
+  const ctx = newContext(doc, { docId: doc.docId, pages: [page], printedPageIndex: {}, sections: [], warnings: [] });
+  read(ctx);
+  return ctx;
+}
+
+/** A price band advertisement with an opening sentence and offer table rows (floor ₹206, cap ₹216). */
+const advert = (opening: string, ...rows: string[]) =>
+  documentRead(
+    'PRICE_BAND_AD',
+    [
+      line(740, [40, opening]),
+      line(724, [40, 'PRICE BAND: ₹206 TO ₹216 PER EQUITY SHARE OF FACE VALUE OF ₹10 EACH.']),
+      line(712, [40, 'Particulars At Floor Price of ₹206 per Equity Share (₹ in million) At Cap Price of ₹216 per Equity Share (₹ in million)']),
+      ...rows.map((r, i) => line(698 - i * 12, [40, r])),
+    ],
+    extractPriceBandAd,
+  );
+
+const OFS_ROW = 'Offer for Sale 1,280,000 263.68 1,280,000 276.48';
+const SIZES = ['issue.sizeAtCap', 'issue.sizeAtFloor', 'issue.totalOfferShares'];
+const sizes = (ctx: ReturnType<typeof newContext>) => ctx.out.filter((c) => SIZES.includes(c.fieldKey));
+const sizeNotes = (ctx: ReturnType<typeof newContext>) => (ctx.fieldNotes ?? []).filter((x) => x.keys.includes('issue.sizeAtCap')).map((x) => x.text);
+const OFS_PART = 'Offer table: only the offer for sale row could be read, and the advertisement also names a fresh issue (page 1), so that row is part of the offer, not its size.';
+
+describe('rule (b): a part of the offer is not its total', () => {
+  it('does not take the offer for sale row as the offer size when a fresh issue is named by a placeholder count', () => {
+    const ctx = advert(
+      'INITIAL PUBLIC OFFER OF UP TO [●] EQUITY SHARES COMPRISING A FRESH ISSUE OF UP TO [●] EQUITY SHARES AGGREGATING UP TO ₹1,860.00 MILLION AND AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.',
+      'Fresh Issue [●] I,86O.OO [●] 1,8 6O.0O',
+      OFS_ROW,
+      'Total Offer Size [●] 2,I23.68 [●] 2,1 36.4B',
+    );
+    expect(sizes(ctx)).toEqual([]);
+    expect(sizeNotes(ctx)).toContain(OFS_PART);
+  });
+
+  it('does not take the offer for sale row as the number of shares offered when a fresh issue is named by a count', () => {
+    const ctx = advert('INITIAL PUBLIC OFFER COMPRISING A FRESH ISSUE OF UP TO 2,610,000 EQUITY SHARES AND AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.', OFS_ROW);
+    expect(sizes(ctx)).toEqual([]);
+  });
+
+  it('uses a total row that reads, with no doubt and no note', () => {
+    const ctx = advert(
+      'INITIAL PUBLIC OFFER COMPRISING A FRESH ISSUE OF UP TO 2,610,000 EQUITY SHARES AND AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.',
+      'Fresh Issue 2,610,000 537.66 2,610,000 563.76',
+      OFS_ROW,
+      'Total Offer Size 3,890,000 801.34 3,890,000 840.24',
+    );
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')?.value).toBe(840_240_000);
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.totalOfferShares')?.value).toBe(3_890_000);
+    expect(sizes(ctx).every((c) => !c.doubts)).toBe(true);
+    expect(sizeNotes(ctx)).toEqual([]);
+  });
+
+  it.each(['[●]', '[#]', '[*]', '[o]', '[]'])('refuses the part row when the fresh issue is named as "%s" equity shares', (form) => {
+    const ctx = advert(`INITIAL PUBLIC OFFER COMPRISING A FRESH ISSUE OF UP TO ${form} EQUITY SHARES AND AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.`, OFS_ROW);
+    expect(sizes(ctx)).toEqual([]);
+    expect(sizeNotes(ctx)).toContain(OFS_PART);
+  });
+
+  it('uses the offer for sale row when the advertisement says there is no fresh issue', () => {
+    const ctx = advert('INITIAL PUBLIC OFFER BY WAY OF AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES. There is no fresh issue of [●] equity shares in this Offer.', OFS_ROW);
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')?.value).toBe(276_480_000);
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.totalOfferShares')?.value).toBe(1_280_000);
+    expect(sizes(ctx).every((c) => !c.doubts)).toBe(true);
+  });
+
+  it('doubts the offer for sale row used as the offer size while a total row is printed whose figures did not read', () => {
+    const ctx = advert('INITIAL PUBLIC OFFER BY WAY OF AN OFFER FOR SALE OF UP TO 1,280,000 EQUITY SHARES.', OFS_ROW, 'Total Offer Size 1,28O,OOO 2б3.68 I,280,000 27б.48');
+    const read = sizes(ctx);
+    expect(read.map((c) => c.fieldKey).sort()).toEqual([...SIZES].sort());
+    expect(read.every((c) => c.doubts?.[0]?.rule === 'part-as-total')).toBe(true);
+    const r = runCase(caseOf(ctx.out, [], [ctx.doc]));
+    expect(r.fields['issue.sizeAtCap'].status).toBe('low-confidence');
+    expect(of(r, 'implausible-value', 'issue.sizeAtCap')).toHaveLength(1);
+    expect(of(r, 'implausible-value', 'issue.sizeAtCap')[0].detail).toContain('It was read from the Offer for Sale row, because the advertisement prints a Total Offer Size row whose figures could not be read and names no fresh issue');
+  });
+
+  const circular = (size: string) => documentRead('EXCHANGE_ISSUE_INFO', [line(700, [40, 'Issue size'], [200, size])], extractExchangeParameters);
+  const totals = (ctx: ReturnType<typeof newContext>) => ctx.out.filter((c) => c.fieldKey === 'issue.totalOfferShares');
+
+  it.each([
+    'Fresh issue aggregating up to ₹ 1,860.00 million and Offer for Sale of up to 1,280,000 Equity Shares',
+    'Fresh issue aggregating up to INR 1,860.00 million and Offer for Sale of up to 1,280,000 Equity Shares',
+    'Fresh issue of up to [●] Equity Shares and Offer for Sale of up to 1,280,000 Equity Shares',
+    'Fresh issue aggregating up to Rs. 1,860.00 million and Offer for Sale of up to 1,280,000 Equity Shares',
+  ])('takes no total from an exchange circular whose fresh issue is an amount or a placeholder: %s', (size) => {
+    const ctx = circular(size);
+    expect(totals(ctx)).toEqual([]);
+    expect((ctx.fieldNotes ?? []).some((x) => x.keys.includes('issue.totalOfferShares'))).toBe(true);
+  });
+
+  it('takes the total from an exchange circular that names only an offer for sale', () => {
+    const ctx = circular('Offer for Sale of up to 1,280,000 Equity Shares');
+    expect(totals(ctx).map((c) => c.value)).toEqual([1_280_000]);
+    expect(totals(ctx)[0].doubts).toBeUndefined();
   });
 });

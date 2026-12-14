@@ -52,14 +52,18 @@ export function extractExchangeParameters(ctx: ExtractContext): void {
   if (size) {
     const t = size.text;
     const freshShares = /Fresh issue of up to ([\d,]+)\s+Equity Shares/i.exec(t);
-    const freshAmount = /Fresh issue (?:of [^,]{0,40}?)?aggregating up\s?to Rs\.?/i.test(t);
+    // a part sized as an amount, in any currency form, or as a placeholder count: its share count
+    // depends on the final price
+    const byAmount = (part: string) =>
+      new RegExp(`${part} (?:of [^,]{0,40}?)?aggregating up\\s?to (?:Rs\\.?|₹|INR|\\[)`, 'i').test(t) || new RegExp(`${part} of (?:up\\s?to )?\\[[^\\]\\d]{0,3}\\]`, 'i').test(t);
+    const freshAmount = byAmount('Fresh issue');
     const ofsShares = /Offer for Sale of up to ([\d,]+)\s+Equity Shares/i.exec(t);
-    const ofsAmount = /Offer for Sale (?:of [^,]{0,40}?)?aggregating up\s?to Rs\.?/i.test(t);
+    const ofsAmount = byAmount('Offer for Sale');
     if (ofsShares) kvHit(ctx, 'issue.ofsShares', intOf(ofsShares[1]), size, 0.95);
     if (freshShares) kvHit(ctx, 'issue.freshIssueShares', intOf(freshShares[1]), size, 0.95);
     const amountBased = freshAmount || ofsAmount;
     if (!amountBased) {
-      if (ofsShares && !freshShares) kvHit(ctx, 'issue.totalOfferShares', intOf(ofsShares[1]), size, 0.96, { notes: ['Offer for sale only: the offer size is the offer for sale'] });
+      if (ofsShares && !freshShares && !/Fresh\s+issue/i.test(t)) kvHit(ctx, 'issue.totalOfferShares', intOf(ofsShares[1]), size, 0.96, { notes: ['Offer for sale only: the offer size is the offer for sale'] });
       else if (freshShares && !ofsShares && !/Offer for Sale/i.test(t)) kvHit(ctx, 'issue.totalOfferShares', intOf(freshShares[1]), size, 0.96, { notes: ['Fresh issue only'] });
       else if (freshShares && ofsShares)
         kvHit(ctx, 'issue.totalOfferShares', intOf(freshShares[1])! + intOf(ofsShares[1])!, size, 0.94, {
