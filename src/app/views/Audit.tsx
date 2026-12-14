@@ -33,6 +33,7 @@ const TYPE_LABEL: Record<ReviewEvent['type'], string> = {
   'ai-readings-recorded': 'AI readings recorded',
   'second-readings-recorded': 'Second AI readings recorded',
   'field-not-disclosed': 'Recorded as not disclosed',
+  'exposure-confirmed': 'Exposure figures confirmed current',
 };
 
 function short(v: unknown): string {

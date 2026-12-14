@@ -1,0 +1,36 @@
+{
+  "variant": "policy-b",
+  "notes": "Who wrote it, how it was printed and scanned (for example: phone at an angle, dim light)",
+  "policy": {
+    "file": "policy.pdf",
+    "version": "5.0",
+    "effectiveDate": "2026-07-01",
+    "thresholds": {
+      "pol.minRating": { "value": "A-", "clause": "4(a)", "page": 2 },
+      "pol.minOutlook": { "value": "Stable", "clause": "4(a)", "page": 2 },
+      "pol.minMcap": { "crore": 1500, "clause": "4(b)", "page": 2 },
+      "pol.profitYears": { "value": 3, "clause": "4(c)", "page": 2 },
+      "pol.minFreeFloat": { "value": 12, "clause": "4(d)", "page": 2 },
+      "pol.maxBankHolding": { "value": 0.9, "clause": "4(e)", "page": 2 },
+      "pol.maxIndustryGroup": { "crore": 60, "clause": "Para 5(a)", "page": 3 },
+      "pol.maxIssuer": { "crore": 30, "clause": "Para 5(b)", "page": 3 },
+      "pol.annualLimit": { "crore": 400, "clause": "Para 5(c)", "page": 3 },
+      "pol.cmeDirectPct": { "value": 15, "clause": "Para 5(d)", "page": 3 },
+      "pol.cmeAggregatePct": { "value": 30, "clause": "Para 5(d)", "page": 3 },
+      "pol.ipoSubLimit": { "crore": 600, "clause": "Para 5(e)", "page": 3 },
+      "pol.exposureMaxAgeDays": { "absent": true },
+      "pol.stopLossPct": { "value": 8, "clause": "Clause 7", "page": 4 }
+    }
+  },
+  "exposure": {
+    "file": "exposure.xlsx",
+    "asOf": "2026-11-30",
+    "crore": {
+      "exp.netWorth": 9000,
+      "exp.directCme": 700,
+      "exp.aggregateCme": 1100,
+      "exp.ipoYtd": 120,
+      "exp.ipoOutstanding": 210
+    }
+  }
+}

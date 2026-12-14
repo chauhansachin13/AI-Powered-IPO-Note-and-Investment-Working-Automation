@@ -14,6 +14,10 @@ import { AiReadingBox, FillGapsPanel } from '../ai/FillGaps';
 import { SecondReadingBox, SecondReadingPanel, secondInit } from '../ai/SecondReading';
 import { secondConflict } from '../../engine/ai/second';
 import { METHOD_WORDS, SET_ASIDE_WORDS } from '../../engine/catalog/words';
+import { RULES } from '../../engine/policy/engine';
+
+/** the thresholds of the policy checks: set with their clause on the Policy screen, never here */
+const POLICY_THRESHOLDS = new Set(RULES.flatMap((r) => r.params));
 
 const METHOD: Record<string, string> = METHOD_WORDS;
 const SET_ASIDE: Record<string, string> = SET_ASIDE_WORDS;
@@ -378,13 +382,18 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
           </div>
         )}
 
+        {POLICY_THRESHOLDS.has(f.fieldKey) && (canCorrect || canInput) && (
+          <p className="hint">
+            A policy threshold is confirmed, entered or corrected on the <a href={`#/case/${result.data.caseId}/policy`}>Policy checks</a> screen, with the clause and page it is in.
+          </p>
+        )}
         <div className="actions-row">
-          {canCorrect && f.status !== 'missing' && f.unit !== 'TABLE' && (
+          {canCorrect && f.status !== 'missing' && f.unit !== 'TABLE' && !POLICY_THRESHOLDS.has(f.fieldKey) && (
             <button type="button" className="btn" onClick={() => setEdit('correct')}>
               Correct value
             </button>
           )}
-          {canInput && (f.status === 'missing' || f.status === 'conflict') && f.unit !== 'TABLE' && (
+          {canInput && (f.status === 'missing' || f.status === 'conflict') && f.unit !== 'TABLE' && !POLICY_THRESHOLDS.has(f.fieldKey) && (
             <button
               type="button"
               className="btn"
@@ -401,7 +410,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
               Confirm value
             </button>
           )}
-          {can('field-not-disclosed') && f.status === 'missing' && !f.notDisclosed && def?.mandatory !== 'optional' && (
+          {can('field-not-disclosed') && f.status === 'missing' && !f.notDisclosed && def?.mandatory !== 'optional' && !POLICY_THRESHOLDS.has(f.fieldKey) && (
             <button type="button" className="btn" onClick={() => setNd('record')}>
               Record as not disclosed
             </button>

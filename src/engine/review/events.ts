@@ -3,7 +3,7 @@
 // append-only event, and the state is rebuilt by replaying events. Sources are immutable and
 // identified by checksum, so regenerating outputs never overwrites a source.
 
-import type { AiReading, CaseParameters, Citation, FieldValue, NotDisclosed, Override, ReviewEvent, ReviewEventType, Role, SecondReading, User } from '../types';
+import type { AiReading, CaseParameters, Citation, ExposureConfirmation, FieldValue, NotDisclosed, Override, ReviewEvent, ReviewEventType, Role, SecondReading, User } from '../types';
 
 export const DEMO_USERS: User[] = [
   { id: 'u-priya', name: 'Priya Sharma', role: 'analyst' },
@@ -15,8 +15,8 @@ export const DEMO_USERS: User[] = [
 
 /** What each role may do. Viewers and auditors are read-only. */
 export const PERMISSIONS: Record<Role, ReviewEventType[]> = {
-  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted', 'field-not-disclosed'],
-  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run', 'field-not-disclosed'],
+  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted', 'field-not-disclosed', 'exposure-confirmed'],
+  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run', 'field-not-disclosed', 'exposure-confirmed'],
   approver: ['note-approved', 'note-returned', 'comment-added', 'export', 'outputs-generated'],
   auditor: ['export'],
   viewer: [],
@@ -77,6 +77,8 @@ export interface CaseState {
   declinedSecondReadings: Record<string, { reading: SecondReading; by: string; at: string; reason: string; eventId: string }[]>;
   /** per field, a person's record that the documents do not disclose the value */
   notDisclosed: Record<string, NotDisclosed>;
+  /** the latest record that the exposure figures are current on a date (or null once withdrawn) */
+  exposureConfirmation: ExposureConfirmation | null;
   note: { status: 'draft' | 'submitted' | 'approved' | 'returned'; by?: string; at?: string; comment?: string | null; version?: number };
   /** case version at which each input last changed, so an approval given earlier can be shown as out of date */
   changes: { fields: Record<string, number>; params: number; docs: number; narrative: Record<string, number> };
@@ -100,6 +102,7 @@ export function initialState(params: CaseParameters): CaseState {
     secondReadings: {},
     declinedSecondReadings: {},
     notDisclosed: {},
+    exposureConfirmation: null,
     note: { status: 'draft' },
     changes: { fields: {}, params: 0, docs: 0, narrative: {} },
     version: 0,
@@ -120,14 +123,14 @@ function sameValue(a: FieldValue, b: FieldValue): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-const CHANGES: ReviewEventType[] = ['field-corrected', 'conflict-resolved', 'analyst-input', 'exception-reopened', 'parameter-changed', 'document-removed', 'snapshot-approved', 'snapshot-rejected', 'narrative-edited', 'field-not-disclosed'];
+const CHANGES: ReviewEventType[] = ['field-corrected', 'conflict-resolved', 'analyst-input', 'exception-reopened', 'parameter-changed', 'document-removed', 'snapshot-approved', 'snapshot-rejected', 'narrative-edited', 'field-not-disclosed', 'exposure-confirmed'];
 
 function apply(s: CaseState, e: ReviewEvent): void {
   s.version = Math.max(s.version, e.version);
   const by = e.actor.name;
   const tid = e.target?.id ?? '';
   if (CHANGES.includes(e.type) && !(e.type === 'exception-reopened' && !e.payload?.fieldId)) {
-    if (e.type === 'parameter-changed') s.changes.params = e.version;
+    if (e.type === 'parameter-changed' || e.type === 'exposure-confirmed') s.changes.params = e.version;
     else if (e.type === 'document-removed' || e.type === 'snapshot-approved' || e.type === 'snapshot-rejected') s.changes.docs = e.version;
     else if (e.type === 'narrative-edited') s.changes.narrative[tid] = e.version;
     else s.changes.fields[e.type === 'exception-reopened' ? String(e.payload!.fieldId) : tid] = e.version;
@@ -141,7 +144,7 @@ function apply(s: CaseState, e: ReviewEvent): void {
   }
   switch (e.type) {
     case 'field-corrected':
-      s.overrides[tid] = { eventId: e.id, kind: 'correction', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at };
+      s.overrides[tid] = { eventId: e.id, kind: 'correction', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at, ...clauseRefOf(e) };
       break;
     case 'conflict-resolved':
       s.overrides[tid] = {
@@ -158,7 +161,7 @@ function apply(s: CaseState, e: ReviewEvent): void {
       };
       break;
     case 'analyst-input': {
-      const ov: Override = { eventId: e.id, kind: 'analyst-input', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at };
+      const ov: Override = { eventId: e.id, kind: 'analyst-input', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at, ...clauseRefOf(e) };
       const ai = e.payload?.ai as { model?: string | null; task?: string; readingEventId?: string | null; batch?: string | null; value?: FieldValue; citation?: Citation | null } | undefined;
       // Only the acceptance of a reading recorded by "Fill gaps with AI", or of a second reading,
       // marks the value as an AI reading: it carries the value that was checked and its page. A
@@ -211,6 +214,8 @@ function apply(s: CaseState, e: ReviewEvent): void {
       s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id };
       break;
     case 'field-not-disclosed':
+      // recorded, or withdrawn, only with a reason (the screens ask for one; a replayed event must have it too)
+      if ((e.reason ?? '').trim().length < 5) break;
       if (e.payload?.withdraw) delete s.notDisclosed[tid];
       else s.notDisclosed[tid] = { by, role: e.actor.role, at: e.at, reason: e.reason ?? '', pages: String(e.payload?.pages ?? ''), eventId: e.id };
       break;
@@ -268,9 +273,32 @@ function apply(s: CaseState, e: ReviewEvent): void {
     case 'note-returned':
       s.note = { status: 'returned', by, at: e.at, comment: e.reason, version: e.version };
       break;
+    case 'exposure-confirmed': {
+      // the figures of the summary as on one date, confirmed current on a later one, with a reason;
+      // a record without its dates or reason changes nothing, and `withdraw` takes the record back
+      if (e.payload?.withdraw) {
+        s.exposureConfirmation = null;
+        break;
+      }
+      const asOf = e.payload?.asOf;
+      const currentOn = e.payload?.currentOn;
+      const iso = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+      if (!iso(asOf) || !iso(currentOn) || currentOn < asOf || (e.reason ?? '').trim().length < 5) break;
+      s.exposureConfirmation = { asOf, currentOn, by, at: e.at, reason: (e.reason ?? '').trim(), eventId: e.id };
+      break;
+    }
     default:
       break;
   }
+}
+
+/** The clause and page of the policy a person gave with a threshold they entered or corrected. */
+function clauseRefOf(e: ReviewEvent): { clauseRef?: Override['clauseRef'] } {
+  const c = e.payload?.clauseRef as { clause?: unknown; page?: unknown; docId?: unknown; wording?: unknown } | undefined;
+  if (!c || typeof c.clause !== 'string' || !c.clause.trim() || c.clause.length > 40) return {};
+  const page = typeof c.page === 'number' && Number.isInteger(c.page) && c.page > 0 ? c.page : null;
+  const wording = c.wording === 'less than' || c.wording === 'not above' ? c.wording : null;
+  return { clauseRef: { clause: c.clause.trim(), page, docId: typeof c.docId === 'string' ? c.docId : null, ...(wording ? { wording } : {}) } };
 }
 
 /** An approved note no longer stands once its content changes. */

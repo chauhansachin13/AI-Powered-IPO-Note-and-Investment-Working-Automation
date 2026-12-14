@@ -297,7 +297,11 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
       for (const k of [...clusters]) {
         if (!k.weak) continue;
         const kRank = Math.min(...k.members.map((m) => m.hierarchyRank));
-        const stronger = clusters.find((o) => o !== k && o.members.some((m) => !isWeak(m) && m.hierarchyRank <= kRank));
+        // Two clauses of the Investment Policy are two statements, not one figure read twice: a
+        // disagreement between them is never a misread. (An offer document prints one figure in
+        // many places; there a weak reading still gives way.)
+        const twoStatements = (m: Candidate) => m.citation.docType === 'INVESTMENT_POLICY' && k.members.every((x) => x.citation.docId === m.citation.docId && !!x.citation.locator && !!m.citation.locator && x.citation.locator !== m.citation.locator);
+        const stronger = clusters.find((o) => o !== k && o.members.some((m) => !isWeak(m) && m.hierarchyRank <= kRank && !twoStatements(m)));
         if (stronger) {
           clusters.splice(clusters.indexOf(k), 1);
           const better = stronger.members.find((m) => !isWeak(m) && m.hierarchyRank <= kRank)!;

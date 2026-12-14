@@ -538,6 +538,11 @@ export interface Override {
    * checked AI reading as it was read: the note then cites the page and the quoted passage.
    */
   citation?: Citation | null;
+  /**
+   * For a policy threshold a person entered or corrected: the clause it is in, as printed ("4.1",
+   * "Para 5(a)"), and the page of the policy, as they gave them.
+   */
+  clauseRef?: { clause: string; page: number | null; docId: string | null; wording?: 'less than' | 'not above' | null } | null;
   /** Set when the value came from an AI reading: the model, the event that recorded the reading, and the batch it was accepted in. */
   /** the AI reading the value was accepted from: gap filling ('fill-gaps', the default) or a second reading */
   ai?: { model: string | null; readingEventId: string | null; batch: string | null; task?: 'fill-gaps' | 'second-reading' } | null;
@@ -611,6 +616,20 @@ export interface ComplianceRecord {
   utilisation?: { limit: number; used: number; proposed: number; total: number; headroom: number; utilisationPct: number; unit: Unit } | null;
   reviewerNote?: string | null;
   policyTextVerified: boolean;
+  /** how the case value is compared with the threshold, for the working's live re-test */
+  comparison?: '<' | '<=' | '>=' | null;
+}
+
+/** A person's record that the figures of the exposure summary as on a date are current on a later one. */
+export interface ExposureConfirmation {
+  /** the as-on date of the summary confirmed */
+  asOf: string;
+  /** the date on which its figures are confirmed current */
+  currentOn: string;
+  by: string;
+  at: string;
+  reason: string;
+  eventId: string;
 }
 
 export interface ComplianceSummary {
@@ -696,7 +715,9 @@ export type ReviewEventType =
   | 'ai-readings-recorded'
   | 'second-readings-recorded'
   /** a person records that the documents do not disclose a value, with the pages checked (or withdraws that record) */
-  | 'field-not-disclosed';
+  | 'field-not-disclosed'
+  /** a person records, with a reason, that the figures of the exposure summary are current on a date */
+  | 'exposure-confirmed';
 
 export interface ReviewEvent {
   id: string;

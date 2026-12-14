@@ -130,7 +130,7 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   linkExposure(fields);
   const checks = runCrossChecks(fields, resolved.periods);
   const { metrics } = computeMetrics(fields, resolved.periods, params);
-  const policy = evaluatePolicy({ fields, metrics, periods: resolved.periods, params, rules: data.rules, reviewerNotes: state.ruleNotes });
+  const policy = evaluatePolicy({ fields, metrics, periods: resolved.periods, params, rules: data.rules, reviewerNotes: state.ruleNotes, exposureConfirmation: state.exposureConfirmation });
   const exceptions = buildExceptions({ docs, resolved, checks, metrics, policy, state, fieldNotes: data.fieldNotes });
   const note = buildNote({ data, docs, params, state, fields, metrics, policy, exceptions, periods: resolved.periods, checks });
   const stats = computeStats(fields, metrics, exceptions, checks, note);

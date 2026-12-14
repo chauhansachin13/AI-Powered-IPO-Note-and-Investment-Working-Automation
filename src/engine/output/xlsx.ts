@@ -380,7 +380,11 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
     }
     row.getCell(5).value = rec.threshold;
     row.getCell(7).value = rec.actual;
-    const L = live[rec.ruleId];
+    // the comparison the check made ("less than" or "not above", as the clause words it); none when
+    // the check is not in the policy, or compares something the formula does not (an age counted
+    // from the date a person confirmed the exposure figures current)
+    const L0 = rec.status === 'not-applicable' || rec.comparison === null ? undefined : live[rec.ruleId];
+    const L = L0 && rec.comparison ? { ...L0, op: rec.comparison } : L0;
     const pr = L ? fieldRow[L.param] : undefined;
     const mr = L ? metricRow[L.metric] : undefined;
     const m = L ? result.metrics[L.metric] : undefined;
