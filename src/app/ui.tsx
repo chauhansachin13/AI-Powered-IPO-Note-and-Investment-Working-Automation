@@ -24,6 +24,7 @@ const STATUS: Record<string, [Tone, string]> = {
   conflict: ['bad', 'Conflict'],
   missing: ['bad', 'Missing'],
   'not-applicable': ['muted', 'Not applicable'],
+  'not-disclosed': ['muted', 'Not disclosed'],
   'reviewer-corrected': ['violet', 'Corrected'],
   'reviewer-resolved': ['violet', 'Value selected'],
   'analyst-input': ['violet', 'Analyst input'],

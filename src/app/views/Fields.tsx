@@ -140,6 +140,52 @@ function ConflictValues({ f }: { f: FieldRecord }) {
   return <span className="bad">{f.conflict!.values.map((v) => showValue(v.value, f.unit)).join(' vs ')}</span>;
 }
 
+/** Record that the documents do not disclose a value, with the pages checked and a reason (or withdraw that record). */
+function NotDisclosedModal({ f, withdraw, onClose }: { f: FieldRecord; withdraw: boolean; onClose: () => void }) {
+  const { record } = useWs();
+  const [pages, setPages] = useState('');
+  const [reason, setReason] = useState('');
+  const ok = reason.trim().length >= 5 && (withdraw || pages.trim().length >= 3);
+  return (
+    <Modal
+      title={`${withdraw ? 'Withdraw the record' : 'Record as not disclosed'}: ${f.label}${f.period ? ` (${periodLabel(f.period)})` : ''}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!ok}
+            onClick={async () => {
+              await record('field-not-disclosed', { target: { kind: 'field', id: f.id }, reason, payload: withdraw ? { withdraw: true } : { pages: pages.trim() } });
+              onClose();
+            }}
+          >
+            {withdraw ? 'Withdraw' : 'Record'}
+          </button>
+        </>
+      }
+    >
+      {withdraw ? (
+        <p className="hint">The value becomes a gap again, and its section counts it as missing.</p>
+      ) : (
+        <>
+          <p className="hint">Use this when the engine and the AI search found nothing and you have checked the documents yourself. The value stays empty: calculations and policy checks treat it as missing. The note shows this line in the section. A critical value's exception closes when a reviewer records this or accepts the exception.</p>
+          <Row label="Pages checked" hint="Required. The document and pages you read.">
+            <input value={pages} onChange={(e) => setPages(e.target.value)} placeholder="e.g. RHP pages 110 and 225 (General Information; Financial Indebtedness)" />
+          </Row>
+        </>
+      )}
+      <Row label="Reason" hint="Required. Recorded with your name and the time.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={withdraw ? 'Why the record is withdrawn' : 'e.g. The RHP says only that no rating is required for the offer'} />
+      </Row>
+    </Modal>
+  );
+}
+
 /** AI readings of this field that a person accepted and a reviewer then turned down by reopening the value: never offered again. */
 function DeclinedReadings({ f }: { f: FieldRecord }) {
   const { result } = useWs();
@@ -175,6 +221,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
   const [edit, setEdit] = useState<'correct' | 'input' | null>(null);
   const [init, setInit] = useState<EditorInit | null>(null);
   const [pick, setPick] = useState<Candidate | null>(null);
+  const [nd, setNd] = useState<'record' | 'withdraw' | null>(null);
   if (!f) return null;
   const lvl = idx.field(f.id);
   const visible = see(lvl);
@@ -202,7 +249,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
       <div className="drawer-body">
         <div className="field-value">{f.status === 'conflict' && f.conflict && visible ? <ConflictValues f={f} /> : <FieldValueText f={f} />}</div>
         <div className="chips">
-          <StatusChip status={f.status} />
+          <StatusChip status={f.notDisclosed ? 'not-disclosed' : f.status} />
           <Chip tone={def?.mandatory === 'critical' ? 'bad' : def?.mandatory === 'non-critical' ? 'warn' : 'muted'}>{def?.mandatory ?? 'optional'}</Chip>
           <Chip tone="muted">{lvl}</Chip>
           {f.status !== 'missing' && f.status !== 'not-applicable' && <Chip tone="muted">confidence {Math.round(f.confidence * 100)}%</Chip>}
@@ -236,6 +283,20 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
                 : null
             }
           />
+        )}
+        {f.notDisclosed && (
+          <div className="box box-violet">
+            <strong>Not disclosed in the documents</strong>: recorded by {f.notDisclosed.by} on {fmtDateTime(f.notDisclosed.at)}
+            <div>Pages checked: {f.notDisclosed.pages}</div>
+            <div>Reason: {f.notDisclosed.reason}</div>
+            {can('field-not-disclosed') && (
+              <div className="actions-row">
+                <button type="button" className="btn-small" onClick={() => setNd('withdraw')}>
+                  Withdraw the record
+                </button>
+              </div>
+            )}
+          </div>
         )}
         {visible && f.status === 'missing' && <DeclinedReadings f={f} />}
         {visible && f.secondReading && (
@@ -338,6 +399,11 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
               Confirm value
             </button>
           )}
+          {can('field-not-disclosed') && f.status === 'missing' && !f.notDisclosed && def?.mandatory !== 'optional' && (
+            <button type="button" className="btn" onClick={() => setNd('record')}>
+              Record as not disclosed
+            </button>
+          )}
         </div>
         {!canCorrect && !canSelect && <ReadOnlyNote action="change values" />}
         {f.status === 'missing' && findable(f) && lvl === 'PUBLIC' && (canInput || canSelect) && (
@@ -407,6 +473,7 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
         />
       )}
       {pick && <SelectModal f={f} c={pick} onClose={() => setPick(null)} />}
+      {nd && <NotDisclosedModal f={f} withdraw={nd === 'withdraw'} onClose={() => setNd(null)} />}
     </aside>
   );
 }
@@ -535,7 +602,7 @@ export function Fields({ initial }: { initial?: string }) {
                     </div>
                   </td>
                   <td>
-                    <StatusChip status={f.status} />
+                    <StatusChip status={f.notDisclosed ? 'not-disclosed' : f.status} />
                   </td>
                   <td>{f.status === 'missing' || f.status === 'not-applicable' ? '' : `${Math.round(f.confidence * 100)}%`}</td>
                   <td>{f.override ? <span className="muted small">{f.override.by}</span> : f.primary ? <Cite c={f.primary.citation} rawText={f.primary.rawText} /> : null}</td>

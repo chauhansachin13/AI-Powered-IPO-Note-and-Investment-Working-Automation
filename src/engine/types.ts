@@ -333,6 +333,21 @@ export type FieldStatus =
   | 'reviewer-resolved'
   | 'analyst-input';
 
+/**
+ * A person's record that the documents do not disclose a value: who, when, the pages they checked
+ * and why. The field keeps no value (calculations and policy checks treat it as missing); the note
+ * shows the record in the section, and the missing-value exception closes only when the person may
+ * accept an exception of its severity (a critical one: a reviewer).
+ */
+export interface NotDisclosed {
+  by: string;
+  role: Role | 'system';
+  at: string;
+  reason: string;
+  pages: string;
+  eventId: string;
+}
+
 export interface ValidationResult {
   status: 'pass' | 'warn' | 'fail';
   messages: string[];
@@ -388,6 +403,8 @@ export interface FieldRecord {
    * a disagreement makes the field a conflict with the engine's value proposed.
    */
   secondReading?: SecondReadingResult | null;
+  /** a person's record that the documents do not disclose this value (the field stays missing) */
+  notDisclosed?: NotDisclosed | null;
   /**
    * Plausibility flags on the value in use (see Candidate.doubts). A flagged value is kept, marked
    * low-confidence, never confirmed by a cross-check, and raised as an "implausible value"
@@ -669,7 +686,9 @@ export type ReviewEventType =
   | 'export'
   | 'narrative-edited'
   | 'ai-readings-recorded'
-  | 'second-readings-recorded';
+  | 'second-readings-recorded'
+  /** a person records that the documents do not disclose a value, with the pages checked (or withdraws that record) */
+  | 'field-not-disclosed';
 
 export interface ReviewEvent {
   id: string;

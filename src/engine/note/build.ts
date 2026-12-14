@@ -114,6 +114,20 @@ function fallbackItem(r: FieldRecord, m: MetricRecord): NoteItem {
   };
 }
 
+/** A value a person recorded as not disclosed in the documents: shown in its section, with the pages checked and who recorded it. */
+function notDisclosedItem(r: FieldRecord): NoteItem {
+  const nd = r.notDisclosed!;
+  const name = `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}`;
+  return {
+    label: 'analyst-input',
+    text: `${name}: not disclosed in the documents (pages checked: ${nd.pages})`,
+    refs: [r.id],
+    citations: [{ docId: 'review', fileName: `Recorded by ${nd.by}`, docType: 'OTHER', page: null, excerpt: nd.reason }],
+    status: 'not disclosed',
+    parts: { name, value: `Not disclosed in the documents (pages checked: ${nd.pages})` },
+  };
+}
+
 export function buildNote(input: NoteInput): IcNote {
   const { fields, metrics, policy, periods, params, state, docs, exceptions } = input;
   const template: NoteTemplate = templateFor(params.board);
@@ -280,6 +294,17 @@ export function buildNote(input: NoteInput): IcNote {
         note: exceptions.length > 40 ? `${exceptions.length - 40} more in the exception report.` : undefined,
       };
     },
+    // the proposal as the analyst set it in the case: the inputs of the calculations above, not facts read from a document
+    'proposal-parameters': () => ({
+      title: 'The proposal as set in the case',
+      columns: ['Item', 'Value'],
+      rows: [
+        { cells: ['Application category', params.bidCategory], label: 'analyst-input' as ContentLabel, refs: ['param:bidCategory'] },
+        { cells: ['Proposed amount', params.proposedAmountInr === null ? 'not set' : fmtCrore(params.proposedAmountInr)], label: 'analyst-input' as ContentLabel, emphasis: params.proposedAmountInr === null, refs: ['param:proposedAmountInr'] },
+        { cells: ['Bid price', params.bidPrice === null ? 'cap of the price band' : `₹${fmtIndian(params.bidPrice, 2)} as entered`], label: 'analyst-input' as ContentLabel, refs: ['param:bidPrice'] },
+        { cells: ['Appraisal date', fmtDate(params.appraisalDate)], label: 'analyst-input' as ContentLabel, refs: ['param:appraisalDate'] },
+      ],
+    }),
     // what the analyst's decision must deal with: breaches and their approval, checks still open, open critical exceptions
     'decision-points': () => {
       const rows: NoteTable['rows'] = [];
@@ -363,7 +388,8 @@ export function buildNote(input: NoteInput): IcNote {
         if (fb && fb.status === 'ok' && fb.value !== null) {
           calculatedFacts.push(fallbackItem(r, fb));
           shownAsFact.add(fb.id);
-        } else if (meaningless) missing.push(`${r.label}: not stated in the sources, and not worked out: ${meaningless}`);
+        } else if (r.notDisclosed) verifiedFacts.push(notDisclosedItem(r));
+        else if (meaningless) missing.push(`${r.label}: not stated in the sources, and not worked out: ${meaningless}`);
         else missing.push(`${r.label} (${FIELD_MAP[key].mandatory}): not available in the sources`);
         continue;
       }
@@ -392,7 +418,6 @@ export function buildNote(input: NoteInput): IcNote {
       // analyst's alone, and the note cannot be submitted until they are written
       if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}`, freeText: true }];
       else missing.push('Analyst recommendation and rationale: to be written by the analyst; the system does not make investment decisions');
-      verifiedFacts.push({ label: 'analyst-input', text: `Application category: ${params.bidCategory}`, refs: [], citations: [], status: 'case parameter', parts: { name: 'Application category', value: params.bidCategory } });
       calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
     }
     const sources: Citation[] = [];

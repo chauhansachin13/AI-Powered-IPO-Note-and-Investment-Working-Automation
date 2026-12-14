@@ -3,7 +3,7 @@
 // append-only event, and the state is rebuilt by replaying events. Sources are immutable and
 // identified by checksum, so regenerating outputs never overwrites a source.
 
-import type { AiReading, CaseParameters, Citation, FieldValue, Override, ReviewEvent, ReviewEventType, Role, SecondReading, User } from '../types';
+import type { AiReading, CaseParameters, Citation, FieldValue, NotDisclosed, Override, ReviewEvent, ReviewEventType, Role, SecondReading, User } from '../types';
 
 export const DEMO_USERS: User[] = [
   { id: 'u-priya', name: 'Priya Sharma', role: 'analyst' },
@@ -15,8 +15,8 @@ export const DEMO_USERS: User[] = [
 
 /** What each role may do. Viewers and auditors are read-only. */
 export const PERMISSIONS: Record<Role, ReviewEventType[]> = {
-  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted'],
-  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run'],
+  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted', 'field-not-disclosed'],
+  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run', 'field-not-disclosed'],
   approver: ['note-approved', 'note-returned', 'comment-added', 'export', 'outputs-generated'],
   auditor: ['export'],
   viewer: [],
@@ -75,6 +75,8 @@ export interface CaseState {
   secondReadings: Record<string, SecondReading>;
   /** per field, the second readings whose accepted value a reviewer removed on reopening, oldest first: never applied again */
   declinedSecondReadings: Record<string, { reading: SecondReading; by: string; at: string; reason: string; eventId: string }[]>;
+  /** per field, a person's record that the documents do not disclose the value */
+  notDisclosed: Record<string, NotDisclosed>;
   note: { status: 'draft' | 'submitted' | 'approved' | 'returned'; by?: string; at?: string; comment?: string | null; version?: number };
   /** case version at which each input last changed, so an approval given earlier can be shown as out of date */
   changes: { fields: Record<string, number>; params: number; docs: number; narrative: Record<string, number> };
@@ -97,6 +99,7 @@ export function initialState(params: CaseParameters): CaseState {
     declinedReadings: {},
     secondReadings: {},
     declinedSecondReadings: {},
+    notDisclosed: {},
     note: { status: 'draft' },
     changes: { fields: {}, params: 0, docs: 0, narrative: {} },
     version: 0,
@@ -117,7 +120,7 @@ function sameValue(a: FieldValue, b: FieldValue): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-const CHANGES: ReviewEventType[] = ['field-corrected', 'conflict-resolved', 'analyst-input', 'exception-reopened', 'parameter-changed', 'document-removed', 'snapshot-approved', 'snapshot-rejected', 'narrative-edited'];
+const CHANGES: ReviewEventType[] = ['field-corrected', 'conflict-resolved', 'analyst-input', 'exception-reopened', 'parameter-changed', 'document-removed', 'snapshot-approved', 'snapshot-rejected', 'narrative-edited', 'field-not-disclosed'];
 
 function apply(s: CaseState, e: ReviewEvent): void {
   s.version = Math.max(s.version, e.version);
@@ -205,6 +208,10 @@ function apply(s: CaseState, e: ReviewEvent): void {
       break;
     case 'exception-accepted':
       s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id };
+      break;
+    case 'field-not-disclosed':
+      if (e.payload?.withdraw) delete s.notDisclosed[tid];
+      else s.notDisclosed[tid] = { by, role: e.actor.role, at: e.at, reason: e.reason ?? '', pages: String(e.payload?.pages ?? ''), eventId: e.id };
       break;
     case 'exception-reopened': {
       delete s.accepted[tid];

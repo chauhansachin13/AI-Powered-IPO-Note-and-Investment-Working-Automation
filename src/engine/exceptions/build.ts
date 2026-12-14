@@ -175,12 +175,17 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       const reading = f.status === 'missing' ? f.aiReading ?? null : null;
       // and what a reviewer turned down: a reading accepted, then reopened
       const declined = f.status === 'missing' ? state.declinedReadings[f.id] ?? [] : [];
+      // a person's record that the documents do not disclose the value: it closes the exception
+      // when that person may accept one of this severity (a critical one: a reviewer)
+      const nd = f.status === 'missing' ? f.notDisclosed ?? null : null;
+      const severity = computed || meaningless ? 'low' : def.mandatory === 'critical' ? 'critical' : 'medium';
+      const ndCloses = !!nd && canAccept(nd.role, severity);
       push({
         id: `missing:${f.id}`,
         type: 'missing-field',
-        severity: computed || meaningless ? 'low' : def.mandatory === 'critical' ? 'critical' : 'medium',
+        severity,
         title: `${def.mandatory === 'critical' ? 'Critical' : 'Non-critical'} field missing: ${label}`,
-        detail: withReading(
+        detail: (nd ? `Recorded as not disclosed in the documents by ${nd.by} (pages checked: ${nd.pages}): ${nd.reason}.${ndCloses ? '' : ` A reviewer accepts this exception to confirm the record.`} ` : '') + withReading(
           computed
           ? `Not stated in any ingested source. A system calculation is available: ${fbm!.label} = ${fmtValue(fbm!.value, fbm!.unit)} (${fbm!.formula}). Not filled in automatically.`
           : meaningless
@@ -196,8 +201,8 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         // a page is cited only for a value a person accepted: a reading's page is named in the detail
         // text alone, so recording readings leaves the note and its exceptions table as they were
         citations: f.status === 'analyst-input' && ov?.citation ? [ov.citation] : [],
-        status: f.status === 'analyst-input' ? 'resolved' : 'open',
-        resolution: f.status === 'analyst-input' ? resolution : null,
+        status: f.status === 'analyst-input' ? 'resolved' : ndCloses ? 'accepted' : 'open',
+        resolution: f.status === 'analyst-input' ? resolution : ndCloses ? { by: nd!.by, at: nd!.at, rationale: `Not disclosed in the documents (pages checked: ${nd!.pages}): ${nd!.reason}`, eventId: nd!.eventId } : null,
       });
     }
     // implausible: every reading behind the value is doubted, or a rule on the value doubts it

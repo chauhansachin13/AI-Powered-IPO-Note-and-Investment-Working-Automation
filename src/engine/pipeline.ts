@@ -110,6 +110,8 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
     if (rd.citation && (!cited || cited.confidentiality !== 'PUBLIC' || state.excludedDocIds.includes(cited.docId))) continue;
     f.aiReading = rd;
   }
+  // a person's record that the documents do not disclose a value: shown while the field has none
+  for (const [id, nd] of Object.entries(state.notDisclosed)) if (fields[id]?.status === 'missing') fields[id].notDisclosed = nd;
   // the blind second readings of single-source critical values, compared with the values of this
   // run: an agreement may confirm a value, a disagreement is a conflict for a person (WP4)
   applySecondReadings(fields, state.secondReadings, docs, state.excludedDocIds, resolved.periods);

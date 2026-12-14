@@ -46,7 +46,7 @@ const common = {
   policy: { id: 'policy', title: 'Investment Policy compliance', required: true, facts: ['pol.version', 'pol.effectiveDate'], metrics: [], tables: ['policy-checks', 'utilisation'], narrative: true },
   exceptions: { id: 'exceptions', title: 'Exceptions and open items', required: true, facts: [], metrics: [], tables: ['exceptions'], narrative: false },
   // the figures of the proposal and what stands in its way; the recommendation itself is written by the analyst
-  recommendation: { id: 'recommendation', title: 'Analyst recommendation', required: true, facts: [], metrics: ['proposedInvestment', 'proposedShares', 'bidPrice', 'bankHoldingPct'], tables: ['decision-points'], narrative: false },
+  recommendation: { id: 'recommendation', title: 'Analyst recommendation', required: true, facts: [], metrics: ['proposedInvestment', 'proposedShares', 'bidPrice', 'bankHoldingPct'], tables: ['proposal-parameters', 'decision-points'], narrative: false },
   sources: { id: 'sources', title: 'Sources and data lineage', required: true, facts: [], metrics: [], tables: ['sources'], narrative: false },
 } satisfies Record<string, SectionSpec>;
 

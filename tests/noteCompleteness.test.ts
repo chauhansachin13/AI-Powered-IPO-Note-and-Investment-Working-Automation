@@ -39,7 +39,10 @@ describe('the analyst recommendation section', () => {
     expect(s.populated).toBe(true);
     // the proposal: amount, shares, bid price, the application category and the indicative policy outcome
     expect(s.calculatedFacts.map((i) => i.refs[0])).toEqual(expect.arrayContaining(['metric:proposedInvestment', 'metric:proposedShares', 'metric:bidPrice']));
-    expect(s.verifiedFacts.map((i) => i.text)).toContain(`Application category: ${r.params.bidCategory}`);
+    const prop = s.tables.find((x) => x.id === 'proposal-parameters')!;
+    expect(prop.rows.map((x) => x.cells[0])).toEqual(['Application category', 'Proposed amount', 'Bid price', 'Appraisal date']);
+    expect(prop.rows[0].cells[1]).toBe(r.params.bidCategory);
+    expect(prop.rows.every((x) => x.label === 'analyst-input')).toBe(true);
     expect(s.calculatedFacts.some((i) => i.label === 'policy-check' && i.text === r.policy.summary.indicativeOutcome)).toBe(true);
     // every breach with the approval it needs, every check not settled, every open critical exception
     const t = s.tables.find((x) => x.id === 'decision-points')!;
@@ -83,5 +86,68 @@ describe('a fact the documents do not print but the engine calculates', () => {
     expect(s.calculatedFacts.some((i) => i.refs.includes('val.peerPeAvg'))).toBe(false);
     expect(s.missing.filter((x) => /\(critical\)/.test(x))).toHaveLength(1);
     expect(s.populated).toBe(false);
+  });
+});
+
+describe('a value a person records as not disclosed in the documents', () => {
+  const [analyst, reviewer] = DEMO_USERS;
+  // the case as if no document printed the rating outlook
+  const withoutOutlook = (): CaseData => ({ ...data, candidates: data.candidates.filter((c) => c.fieldKey !== 'rating.outlook') });
+  const record = (who: (typeof DEMO_USERS)[number], payload: Record<string, unknown>, base = data.events) => {
+    const ev = [...base];
+    ev.push(makeEvent(ev, 'field-not-disclosed', who, { target: { kind: 'field', id: 'rating.outlook' }, reason: 'The documents give the grade without an outlook', payload }));
+    return ev;
+  };
+  const exc = (res: CaseResult) => res.exceptions.find((e) => e.type === 'missing-field' && e.fieldId === 'rating.outlook')!;
+
+  it('keeps the field empty and its section open until a person records it', () => {
+    const d = withoutOutlook();
+    const res = runCase(d);
+    expect(res.fields['rating.outlook'].status).toBe('missing');
+    expect(section(res, 'rating').populated).toBe(false);
+    expect(exc(res).status).toBe('open');
+  });
+
+  it('shows the record in the section, which then counts as populated, and leaves the value empty', () => {
+    const d = withoutOutlook();
+    const res = runCase(d, record(analyst, { pages: 'pages checked in the offer document' }, d.events));
+    const f = res.fields['rating.outlook'];
+    expect(f.status).toBe('missing');
+    expect(f.value).toBeNull();
+    expect(f.notDisclosed).toMatchObject({ by: analyst.name, pages: 'pages checked in the offer document', reason: 'The documents give the grade without an outlook' });
+    const s = section(res, 'rating');
+    expect(s.populated).toBe(true);
+    const item = s.verifiedFacts.find((i) => i.refs.includes('rating.outlook'))!;
+    expect(item.label).toBe('analyst-input');
+    expect(item.status).toBe('not disclosed');
+    expect(item.text).toContain('not disclosed in the documents (pages checked: pages checked in the offer document)');
+    expect(s.missing.some((x) => x.startsWith('Rating outlook'))).toBe(false);
+    // maker-checker: the analyst's record does not close a critical exception; it says a reviewer must
+    expect(exc(res).status).toBe('open');
+    expect(exc(res).detail).toMatch(/^Recorded as not disclosed in the documents by .*A reviewer accepts this exception/);
+  });
+
+  it("closes the critical exception when a reviewer records it, and is undone when withdrawn", () => {
+    const d = withoutOutlook();
+    const ev = record(reviewer, { pages: 'pages checked in the offer document' }, d.events);
+    const res = runCase(d, ev);
+    expect(exc(res).status).toBe('accepted');
+    expect(exc(res).resolution).toMatchObject({ by: reviewer.name });
+    const back = runCase(d, record(reviewer, { withdraw: true }, ev));
+    expect(back.fields['rating.outlook'].notDisclosed ?? null).toBeNull();
+    expect(section(back, 'rating').populated).toBe(false);
+    expect(exc(back).status).toBe('open');
+  });
+
+  it('is ignored once the documents give the value', () => {
+    const res = runCase(data, record(reviewer, { pages: 'pages checked in the offer document' }));
+    expect(res.fields['rating.outlook'].status).not.toBe('missing');
+    expect(res.fields['rating.outlook'].notDisclosed ?? null).toBeNull();
+    expect(section(res, 'rating').verifiedFacts.some((i) => i.status === 'not disclosed')).toBe(false);
+  });
+
+  it('may be recorded by an analyst or a reviewer only', async () => {
+    const { can } = await import('../src/engine/review/events');
+    expect(['analyst', 'reviewer', 'approver', 'auditor', 'viewer'].filter((r) => can(r as never, 'field-not-disclosed'))).toEqual(['analyst', 'reviewer']);
   });
 });
