@@ -67,7 +67,7 @@ export const MAX_OUTPUT_TOKENS = 64000;
  * the live runs at effort max (ask about 19,600 tokens, find about 10,400, draft about 20,300). The
  * input limits are about one and a half times the largest request the app made for the task on the
  * reference case (gap filling's widest retry, 48 pages, about 432,000 characters); a request with
- * more pages than fit sends its best-ranked pages up to the limit (fitPages in tasks.ts), whatever
+ * more pages than fit sends its best-ranked pages up to the limit (CaseCorpus.fit in tasks.ts, fitRequest in fill.ts), whatever
  * connection it goes through.
  */
 export const SITE_TASKS = {
@@ -105,7 +105,11 @@ export interface AiReply {
   usage: { inputTokens: number; outputTokens: number };
 }
 
-export type AiErrorKind = 'no-key' | 'auth' | 'permission' | 'not-found' | 'rate-limit' | 'bad-request' | 'server' | 'connection' | 'timeout' | 'aborted' | 'refused' | 'truncated' | 'other';
+/**
+ * Why a request failed. 'busy' is the sites' own connection turning a request away for now: other
+ * requests in progress hold its places or its budget, and it may be sent again when one has ended.
+ */
+export type AiErrorKind = 'no-key' | 'auth' | 'permission' | 'not-found' | 'rate-limit' | 'busy' | 'bad-request' | 'server' | 'connection' | 'timeout' | 'aborted' | 'refused' | 'truncated' | 'other';
 
 export class AiError extends Error {
   constructor(
@@ -192,6 +196,14 @@ function toReply(msg: Anthropic.Beta.Messages.BetaMessage, requestedModel: strin
   };
 }
 
+/** A header of the answer an SDK error came from (the SDK keeps them as Headers, or a plain record in tests). */
+function headerOf(e: unknown, name: string): string | null {
+  const h = (e as { headers?: Headers | Record<string, string> | null }).headers;
+  if (!h) return null;
+  if (typeof (h as Headers).get === 'function') return (h as Headers).get(name);
+  return (h as Record<string, string>)[name] ?? null;
+}
+
 function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
   if (e instanceof AiError) return e;
   const relay = viaRelay(s);
@@ -211,12 +223,16 @@ function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
   if (e instanceof A.APIConnectionError) return new AiError('connection', `Could not reach ${host}. Check the base URL and the network. A bank gateway must allow requests from this site.`);
   if (e instanceof A.AuthenticationError) return new AiError('auth', relay ? "The site's own key was not accepted by Anthropic. Add your own API key in the AI connection settings." : 'The API key was not accepted. Check it in the AI connection settings.', 401);
   if (relay && e instanceof A.APIError) {
-    // the sites' connection's own answers: its limits (429), a request it does not pass on (403,
-    // 413), a body that took too long to arrive (408), and Anthropic or the site busy (503, 529)
+    // the sites' connection's own answers: its limits (429; with x-should-retry true, a request
+    // turned away while others are in progress), a request it does not pass on (403, 413), a body
+    // that took too long to arrive (408), no connection set up on the site (503 with x-should-retry
+    // false), and Anthropic or the site busy (503, 529)
     const status = (e as { status?: number }).status ?? 0;
-    if (status === 429) return new AiError('rate-limit', apiMessage(e), status);
+    const retry = headerOf(e, 'x-should-retry');
+    if (status === 429) return new AiError(retry === 'true' ? 'busy' : 'rate-limit', apiMessage(e), status);
     if (status === 403 || status === 413) return new AiError('permission', apiMessage(e), status);
     if (status === 408) return new AiError('timeout', apiMessage(e), status);
+    if (status === 503 && retry === 'false') return new AiError('no-key', apiMessage(e), status);
     if (status === 503 || status === 529) return new AiError('server', apiMessage(e), status);
   }
   if (e instanceof A.PermissionDeniedError) return new AiError('permission', `This key may not use ${s.model} at ${host}: ${apiMessage(e)}`, 403);

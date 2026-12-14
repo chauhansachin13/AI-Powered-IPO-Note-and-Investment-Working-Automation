@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RELAY_LIMITS, RELAY_PATH, callerOf, createRelay, createRelayLimiter, createSpendLedger, fileStore, promptRules, refuseBody, usageReader, usd, type SpendStore } from '../infra/appservice/claudeRelay.mjs';
+import { RELAY_LIMITS, RELAY_PATH, callerOf, createRelay, createRelayLimiter, createSpendLedger, fileStore, inputSize, inputTokensAtMost, promptRules, refuseBody, usageReader, usd, type SpendStore } from '../infra/appservice/claudeRelay.mjs';
 import { createHandler } from '../infra/appservice/server.mjs';
 import * as ocr from '../api/src/ocrHandler.js';
 import { AI_DEFAULTS, AiError, CONNECTION_TEST_SYSTEM, CONNECTION_TEST_TOKENS, RELAY_KEY_PLACEHOLDER, SITE_TASKS, type AiReply, type AiRequest, callClaude, effortFor, maxTokensFor, viaRelay } from '../src/engine/ai/claude';
@@ -17,7 +17,9 @@ import { SITE_PROMPTS } from '../src/engine/ai/relayPrompts';
 import { ASK_SYSTEM, CaseCorpus, FIND_SYSTEM, askDocuments, findValues } from '../src/engine/ai/tasks';
 import type { CorpusPage } from '../src/engine/ai/corpus';
 import type { SourceDocument } from '../src/engine/types';
-import { SITE_RELAY, probeRelay, readerOf, relayStatus } from '../src/app/ai/settings';
+import { SITE_RELAY, effortToSave, outputTokensFor, probeRelay, readerOf, relayStatus } from '../src/app/ai/settings';
+import { type Asked, type GapRequest, runReadings, taskOf } from '../src/engine/ai/fill';
+import type { FindResult } from '../src/engine/ai/tasks';
 import { IMAGE_SYSTEM } from '../src/engine/ai/second';
 import { relayPromptFile } from '../scripts/relay-prompts';
 import { startMockApi, type MockApi } from '../src/cli/standInApi';
@@ -580,20 +582,24 @@ describe('the sites’ connection to Claude: what an independent review found', 
   });
 
   it('lets the page try again when the connection is busy, and reads its answers as the kinds they are', async () => {
-    for (const [status, type, kind] of [
-      [503, 'overloaded_error', 'server'],
-      [408, 'invalid_request_error', 'timeout'],
-      [413, 'request_too_large', 'permission'],
-      [429, 'rate_limit_error', 'rate-limit'],
+    // x-should-retry as the connection sends it: false on its own refusals, true when it is busy for
+    // now; an overloaded answer passed on from Anthropic carries Anthropic's own (none here)
+    for (const [status, type, retry, kind] of [
+      [503, 'overloaded_error', null, 'server'],
+      [503, 'api_error', 'false', 'no-key'],
+      [408, 'invalid_request_error', 'false', 'timeout'],
+      [413, 'request_too_large', 'false', 'permission'],
+      [429, 'rate_limit_error', 'false', 'rate-limit'],
+      [429, 'rate_limit_error', 'true', 'busy'],
     ] as const) {
       const srv = http.createServer((_q, res) => {
-        res.writeHead(status, { 'content-type': 'application/json', 'x-should-retry': 'false' });
+        res.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1', ...(retry ? { 'x-should-retry': retry } : {}) });
         res.end(JSON.stringify({ type: 'error', error: { type, message: 'Made-up refusal.' } }));
       });
       await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
       try {
         const e = await callClaude({ ...site, relay: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, effort: 'low' }, { task: 'connection-test', system: CONNECTION_TEST_SYSTEM, content: [{ type: 'text', text: 'Connection test' }], maxTokens: CONNECTION_TEST_TOKENS }).catch((x: unknown) => x);
-        expect([e instanceof AiError, (e as AiError).kind], String(status)).toEqual([true, kind]);
+        expect([e instanceof AiError, (e as AiError).kind], `${status} ${retry}`).toEqual([true, kind]);
       } finally {
         srv.closeAllConnections();
         await new Promise<void>((ok) => srv.close(() => ok()));
@@ -697,5 +703,248 @@ describe('the sites’ connection to Claude: what an independent review found', 
     expect(waits).toEqual([5, 20]);
     expect(await probeRelay(async () => Promise.reject(new Error('down')), async () => {}, [1, 1])).toBe(null);
     expect(relayStatus({ ok: false })).toBe(null);
+  });
+});
+
+describe('the sites’ connection to Claude: what a third review found', () => {
+  const allows = { models: ['claude-opus-5-5'], efforts: ['low', 'medium', 'high'] as ('low' | 'medium' | 'high')[] };
+  const site = { baseUrl: AI_DEFAULTS.baseUrl, model: 'claude-opus-5-5', apiKey: '', relay: 'https://relay.example', relayAllows: allows };
+  const enc = new TextEncoder();
+  const sse = (type: string, data: object) => enc.encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  /** An answer from Anthropic as the relay sees it, held open until `end` is called. */
+  function heldAnswer(inputTokens = 200) {
+    let finish: () => void = () => {};
+    const ended = new Promise<void>((ok) => (finish = ok));
+    const fetchIt = async (_u: string, init: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          async start(c) {
+            c.enqueue(sse('message_start', { message: { usage: { input_tokens: inputTokens, output_tokens: 1 } } }));
+            init.signal?.addEventListener('abort', () => c.error(new Error('stopped')));
+            await ended;
+            c.enqueue(sse('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 40 } }));
+            c.enqueue(sse('message_stop', {}));
+            c.close();
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      );
+    return { fetchIt, end: () => finish() };
+  }
+  /** a request whose answer is read as it comes, without waiting for its end */
+  const started = async (url: string) => {
+    const r = await post(url, goodBody());
+    const reader = r.body!.getReader();
+    await reader.read();
+    return { status: r.status, rest: async () => void (await new Response(new ReadableStream({ pull: async (c) => { const x = await reader.read(); if (x.done) c.close(); else c.enqueue(x.value); } })).text()) };
+  };
+
+  it('tells a request that fits the budget but for what requests in progress hold to try again when one has ended, and does not count it', async () => {
+    const held = heldAnswer();
+    // one find request holds about US$0.48 (its 24,000 output tokens): a caller's US$0.7 an hour takes one at a time
+    const s = await serve({ fetch: held.fetchIt as never, limits: { ...RELAY_LIMITS, usdPerCallerPerHour: 0.7, perCallerPerHour: 2 } });
+    try {
+      const first = await started(s.url);
+      expect(first.status).toBe(200);
+      const second = await post(s.url, goodBody());
+      expect([second.status, second.headers.get('x-should-retry')]).toEqual([429, 'true']);
+      expect((await second.json()).error.message).toMatch(/still in progress/);
+      held.end();
+      await first.rest();
+      // the refusal used none of the caller's two requests an hour: this one is the second
+      const third = await post(s.url, goodBody());
+      expect(third.status).toBe(200);
+      await third.text();
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('raises a request’s hold to its real input count when the answer starts', async () => {
+    // the answer says the request took 33,333 input tokens (about US$0.13) where its text was estimated at a few hundred
+    const held = heldAnswer(33_333);
+    const s = await serve({ fetch: held.fetchIt as never, limits: { ...RELAY_LIMITS, usdPerCallerPerHour: 1 } });
+    try {
+      const first = await started(s.url);
+      const second = await post(s.url, goodBody());
+      expect([second.status, second.headers.get('x-should-retry')]).toEqual([429, 'true']);
+      await second.text();
+      held.end();
+      await first.rest();
+    } finally {
+      await s.close();
+    }
+    // a character outside plain ASCII is held at a token of its own
+    const body = goodBody({ messages: [{ role: 'user', content: [{ type: 'text', text: 'मूल्य दायरा ₹'.repeat(30) }] }] });
+    const size = inputSize(body);
+    expect(size.wide).toBeGreaterThanOrEqual(30 * 11);
+    expect(inputTokensAtMost(size)).toBeGreaterThanOrEqual(size.wide);
+  });
+
+  it('gives a body sent a byte at a time no more time than its base, whatever length it declares, and counts it', async () => {
+    const s = await serve({ limits: { ...RELAY_LIMITS, bodyTimeoutMs: 300, bodyBytesPerSecond: 1000, bodyIdleMs: 2000, perCallerPerHour: 1 } });
+    const { hostname, port, pathname } = new URL(`${s.url}/v1/messages`);
+    try {
+      const t0 = Date.now();
+      const status = await new Promise<number>((ok, fail) => {
+        // it declares 60,000 bytes, which at 1,000 a second would allow a minute
+        const req = http.request({ hostname, port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', origin: SITE, 'content-length': '60000' } }, (res) => {
+          clearInterval(drip);
+          res.resume();
+          ok(res.statusCode ?? 0);
+        });
+        req.on('error', fail);
+        req.flushHeaders();
+        const drip = setInterval(() => req.write('{'), 100);
+      });
+      expect(status).toBe(408);
+      expect(Date.now() - t0).toBeLessThan(1500);
+      // it counted against the caller's one request an hour
+      const next = await post(s.url, goodBody());
+      expect(next.status).toBe(429);
+      expect((await next.json()).error.message).toMatch(/an hour/);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('settles a request Anthropic refused or never got at nothing, and one the page left before the answer began at its input', async () => {
+    const body = goodBody();
+    const cases: [string, (u: string, i: RequestInit) => Promise<Response>, number][] = [
+      ['refused', async () => new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Made-up refusal.' } }), { status: 400, headers: { 'content-type': 'application/json' } }), 0],
+      ['not reached', async () => Promise.reject(new Error('made-up network failure')), 0],
+      ['left before the answer', (_u, init) => new Promise<Response>((_ok, fail) => init.signal?.addEventListener('abort', () => fail(new Error('stopped')))), usd(RELAY_LIMITS, inputTokensAtMost(inputSize(body)), 0)],
+    ];
+    for (const [name, fetchIt, expected] of cases) {
+      let saved: { key: string; usd: number } | null = null;
+      const s = await serve({ fetch: fetchIt as never, store: { load: () => null, save: (v) => void (saved = v) } });
+      try {
+        if (name === 'left before the answer') {
+          // the page sends the request and leaves before any answer has come
+          const { hostname, port, pathname } = new URL(`${s.url}/v1/messages`);
+          const text = JSON.stringify(body);
+          const req = http.request({ hostname, port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', origin: SITE, 'content-length': String(Buffer.byteLength(text)) } });
+          req.on('error', () => {});
+          req.end(text);
+          await new Promise((ok) => setTimeout(ok, 150));
+          req.destroy();
+        } else await (await post(s.url, body)).text();
+        for (let i = 0; i < 100 && !saved; i++) await new Promise((ok) => setTimeout(ok, 10));
+        expect(saved, name).not.toBe(null);
+        expect(saved!.usd, name).toBeCloseTo(expected, 9);
+      } finally {
+        await s.close();
+      }
+    }
+  });
+
+  it('sends a request again that the connection turned away while others of the run were in progress', async () => {
+    let active = 0;
+    let calls = 0;
+    const call = async (): Promise<AiReply> => {
+      calls++;
+      if (active > 0) throw new AiError('busy', 'Made-up: requests in progress hold the budget.', 429);
+      active++;
+      await new Promise((ok) => setTimeout(ok, 30));
+      active--;
+      return { blocks: [], text: '', model: 'stub', requestedModel: 'stub', fallback: false, stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 10 } };
+    };
+    const gaps: Asked[] = [1, 2, 3].map((i) => ({ id: `made-up-${i}`, fieldKey: 'cap.preIssueShares', label: `Made-up value ${i}`, period: null, unit: 'count' }) as unknown as Asked);
+    const corpus = new CaseCorpus([], []);
+    const run = await runReadings(corpus, gaps, call, { parallel: 3, retry: false }, {
+      first: () => ({ requests: gaps.map((f) => ({ attempt: 1 as const, fields: [f], pages: [], hits: [] })), noPages: [] }),
+      retry: () => [],
+      send: async (r, c) => {
+        await c({ system: 'made-up', content: [] });
+        return r.fields.map((f) => ({ fieldId: f.id, found: false, verified: false }) as unknown as FindResult);
+      },
+    });
+    expect(run.readings.map((r) => r.outcome)).toEqual(['not-found', 'not-found', 'not-found']);
+    expect(run.progress.errors).toBe(0);
+    expect(calls).toBeGreaterThan(3);
+  });
+
+  it('records the pages the model was sent, and counts a request at the output its task is sent with', async () => {
+    const docs = [{ docId: 'made-up-rhp', confidentiality: 'PUBLIC', title: 'made-up', docType: 'RHP', versionLabel: 'v1', hierarchyRank: 1 } as SourceDocument];
+    const long = (n: number) => `Made-up offer page ${n} about the made-up share count. ${'Filler words of a made-up long page. '.repeat(3150)}`;
+    const pages: CorpusPage[] = Array.from({ length: 8 }, (_, i) => ({ docId: 'made-up-rhp', page: i + 1, text: long(i + 1), boxes: null }));
+    const short: CorpusPage = { docId: 'made-up-rhp', page: 9, text: 'Made-up short page about the made-up share count.', boxes: null };
+    const corpus = new CaseCorpus([...pages, short], docs);
+    const sentPages: number[][] = [];
+    let active = 0;
+    let most = 0;
+    const call = async (req: AiRequest): Promise<AiReply> => {
+      sentPages.push(req.content.flatMap((b) => (b.type === 'document' ? [Number(/page (\d+)/.exec(String(b.title))![1])] : [])));
+      most = Math.max(most, ++active);
+      await new Promise((ok) => setTimeout(ok, 20));
+      active--;
+      return { blocks: [{ text: 'value: not found', citations: [] }], text: 'value: not found', model: 'stub', requestedModel: 'stub', fallback: false, stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 100 } };
+    };
+    const field = { id: 'made-up-field', fieldKey: 'cap.preIssueShares', label: 'Made-up field', period: null, unit: 'shares' } as unknown as Asked;
+    const request: GapRequest = { attempt: 1, fields: [field], pages, hits: pages.map((p) => ({ docId: p.docId, page: p.page, score: 0 })) };
+    const run = await runReadings(corpus, [field], call, { retry: false }, { first: () => ({ requests: [request], noPages: [] }), retry: () => [] });
+    expect(sentPages[0].length).toBeLessThan(8);
+    expect(run.requests[0].pages.map((p) => p.page)).toEqual(sentPages[0]);
+    expect(run.readings[0].pages!.map((p) => p.page)).toEqual(sentPages[0]);
+
+    // two small requests, a US$1.2 limit: at 64,000 output tokens (US$1.28) neither could be sent; at
+    // the find task's 24,000 through the site's connection, both at once
+    const small = (id: string): GapRequest => ({ attempt: 1, fields: [{ ...field, id }], pages: [short], hits: [{ docId: 'made-up-rhp', page: 9, score: 0 }] });
+    expect(taskOf(small('a'))).toBe('find');
+    expect(outputTokensFor(site)('find')).toBe(SITE_TASKS.find.outputTokens);
+    most = 0;
+    const two = await runReadings(corpus, [{ ...field, id: 'a' }, { ...field, id: 'b' }], call, { retry: false, parallel: 2, price: [4, 20], costLimitUsd: 1.2, outputTokens: outputTokensFor(site) }, { first: () => ({ requests: [small('a'), small('b')], noPages: [] }), retry: () => [] });
+    expect([two.progress.stopped, two.progress.requestsDone, most]).toEqual([null, 2, 2]);
+  });
+
+  it('keeps one network’s callers together however an IPv6 address with a port is written', () => {
+    // with "::" and a last group that may be a port, a caller choosing the last groups of its
+    // address must not become a new caller each time
+    expect(callerOf({ 'client-ip': '2001:db8::5:6:7:8:4711' })).toBe(callerOf({ 'client-ip': '2001:db8::9:6:7:8:4711' }));
+    expect(callerOf({ 'client-ip': '2001:db8:1:2:3:4:5:6:4711' })).toBe('2001:db8:1:2::/64');
+    expect(callerOf({ 'client-ip': '[2001:db8:1:2::9]:4711' })).toBe('2001:db8:1:2::/64');
+  });
+
+  it('writes the day’s spend before the server stops, and saves the effort the dialog shows', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veriipo-relay-'));
+    try {
+      const file = path.join(dir, 'spend.json');
+      const store = fileStore(file);
+      void store.save!({ key: '2026-01-05', usd: 0.2468 });
+      void store.save!({ key: '2026-01-05', usd: 0.57 });
+      await store.flush!();
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ key: '2026-01-05', usd: 0.57 });
+      let flushed = false;
+      const relay = createRelay({ env: { ANTHROPIC_API_KEY: KEY }, prompts: PROMPTS, store: { flush: async () => void (flushed = true) } });
+      await relay.flush();
+      expect(flushed).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    expect(effortToSave(site, 'max')).toBe('high');
+    expect(effortToSave({ ...site, apiKey: 'sk-typed' }, 'max')).toBe('max');
+  });
+
+  it('sends a request again that the connection answered as busy, when it says to', async () => {
+    let n = 0;
+    const srv = http.createServer(async (req, res) => {
+      if (n++ === 0) {
+        res.writeHead(429, { 'content-type': 'application/json', 'x-should-retry': 'true', 'retry-after-ms': '1' });
+        return res.end(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'Made-up: busy.' } }));
+      }
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const up = await fetch(`${api.url}${req.url}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' }, body: Buffer.concat(chunks) });
+      res.writeHead(up.status, { 'content-type': up.headers.get('content-type') ?? 'text/event-stream' });
+      res.end(Buffer.from(await up.arrayBuffer()));
+    });
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    try {
+      const reply = await callClaude({ ...site, relay: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, effort: 'low' }, { task: 'connection-test', system: CONNECTION_TEST_SYSTEM, content: [{ type: 'text', text: 'Connection test' }], maxTokens: CONNECTION_TEST_TOKENS });
+      expect([n, reply.text]).toEqual([2, 'Made-up answer from the stand-in.']);
+    } finally {
+      srv.closeAllConnections();
+      await new Promise<void>((ok) => srv.close(() => ok()));
+    }
   });
 });

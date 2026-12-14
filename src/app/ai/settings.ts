@@ -4,7 +4,7 @@
 // own connection is used when it answers: it holds a key on the site's server.
 
 import { useSyncExternalStore } from 'react';
-import { AI_DEFAULTS, AI_EFFORTS, type AiCall, type AiEffort, type AiSettings, callClaude, effortFor, modelName, viaRelay } from '../../engine/ai/claude';
+import { AI_DEFAULTS, AI_EFFORTS, type AiCall, type AiEffort, type AiSettings, type SiteTask, callClaude, effortFor, maxTokensFor, modelName, viaRelay } from '../../engine/ai/claude';
 
 export { modelName };
 
@@ -129,6 +129,20 @@ export function aiReady(p: AiPrefs): boolean {
 
 export function aiCall(p: AiSettings): AiCall {
   return (req) => callClaude(p, req);
+}
+
+/**
+ * The effort the settings dialog shows and saves: the one chosen, or through the site's connection
+ * at most the highest it runs (effortFor). It is saved as shown, so a higher effort chosen earlier
+ * does not come back unseen once a key is typed.
+ */
+export function effortToSave(draft: AiSettings, effort: AiEffort): AiEffort {
+  return effortFor({ ...draft, effort });
+}
+
+/** The output a run's request of each task is sent with (max_tokens), for what its cost limit counts it at. */
+export function outputTokensFor(p: AiSettings): (task: SiteTask) => number {
+  return (task) => maxTokensFor(p, { task });
 }
 
 /** Who read, for the audit trail: the model, at the effort its requests are sent at (effortFor), which through the site's connection may be lower than the one chosen. */

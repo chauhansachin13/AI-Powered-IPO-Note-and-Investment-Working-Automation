@@ -20,7 +20,7 @@ import { citeLabel } from '../../engine/output/noteModel';
 import { Chip, Cite, Row, showValue, useKeys } from '../ui';
 import { useWs } from '../workspace';
 import { loadCorpus } from './corpus';
-import { aiCall, aiReady, modelName, useAiPrefs } from './settings';
+import { aiCall, aiReady, modelName, outputTokensFor, useAiPrefs } from './settings';
 import { AiConnectionModal } from './ui';
 import { type Unsaved, recordRun, runGate, runSummary } from './runRecord';
 
@@ -85,6 +85,7 @@ export function FillGapsProvider({ children }: { children: ReactNode }) {
           parallel: o.parallel,
           price: gate.price,
           costLimitUsd: gate.limitUsd,
+          outputTokens: outputTokensFor(prefs),
           signal: ctl.signal,
           onProgress: (p) => setState((s) => ({ ...s, progress: p })),
         });

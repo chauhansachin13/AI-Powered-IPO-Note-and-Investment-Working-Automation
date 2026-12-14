@@ -219,5 +219,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const env = { ...process.env };
   if (!env.CLAUDE_RELAY_STATE && env.WEBSITE_SITE_NAME) env.CLAUDE_RELAY_STATE = '/home/data/veriipo/relay-spend.json';
   const relay = createRelay({ env, prompts });
-  http.createServer(createHandler({ root, config, ocr, relay })).listen(port, () => console.log(`VeriIPO site on port ${port}`));
+  const server = http.createServer(createHandler({ root, config, ocr, relay })).listen(port, () => console.log(`VeriIPO site on port ${port}`));
+  // App Service stops the app with SIGTERM (on a restart, a setting change, an idle free plan): the
+  // day's spend still being written is written first, for at most five seconds
+  process.once('SIGTERM', () => {
+    server.close();
+    Promise.race([relay.flush(), new Promise((r) => setTimeout(r, 5000))]).finally(() => process.exit(0));
+  });
 }

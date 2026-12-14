@@ -135,19 +135,26 @@ export class CaseCorpus {
     return p.text.length + a.title.length + (a.context?.length ?? 0);
   }
   /**
-   * The best-ranked pages that fit in `room` characters (at least the first), with their hits: a
-   * request keeps within its task's limit on text sent (SITE_TASKS), however long the pages of a
-   * case are. The pages and hits come in the same order, as search and findPages give them.
+   * The pages that fit in `room` characters (at least one), with their hits: a request keeps within
+   * its task's limit on text sent (SITE_TASKS), however long the pages of a case are. The pages are
+   * kept in the order of `keep` (indices into the pages; by default the order they come in, which
+   * for search and findPages is their rank) until the next one does not fit, and are returned in the
+   * order they came, with their hits.
    */
-  fit<T>(found: { pages: CorpusPage[]; hits: T[] }, room: number): { pages: CorpusPage[]; hits: T[] } {
+  fit<T>(found: { pages: CorpusPage[]; hits: T[] }, room: number, keep?: number[]): { pages: CorpusPage[]; hits: T[] } {
+    const order = keep ?? found.pages.map((_, i) => i);
+    const kept = new Set<number>();
     let used = 0;
-    let n = 0;
-    while (n < found.pages.length) {
-      used += this.size(found.pages[n]);
-      if (n > 0 && used > room) break;
-      n++;
+    for (const i of order) {
+      if (i < 0 || i >= found.pages.length || kept.has(i)) continue;
+      used += this.size(found.pages[i]);
+      if (kept.size && used > room) break;
+      kept.add(i);
     }
-    return n === found.pages.length ? found : { pages: found.pages.slice(0, n), hits: found.hits.slice(0, n) };
+    // a page the order leaves out is kept too when everything fits
+    if (kept.size === found.pages.length) return found;
+    const at = found.pages.map((_, i) => i).filter((i) => kept.has(i));
+    return { pages: at.map((i) => found.pages[i]), hits: at.map((i) => found.hits[i]) };
   }
   /** The title and context lines sent with these pages: an answer may give a source key, page or rank from them. */
   described(pages: CorpusPage[]): string[] {
@@ -773,12 +780,24 @@ const UNNUMBERED = /^(value|unit|where)\b/;
  * A value the reply says nothing readable about comes back as not found. Every answer goes through
  * checkAnswer, with only the passages cited on its own lines.
  */
+/** The task, system prompt and question of a request for these values (findValues). */
+export function findShape(fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[]): { task: 'find' | 'find-many'; system: string; prompt: string } {
+  const one = fields.length === 1;
+  return { task: one ? 'find' : 'find-many', system: one ? FIND_SYSTEM : FIND_MANY_SYSTEM, prompt: one ? findPrompt(fields[0]) : findManyPrompt(fields) };
+}
+
+/** The characters of page text a request for these values may send (its task's limit, less its prompts). */
+export function findRoom(fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[]): number {
+  const { task, system, prompt } = findShape(fields);
+  return SITE_TASKS[task].inputChars - system.length - prompt.length;
+}
+
 export async function findValues(corpus: CaseCorpus, ranked: CorpusPage[], rankedHits: PageHit[], fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[], call: AiCall, opts: { signal?: AbortSignal } = {}): Promise<FindResult[]> {
   const one = fields.length === 1;
-  const task = one ? 'find' : 'find-many';
-  const system = one ? FIND_SYSTEM : FIND_MANY_SYSTEM;
-  const prompt = one ? findPrompt(fields[0]) : findManyPrompt(fields);
-  const { pages, hits } = corpus.fit({ pages: ranked, hits: rankedHits }, SITE_TASKS[task].inputChars - system.length - prompt.length);
+  const { task, system, prompt } = findShape(fields);
+  // the runner of gap filling and second readings fits its requests before it sends them
+  // (fitRequest), so that what it records is what was sent; this keeps any other caller within the limit too
+  const { pages, hits } = corpus.fit({ pages: ranked, hits: rankedHits }, findRoom(fields));
   const reply = await call({ task, system, content: [...corpus.documents(pages), { type: 'text', text: prompt }], signal: opts.signal });
   const lines = answerLines(reply);
   const base = meta(reply, hits);

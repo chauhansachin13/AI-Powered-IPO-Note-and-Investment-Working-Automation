@@ -6,7 +6,7 @@ import { AI_DEFAULTS, AI_EFFORTS, AiError, CONNECTION_TEST_SYSTEM, CONNECTION_TE
 import type { CheckedCitation, FindCheck } from '../../engine/ai/tasks';
 import { Chip, Modal, Row, useKeys } from '../ui';
 import { useWs } from '../workspace';
-import { DEFAULT_EFFORT, aiReady, endpointName, forgetAiKey, modelName, saveAiPrefs, useAiPrefs } from './settings';
+import { DEFAULT_EFFORT, aiReady, effortToSave, endpointName, forgetAiKey, modelName, saveAiPrefs, useAiPrefs } from './settings';
 
 export function AiConnectionModal({ onClose }: { onClose: () => void }) {
   const prefs = useAiPrefs();
@@ -21,6 +21,8 @@ export function AiConnectionModal({ onClose }: { onClose: () => void }) {
   const siteConnection = !!viaRelay(draft);
   // efforts the site's connection does not run (its budget is shared): they need a key of one's own
   const needsKey = (x: AiEffort) => siteConnection && !!prefs.relayAllows && !prefs.relayAllows.efforts.includes(x);
+  // what is shown is what is saved: through the site's connection, at most the effort it runs
+  const shownEffort = effortToSave(draft, effort);
   const runTest = async () => {
     setTesting(true);
     setTest(null);
@@ -60,7 +62,7 @@ export function AiConnectionModal({ onClose }: { onClose: () => void }) {
             type="button"
             className="btn btn-primary"
             onClick={() => {
-              saveAiPrefs({ apiKey, model, baseUrl, effort, remember });
+              saveAiPrefs({ apiKey, model, baseUrl, effort: shownEffort, remember });
               onClose();
             }}
           >
@@ -100,7 +102,7 @@ export function AiConnectionModal({ onClose }: { onClose: () => void }) {
             : 'How long the model thinks before it answers. Max is the most careful, and the slowest and costliest.'
         }
       >
-        <select value={needsKey(effort) ? effortFor({ ...draft, effort }) : effort} onChange={(e) => setEffort(e.target.value as AiEffort)}>
+        <select value={shownEffort} onChange={(e) => setEffort(e.target.value as AiEffort)}>
           {AI_EFFORTS.map((x) => (
             <option key={x} value={x} disabled={needsKey(x)}>
               {x}

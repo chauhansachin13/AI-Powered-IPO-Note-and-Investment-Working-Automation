@@ -25,10 +25,10 @@
 import type { AiReading, Citation, FieldRecord, ReviewEvent, ReviewEventType } from '../types';
 import { templateFor } from '../note/templates';
 import { AccessIndex, type AccessSource } from '../security/access';
-import { type AiCall, AiError, type AiErrorKind, MAX_OUTPUT_TOKENS } from './claude';
+import { type AiCall, AiError, type AiErrorKind, MAX_OUTPUT_TOKENS, type SiteTask } from './claude';
 import type { CorpusPage } from './corpus';
 import { type Hit, fuseRanks } from './search';
-import { type CaseCorpus, type FindResult, type PageHit, type SectionRef, findPages, findValues, findable, inPlace, rankPages, sectionFor } from './tasks';
+import { type CaseCorpus, type FindResult, type PageHit, type SectionRef, findPages, findRoom, findValues, findable, inPlace, rankPages, sectionFor } from './tasks';
 
 /** What a gap-filling run needs of the case: its fields, the note that uses them, and what levels them. */
 export type FillCase = AccessSource & { params: { board: Parameters<typeof templateFor>[0] }; note: { sections: { fieldRefs?: string[] }[] } };
@@ -75,6 +75,24 @@ export interface GapRequest {
   hits: PageHit[];
   /** the input tokens of the page images the request sends, as estimated (a second reading of a scanned page) */
   imageTokens?: number;
+  /** the order its pages are kept in when they do not all fit in its task's limit (indices into pages; by default the order they come in) */
+  keep?: number[];
+}
+
+/** The task a request is sent as, for its limits (SITE_TASKS). */
+export const taskOf = (r: Pick<GapRequest, 'fields' | 'imageTokens'>): SiteTask => (r.imageTokens ? 'image' : r.fields.length === 1 ? 'find' : 'find-many');
+
+/**
+ * The request as it is sent: its pages trimmed to its task's limit on text (findRoom), in the order
+ * of r.keep. The runner sends and records this, so the pages it records for each value are the
+ * pages the model was sent.
+ */
+export function fitRequest(corpus: CaseCorpus, r: GapRequest): GapRequest {
+  if (r.pages.length <= 1 || r.pages.length !== r.hits.length) return r;
+  const { pages, hits } = corpus.fit({ pages: r.pages, hits: r.hits }, findRoom(r.fields), r.keep);
+  if (pages.length === r.pages.length) return r;
+  const { keep: _keep, ...rest } = r;
+  return { ...rest, pages, hits };
 }
 
 export interface PlanOptions {
@@ -171,6 +189,17 @@ export function planRetry(corpus: CaseCorpus, again: FieldRecord[], fields: Reco
     }
     return [...chapter, ...next];
   };
+  // when the pages do not all fit in the task's limit, each field's own next pages are kept first,
+  // as they are what the retry is for, then the chapter's pages by their rank for the fields
+  const keepOrder = (members: Member[], pages: CorpusPage[]): number[] => {
+    const sec = members[0].sec;
+    const inChapter = sec ? inPlace(sec) : () => false;
+    const place = new Map(fuseRanks(members.map((m) => m.ranked)).map((h, i) => [corpus.pages[h.i], i]));
+    const at = pages.map((_, i) => i);
+    const own = at.filter((i) => !inChapter(pages[i]));
+    const chapter = at.filter((i) => inChapter(pages[i])).sort((a, b) => (place.get(pages[a]) ?? Infinity) - (place.get(pages[b]) ?? Infinity));
+    return [...own, ...chapter];
+  };
   const open: { key: string; groupable: boolean; members: Member[]; pages: CorpusPage[] }[] = [];
   for (const f of again) {
     const sec: SectionRef | null = sectionFor(corpus, f, fields);
@@ -194,7 +223,7 @@ export function planRetry(corpus: CaseCorpus, again: FieldRecord[], fields: Reco
       into.g.pages = into.pages;
     } else open.push({ key, groupable: joins, members: [m], pages: alone });
   }
-  return open.map((g) => ({ attempt: 2 as const, fields: g.members.map((m) => m.f), pages: g.pages, hits: g.pages.map((p) => ({ docId: p.docId, page: p.page, score: 0 })) }));
+  return open.map((g) => ({ attempt: 2 as const, fields: g.members.map((m) => m.f), pages: g.pages, hits: g.pages.map((p) => ({ docId: p.docId, page: p.page, score: 0 })), keep: keepOrder(g.members, g.pages) }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -222,11 +251,11 @@ export function estimateTokens(r: Pick<GapRequest, 'fields' | 'pages' | 'imageTo
 
 /**
  * What the cost limit counts a request at until its reply comes: its estimated input, and the
- * full output it is sent with (MAX_OUTPUT_TOKENS, the model's thinking included), since a reply
- * may use all of it.
+ * full output it is sent with (max_tokens, the model's thinking included: MAX_OUTPUT_TOKENS, or
+ * less through the sites' own connection), since a reply may use all of it.
  */
-export function reservedTokens(r: Pick<GapRequest, 'fields' | 'pages' | 'imageTokens'>): { inputTokens: number; outputTokens: number } {
-  return { inputTokens: estimateTokens(r).inputTokens, outputTokens: MAX_OUTPUT_TOKENS };
+export function reservedTokens(r: Pick<GapRequest, 'fields' | 'pages' | 'imageTokens'>, outputTokens = MAX_OUTPUT_TOKENS): { inputTokens: number; outputTokens: number } {
+  return { inputTokens: estimateTokens(r).inputTokens, outputTokens };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -285,6 +314,8 @@ export interface FillOptions extends PlanOptions {
   costLimitUsd?: number | null;
   /** US$ per million tokens (input, output); without it the spend is not known and the limit cannot apply */
   price?: [number, number] | null;
+  /** the output a request of this task is sent with (max_tokens, maxTokensFor); MAX_OUTPUT_TOKENS when not given */
+  outputTokens?: (task: SiteTask) => number;
   /** the fields to look for; when not given, the case's gaps with no checked reading waiting (fieldsToAsk) */
   fields?: FieldRecord[];
   retry?: boolean;
@@ -298,7 +329,7 @@ const FATAL = new Set<AiErrorKind>(['no-key', 'auth', 'permission', 'not-found']
 /** The service out of reach: the run stops when no request has been answered yet, or at the second in a row. */
 const OUT_OF_REACH = new Set<AiErrorKind>(['connection', 'timeout']);
 /** Errors that may pass: the fields of a request that failed on one are asked once more, on the retry. */
-const MAY_PASS = new Set<AiErrorKind>(['rate-limit', 'server', 'connection', 'timeout']);
+const MAY_PASS = new Set<AiErrorKind>(['rate-limit', 'busy', 'server', 'connection', 'timeout']);
 
 const outcomeOf = (r: FindResult): ReadingOutcome => (r.verified ? 'checked' : r.found ? 'failed-check' : 'not-found');
 
@@ -345,6 +376,7 @@ export async function runReadings(corpus: CaseCorpus, gaps: Asked[], call: AiCal
   let answered = 0; // requests answered so far
   let outOfReach = 0; // requests in a row that could not reach the service
   let refusal: string | null = null; // the refusal of the last request, when the service refused it as asked
+  let turnedAway = 0; // requests waiting to be sent again, which the site's connection turned away as busy
 
   const tally = () => {
     const all = [...readings.values()];
@@ -373,8 +405,8 @@ export async function runReadings(corpus: CaseCorpus, gaps: Asked[], call: AiCal
       for (;;) {
         if (progress.stopped || next >= plan.length) return;
         if (o.signal?.aborted) return stop('stopped');
-        const r = plan[next];
-        const reserve = costUsd(reservedTokens(r), price) ?? 0;
+        const r = fitRequest(corpus, plan[next]);
+        const reserve = costUsd(reservedTokens(r, o.outputTokens?.(taskOf(r)) ?? MAX_OUTPUT_TOKENS), price) ?? 0;
         if (limit !== null && (progress.costUsd ?? 0) + inFlight + reserve > limit) {
           // what a request in flight is counted at is freed when it ends, and its reply usually costs
           // far less: wait for it, and stop only when nothing is in flight and the next one still does not fit
@@ -403,7 +435,22 @@ export async function runReadings(corpus: CaseCorpus, gaps: Asked[], call: AiCal
           }
         };
         try {
-          const out = await send(r, counted, o.signal);
+          let out: FindResult[];
+          for (;;) {
+            try {
+              out = await send(r, counted, o.signal);
+              break;
+            } catch (e) {
+              // the site's connection turned the request away while other requests of the run hold
+              // its places or its budget: it is sent again when one of them has ended (requests
+              // waiting here are not in progress there)
+              if (!(e instanceof AiError && e.kind === 'busy') || sending - turnedAway <= 1 || progress.stopped || o.signal?.aborted) throw e;
+              turnedAway++;
+              await settled();
+              turnedAway--;
+              if (o.signal?.aborted) throw new AiError('aborted', 'Stopped.');
+            }
+          }
           requests.push({ attempt: r.attempt, fieldIds: r.fields.map((f) => f.id), pages: r.hits, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ms: now() - started });
           answered++;
           outOfReach = 0;

@@ -23,7 +23,7 @@ import { loadCorpus } from './corpus';
 import type { EditorInit } from './FindValue';
 import { browserPageImages } from './pageImages';
 import { type Unsaved, recordRun, runGate, runSummary } from './runRecord';
-import { aiCall, aiReady, modelName, readerOf, useAiPrefs } from './settings';
+import { aiCall, aiReady, modelName, outputTokensFor, readerOf, useAiPrefs } from './settings';
 import { AiConnectionModal } from './ui';
 
 interface SecondState {
@@ -81,6 +81,7 @@ export function SecondReadingProvider({ children }: { children: ReactNode }) {
           parallel: o.parallel,
           price: gate.price,
           costLimitUsd: gate.limitUsd,
+          outputTokens: outputTokensFor(prefs),
           signal: ctl.signal,
           onProgress: (p) => setState((s) => ({ ...s, progress: p })),
           pageImages: browserPageImages(w.fileUrl),

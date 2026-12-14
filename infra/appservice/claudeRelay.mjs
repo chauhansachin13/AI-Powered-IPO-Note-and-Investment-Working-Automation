@@ -13,11 +13,13 @@
 //  - It answers only the VeriIPO sites (the Origin header must name one); a request with no Origin
 //    is refused, as every browser names the page's site on a POST.
 //  - It limits use per caller (requests an hour, requests at once, US$ an hour) and in all (requests
-//    at once and a day, US$ a day). A request holds the most it can cost (its input, and all the
-//    output it asks for) while it runs, and is then counted at what the answer says it used; an
-//    answer that stops before it says so is counted at the most it could have cost. The day's spend
-//    is kept in a file (CLAUDE_RELAY_STATE) so a restart does not clear it. The last limit is the
-//    spend limit of the Anthropic workspace the key is in.
+//    at once and a day, US$ a day). A request holds what it may cost while it runs: an estimate of
+//    its input, raised to the real count when the answer starts, and all the output it asks for. It
+//    is then counted at what the answer says it used; an answer that stops before it says so is
+//    counted at the most it could have cost. A request that would pass a limit only with what the
+//    requests in progress hold is told to try again when one of them has ended. The day's spend is
+//    kept in a file (CLAUDE_RELAY_STATE) so a restart does not clear it, and written before the
+//    server stops. The last limit is the spend limit of the Anthropic workspace the key is in.
 //  - It keeps and logs nothing of a request or an answer, and never returns the key.
 //  - A long answer is kept alive with SSE comment lines between events, which SSE readers skip.
 //
@@ -41,8 +43,8 @@ export const RELAY_LIMITS = {
   maxBodyBytes: 12_000_000,
   /**
    * how long a request body may take to arrive: bodyTimeoutMs, and one more second for each
-   * bodyBytesPerSecond it says it has (a slow line sending page images is not cut off), with no
-   * pause longer than bodyIdleMs
+   * bodyBytesPerSecond that has arrived (a slow line sending page images is not cut off, a body
+   * sent a byte at a time is), with no pause longer than bodyIdleMs
    */
   bodyTimeoutMs: 30_000,
   bodyBytesPerSecond: 50_000,
@@ -100,18 +102,32 @@ function refuseBlock(b) {
 
 /** What a request sends to read: characters of text (the system prompt included) and images. */
 export function inputSize(body) {
-  let chars = str(body?.system) ? body.system.length : 0;
+  let chars = 0;
+  let wide = 0;
+  const add = (t) => {
+    chars += t.length;
+    for (let i = 0; i < t.length; i++) if (t.charCodeAt(i) > 0x7e) wide++;
+  };
+  if (str(body?.system)) add(body.system);
   let images = 0;
   for (const b of body?.messages?.[0]?.content ?? []) {
-    if (b?.type === 'text') chars += b.text.length;
-    else if (b?.type === 'document') chars += b.source.data.length + (b.title ?? '').length + (b.context ?? '').length;
-    else if (b?.type === 'image') images++;
+    if (b?.type === 'text') add(b.text);
+    else if (b?.type === 'document') {
+      add(b.source.data);
+      add(b.title ?? '');
+      add(b.context ?? '');
+    } else if (b?.type === 'image') images++;
   }
-  return { chars, images };
+  return { chars, images, wide };
 }
 
-/** The input tokens a request may take at most: a token is rarely under three characters. */
-export const inputTokensAtMost = ({ chars, images }) => Math.ceil(chars / 3) + images * IMAGE_TOKENS;
+/**
+ * The input tokens a request is held at until its answer gives the real count: three characters a
+ * token for plain text, as a token is rarely shorter, and a token for each other character (rupee
+ * signs, Devanagari), which may take one or more. An estimate, not a bound: the hold is raised to
+ * the real count when the answer starts (message_start).
+ */
+export const inputTokensAtMost = ({ chars, images, wide = 0 }) => Math.ceil(Math.max(0, chars - wide) / 3) + wide + images * IMAGE_TOKENS;
 
 /** US$ for a request's tokens at the relay's list prices. */
 export const usd = (limits, inputTokens, outputTokens) => (inputTokens * limits.price.input + outputTokens * limits.price.output) / 1e6;
@@ -165,7 +181,13 @@ function ipv6Groups(a) {
   return g.length === 8 && g.every((x) => /^[0-9a-f]{1,4}$/i.test(x)) ? g.map((x) => x.toLowerCase().replace(/^0+(?=.)/, '')) : null;
 }
 
-/** One address as a caller: the port dropped, an IPv4 address inside IPv6 unwrapped, IPv6 by its /64. */
+/**
+ * One address as a caller: the port dropped, an IPv4 address inside IPv6 unwrapped, IPv6 by its /64.
+ * An IPv6 address written with a port and no brackets is read with the port only when it has nine
+ * groups. Written with "::" and a last group that may be a port, it can be read two ways, and the
+ * caller, who chooses the last 64 bits of its address, could make the second reading change from one
+ * request to the next; then only the groups before "::" are used, which are the same either way.
+ */
 function callerKey(raw) {
   let a = raw.trim();
   const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(a);
@@ -175,9 +197,16 @@ function callerKey(raw) {
   const mapped = /^::ffff:([\d.]+)(?::\d+)?$/i.exec(a);
   if (mapped) return mapped[1];
   if (!a.includes(':')) return a;
-  // an IPv6 address written with its port and no brackets: the port is the group that does not fit
-  const g = ipv6Groups(a) ?? (/:\d{1,5}$/.test(a) ? ipv6Groups(a.replace(/:\d{1,5}$/, '')) : null);
-  return g ? `${g.slice(0, 4).join(':')}::/64` : a;
+  const whole = ipv6Groups(a);
+  const ported = /:\d{1,5}$/.test(a) ? ipv6Groups(a.replace(/:\d{1,5}$/, '')) : null;
+  const net = (g, n = 4) => `${g.slice(0, n).join(':')}::/${16 * n}`;
+  if (whole && ported) {
+    const head = a.split('::')[0];
+    const n = Math.min(4, head ? head.split(':').length : 0);
+    return n ? net(whole, n) : '::/0';
+  }
+  const g = whole ?? ported;
+  return g ? net(g) : a;
 }
 
 /**
@@ -272,18 +301,32 @@ export function createSpendLedger(limits = RELAY_LIMITS, now = () => Date.now(),
       roll();
       return day.usd;
     },
+    /**
+     * Hold `amount` for a request. Refused when the spend so far and the request pass a limit; when
+     * only what requests in progress hold makes it pass, the refusal says so (busy), as those
+     * usually end costing far less than they hold.
+     */
     hold(who, amount) {
       roll();
-      if (day.usd + held + amount > limits.usdPerDay) return { ok: false, reason: `This site's AI connection has used its budget for today (US$${limits.usdPerDay} a day). Try again tomorrow, or use your own API key in the AI connection settings.`, retryAfter: 3600 };
+      if (day.usd + amount > limits.usdPerDay) return { ok: false, reason: `This site's AI connection has used its budget for today (US$${limits.usdPerDay} a day). Try again tomorrow, or use your own API key in the AI connection settings.`, retryAfter: 3600 };
       const c = callerSpend(who);
       const lastHour = c.spent.reduce((s, x) => s + x.usd, 0);
-      if (lastHour + c.held + amount > limits.usdPerCallerPerHour) return { ok: false, reason: `This computer has used this site's AI connection for US$${limits.usdPerCallerPerHour} in the last hour. Try again later, or use your own API key in the AI connection settings.`, retryAfter: 900 };
+      if (lastHour + amount > limits.usdPerCallerPerHour) return { ok: false, reason: `This computer has used this site's AI connection for US$${limits.usdPerCallerPerHour} in the last hour. Try again later, or use your own API key in the AI connection settings.`, retryAfter: 900 };
+      if (lastHour + c.held + amount > limits.usdPerCallerPerHour) return { ok: false, busy: true, reason: "Requests from this computer still in progress hold the rest of this hour's budget on this site's AI connection. This one can be sent when one of them has ended.", retryAfter: 10 };
+      if (day.usd + held + amount > limits.usdPerDay) return { ok: false, busy: true, reason: "Requests still in progress hold the rest of today's budget on this site's AI connection. This one can be sent when one of them has ended.", retryAfter: 10 };
       held += amount;
       c.held += amount;
       if (callers.size > 4096) for (const [k, v] of callers) if (!v.held && !v.spent.some((x) => now() - x.at < 3_600_000)) callers.delete(k);
       let done = false;
       return {
         ok: true,
+        /** hold more, when the request turns out to need more (its real input count); never less */
+        raise(to) {
+          if (done || !(to > amount)) return;
+          held += to - amount;
+          c.held += to - amount;
+          amount = to;
+        },
         /** count the request at what it used (US$) and free what it held */
         settle(used) {
           if (done) return;
@@ -335,6 +378,8 @@ export function fileStore(file, log = (m) => console.error(m)) {
       writing ??= write();
       return writing;
     },
+    /** resolves when the saves asked for so far are written (the server waits for it before it stops) */
+    flush: () => writing ?? Promise.resolve(),
   };
 }
 
@@ -382,7 +427,8 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
   const usdPerHour = Number(env.CLAUDE_RELAY_USD_PER_CALLER_HOUR);
   limits = { ...limits, ...(usdPerDay > 0 ? { usdPerDay } : {}), ...(usdPerHour > 0 ? { usdPerCallerPerHour: usdPerHour } : {}) };
   const limiter = createRelayLimiter(limits, now);
-  const ledger = createSpendLedger(limits, now, store ?? fileStore(env.CLAUDE_RELAY_STATE));
+  const spendStore = store ?? fileStore(env.CLAUDE_RELAY_STATE);
+  const ledger = createSpendLedger(limits, now, spendStore);
   const origins = new Set(env.CLAUDE_RELAY_ORIGINS ? env.CLAUDE_RELAY_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : SITE_ORIGINS);
   const rules = promptRules(prompts);
   const efforts = [...new Set([...rules.values()].flatMap((r) => r.efforts))];
@@ -396,15 +442,23 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
 
   /**
    * The body, or why it was not read: 'large' past maxBodyBytes; 'slow' when it pauses longer than
-   * bodyIdleMs, takes longer than its size allows (bodyTimeoutMs, and a second for each
-   * bodyBytesPerSecond it declares), or is cut off.
+   * bodyIdleMs, takes longer than what has arrived allows (bodyTimeoutMs, and a second for each
+   * bodyBytesPerSecond received), or is cut off. The time grows with what arrives, not with what the
+   * request says it will send, so a body sent a byte at a time keeps its place no longer than
+   * bodyTimeoutMs.
    */
-  function readBody(req, declared) {
+  function readBody(req) {
     return new Promise((resolve) => {
       const chunks = [];
       let size = 0;
       let settled = false;
-      const allowed = limits.bodyTimeoutMs + (declared > 0 ? Math.ceil((declared / limits.bodyBytesPerSecond) * 1000) : 0);
+      const started = Date.now();
+      const allowed = () => limits.bodyTimeoutMs + Math.floor((size / limits.bodyBytesPerSecond) * 1000);
+      let deadline = null;
+      const waitDeadline = () => {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => done('slow'), Math.max(0, started + allowed() - Date.now()));
+      };
       let idle = null;
       const done = (v) => {
         if (settled) return;
@@ -427,8 +481,9 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
         }
         chunks.push(c);
         waitIdle();
+        waitDeadline();
       };
-      const deadline = setTimeout(() => done('slow'), allowed);
+      waitDeadline();
       waitIdle();
       req.on('data', onData);
       req.on('end', () => done(Buffer.concat(chunks)));
@@ -438,6 +493,7 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
   }
 
   async function messages(req, res, origin, beta) {
+    // the page reads a 503 with x-should-retry false as no connection, not as one that is busy
     if (!key()) return reply(res, error(503, 'api_error', 'This site has no AI connection set up. Add your own API key in the AI connection settings.'), origin);
     const betas = String(req.headers['anthropic-beta'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     for (const b of betas) if (!BETAS.has(b)) return reply(res, error(400, 'invalid_request_error', `The beta "${b}" is not passed on by this site.`), origin);
@@ -453,11 +509,9 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
     let phase = 'checked';
     let hold = null;
     let finished = false;
-    let closed = false;
     const abort = new AbortController();
     const usage = usageReader();
     res.on('close', () => {
-      closed = true;
       // the page closed or stopped the request: stop the model too, so nothing more is billed
       if (!finished) abort.abort();
       slot.release();
@@ -470,9 +524,13 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
       const used = phase === 'sent' ? usd(limits, hold.inputTokens, 0) : phase !== 'answering' ? 0 : s.final ? usd(limits, input, s.output) : usd(limits, input, hold.maxTokens);
       hold.ticket.settle(used);
     });
-    const raw = await readBody(req, Number.isFinite(declared) ? declared : 0);
+    const raw = await readBody(req);
     if (raw === 'large') return reply(res, error(413, 'request_too_large', 'The request is too large for this site.', { Connection: 'close' }), origin);
-    if (raw === 'slow') return reply(res, error(408, 'invalid_request_error', 'The request took too long to arrive.', { Connection: 'close' }), origin);
+    if (raw === 'slow') {
+      // a body that did not arrive in time held a place: it counts against the caller's hour
+      slot.count();
+      return reply(res, error(408, 'invalid_request_error', 'The request took too long to arrive.', { Connection: 'close' }), origin);
+    }
     let body;
     try {
       body = JSON.parse(raw.toString('utf8'));
@@ -481,14 +539,17 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
     }
     const why = refuseBody(body, rules, limits);
     if (why) return reply(res, error(400, 'invalid_request_error', why), origin);
-    // a page that left while its body was read: nothing is counted, held or sent
-    if (closed) return;
-    const counted = slot.count();
-    if (!counted.ok) return reply(res, error(429, 'rate_limit_error', counted.reason, { 'retry-after': String(counted.retryAfter) }), origin);
-    // the most the request can cost: its input, and all the output it asks for
+    // what the request may cost: its input (estimated until the answer gives the count), and all
+    // the output it asks for; held before the request is counted, so a request the budget turns
+    // away does not use up the hour's or the day's requests
     const inputTokens = inputTokensAtMost(inputSize(body));
     const ticket = ledger.hold(who, usd(limits, inputTokens, body.max_tokens));
-    if (!ticket.ok) return reply(res, error(429, 'rate_limit_error', ticket.reason, { 'retry-after': String(ticket.retryAfter) }), origin);
+    if (!ticket.ok) return reply(res, error(429, 'rate_limit_error', ticket.reason, { 'retry-after': String(ticket.retryAfter), ...(ticket.busy ? { 'x-should-retry': 'true' } : {}) }), origin);
+    const counted = slot.count();
+    if (!counted.ok) {
+      ticket.settle(0);
+      return reply(res, error(429, 'rate_limit_error', counted.reason, { 'retry-after': String(counted.retryAfter) }), origin);
+    }
     hold = { ticket, inputTokens, maxTokens: body.max_tokens };
 
     let up;
@@ -537,7 +598,14 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
     try {
       for await (const chunk of up.body) {
         const b = Buffer.from(chunk);
-        if (sse && upstreamOk) usage.push(decoder.decode(b, { stream: true }));
+        if (sse && upstreamOk) {
+          usage.push(decoder.decode(b, { stream: true }));
+          // the answer has given the real input count: the hold is raised to it where the estimate was short
+          if (usage.seen.started && usage.seen.input > hold.inputTokens) {
+            hold.inputTokens = usage.seen.input;
+            hold.ticket.raise(usd(limits, hold.inputTokens, hold.maxTokens));
+          }
+        }
         res.write(b);
         last = now();
         const tail = b.subarray(Math.max(0, b.length - 4)).toString('latin1');
@@ -557,7 +625,7 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
     }
   }
 
-  return async function handle(req, res, urlPath) {
+  async function handle(req, res, urlPath) {
     const origin = req.headers.origin;
     const sub = urlPath.slice(RELAY_PATH.length);
     try {
@@ -580,5 +648,8 @@ export function createRelay({ env = process.env, fetch = globalThis.fetch, promp
       if (!res.headersSent) reply(res, error(500, 'api_error', 'Server error'), origin);
       else res.destroy();
     }
-  };
+  }
+  /** resolves when the day's spend is written (the server waits for it before it stops) */
+  handle.flush = () => spendStore.flush?.() ?? Promise.resolve();
+  return handle;
 }
