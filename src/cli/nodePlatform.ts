@@ -6,7 +6,9 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { createWorker, type Worker } from 'tesseract.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
+import { type PageImages, type PageTile, imageScale, tileBoxes } from '../engine/ai/second';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
@@ -69,6 +71,34 @@ async function azureCloudOcr(image: unknown) {
 export async function terminateOcr(): Promise<void> {
   for (const w of workers.values()) (await w).terminate();
   workers.clear();
+}
+
+/**
+ * The page images of the second reading: a page rendered as for OCR (2,600 pixels wide, at a scale
+ * between 1 and 4), cut into four overlapping tiles, each a JPEG. Only the files given can be
+ * rendered; a page of any other document has no image.
+ */
+export function nodePageImages(files: { docId: string; abs: string }[]): PageImages {
+  const open = new Map<string, Promise<any>>();
+  const pf = nodePlatform();
+  const doc = (docId: string) => {
+    const f = files.find((x) => x.docId === docId);
+    if (!f) return null;
+    if (!open.has(docId)) open.set(docId, pf.pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(f.abs)), isEvalSupported: false, verbosity: 0, ...(pf.pdfjsOptions ?? {}) }).promise);
+    return open.get(docId)!;
+  };
+  return async (docId, pageNo) => {
+    const pdf = await doc(docId);
+    if (!pdf || pageNo < 1 || pageNo > pdf.numPages) return [];
+    const page = await pdf.getPage(pageNo);
+    const rendered = await pf.renderPage(page, imageScale(page.getViewport({ scale: 1 }).width));
+    const img = await loadImage(rendered.image as Buffer);
+    return tileBoxes(rendered.width, rendered.height).map((b): PageTile => {
+      const c = createCanvas(b.w, b.h);
+      c.getContext('2d').drawImage(img, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+      return { mediaType: 'image/jpeg', data: c.toBuffer('image/jpeg', 90).toString('base64') };
+    });
+  };
 }
 
 export function nodePlatform(): Platform {

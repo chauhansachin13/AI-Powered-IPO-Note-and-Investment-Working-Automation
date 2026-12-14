@@ -15,6 +15,16 @@
 //   --ai --dry-run               the plan and the estimate only; nothing is sent
 //   --ai-reader wrong-column     a stand-in that answers every value of a period with the figure of
 //                                the next column of the same row: a test of the checks, not a reader
+//   --ai-reader wrong-row        a stand-in that answers every value with no period with the nearest
+//                                other figure of the same kind printed within three lines: a test of
+//                                the checks and of the strict comparison of the second reading
+//   --ai-reader misread          as the key stand-in on text pages; on a page image, every figure
+//                                read has its last digit changed: a test of the arithmetic gate
+//   --ai-task gaps|second|both   which AI step to run (default both): filling the gaps (WP3), the
+//                                second reading of single-source critical values (WP4,
+//                                holdoutSecond.ts), or both, within one limit
+//   --second-set full|narrow     the values read again (default full; narrow leaves out the values
+//                                confirmed within the issuer's own documents)
 //   --ai-parallel <n>            requests in flight at one time (default 4)
 //
 // The stand-in reader is not a model. It knows the answer key: asked for a value, it answers with
@@ -34,6 +44,7 @@ import { CaseCorpus, findItem, findPrompt } from '../engine/ai/tasks';
 import { datesIn } from '../engine/ai/text';
 import { citeLabel, sourceKeys } from '../engine/output/noteModel';
 import type { FieldRecord, ReviewEvent } from '../engine/types';
+import type { SecondSet } from '../engine/ai/second';
 import type { BuiltCase } from './buildCase';
 import { type MockBlock, type MockCitation, type MockHandler, type MockRequest, requestDocuments, requestPrompt, startMockApi } from './standInApi';
 
@@ -49,12 +60,17 @@ export interface GoldField {
 }
 
 export type Outcome = 'correct' | 'wrong' | 'wrong-flagged' | 'conflict' | 'missing';
-export type StandIn = 'key' | 'wrong-column';
+export type StandIn = 'key' | 'wrong-column' | 'wrong-row' | 'misread';
+export type AiTask = 'gaps' | 'second' | 'both';
 
 export interface AiOptions {
   live: boolean;
   dry: boolean;
   reader: StandIn;
+  /** which AI step runs: gap filling, the second reading, or both (one limit for the run) */
+  task: AiTask;
+  /** the values the second reading reads again */
+  secondSet: SecondSet;
   parallel: number;
   /** US$ the whole run may spend (live), and what is left of it: each live case takes off what it spent */
   limitUsd: number;
@@ -122,7 +138,7 @@ const SCALES: [number, string][] = [
   [1, '₹'],
 ];
 
-interface Printed {
+export interface Printed {
   /** index of the document of the request, and the line's place in its text */
   doc: number;
   lineStart: number;
@@ -135,7 +151,7 @@ interface Printed {
 }
 
 /** Where the page prints the gold value: the line that the evidence of the answer key matches best. */
-function printedOn(text: string, doc: number, f: FieldRecord, g: GoldField, matches: (id: string, v: unknown, g: GoldField) => boolean): Printed | null {
+export function printedOn(text: string, doc: number, f: FieldRecord, g: GoldField, matches: (id: string, v: unknown, g: GoldField) => boolean): Printed | null {
   const found: Printed[] = [];
   let lineStart = 0;
   for (const line of text.split('\n')) {
@@ -184,6 +200,40 @@ function nextColumn(p: Printed): { raw: string; at: number } | null {
 }
 
 /**
+ * The nearest other figure of the same kind (with decimals or without) printed within three lines
+ * of the one asked for, whose amount differs from it: a figure of another row, as a reader that
+ * took the wrong line would give. The same line counts first, then the nearer lines.
+ */
+export function otherRow(text: string, p: Printed): Printed | null {
+  const amount = (raw: string) => Number(raw.replace(/,/g, ''));
+  const decimals = (raw: string) => /\.\d/.test(raw);
+  const lines = text.split('\n');
+  const starts: number[] = [];
+  let at = 0;
+  for (const l of lines) {
+    starts.push(at);
+    at += l.length + 1;
+  }
+  const i = starts.indexOf(p.lineStart);
+  if (i < 0) return null;
+  let best: { p: Printed; d: number } | null = null;
+  for (let k = Math.max(0, i - 3); k <= Math.min(lines.length - 1, i + 3); k++)
+    for (const m of lines[k].matchAll(FIGURE)) {
+      const x = m.index ?? 0;
+      if ((k === i && x === p.at) || decimals(m[0]) !== decimals(p.raw) || amount(m[0]) === amount(p.raw)) continue;
+      const d = Math.abs(k - i) * 1e4 + Math.abs(x - p.at);
+      if (!best || d < best.d) best = { p: { doc: p.doc, lineStart: starts[k], line: lines[k], raw: m[0], at: x, unit: p.unit, negative: false }, d };
+    }
+  return best?.p ?? null;
+}
+
+/** The last digit of a figure as printed changed (+1, 9 to 0): a misread low digit. */
+export function misread(raw: string): string | null {
+  const i = raw.search(/\d(?=\D*$)/);
+  return i < 0 ? null : raw.slice(0, i) + String((Number(raw[i]) + 1) % 10) + raw.slice(i + 1);
+}
+
+/**
  * The stand-in reader as a handler of the stand-in API. It finds the values asked for in the
  * request's own words (the one-value form, or the numbered list) and answers each from the page
  * the answer key names, when that page is one of the documents of the request.
@@ -216,6 +266,10 @@ export function standInReader(
         const other = f!.period && typeof g!.value === 'number' ? nextColumn(p) : null;
         if (other) raw = other.raw;
         else p = null;
+      } else if (p && mode === 'wrong-row') {
+        // a figure of another row, cited on the line it is printed on
+        p = !f!.period && typeof g!.value === 'number' ? otherRow(docs[di].text, p) : null;
+        raw = p?.raw ?? '';
       }
       if (!p) {
         blocks.push({ text: `${n}value: NOT FOUND\n${n}unit: none\n${n}where: not stated on the attached pages\n` });
@@ -244,7 +298,12 @@ function estimate(corpus: CaseCorpus, r: CaseResult, gaps: FieldRecord[], price:
 
 /** The pages the model may read for a case, and its gaps. */
 function prepare(built: BuiltCase, r: CaseResult): { corpus: CaseCorpus; gaps: FieldRecord[] } {
-  return { corpus: new CaseCorpus(buildCorpus(buildPagesFile(r.docs, built.parsed), r.docs, r.state.excludedDocIds), r.docs), gaps: gapFields(r) };
+  return { corpus: caseCorpus(built, r), gaps: gapFields(r) };
+}
+
+/** The pages a model may read for a case: the public pages of the documents in use. */
+export function caseCorpus(built: BuiltCase, r: CaseResult): CaseCorpus {
+  return new CaseCorpus(buildCorpus(buildPagesFile(r.docs, built.parsed), r.docs, r.state.excludedDocIds), r.docs);
 }
 
 /** The plan of a case in words: its first requests and their pages, and the estimated cost. */
@@ -570,6 +629,10 @@ export function aiTotalRows(cases: AiTotalCase[]): string[] {
 
 /** What the reader of the run is, and so what its numbers measure: the paragraph above the summary table. */
 export function readerText(o: AiOptions): string {
+  if (!o.live && o.reader === 'wrong-row')
+    return '**Reader: the wrong-row stand-in, a test of the checks.** For every value with no period whose answer-key page was sent, it answers with the nearest other figure of the same kind printed within three lines, cited on its line: a real figure of the right page, for the wrong value. Every such answer that passes the checks would be a wrong value offered to a person as checked.';
+  if (!o.live && o.reader === 'misread')
+    return '**Reader: the misreading stand-in.** It answers text pages as the key stand-in does (a lower bound, not a model), and changes the last digit of every figure it reads from a page image.';
   if (o.live) return `**Reader: the real model (${o.model}, effort ${o.effort}).** Every value the engine left empty and the note uses was asked of the model on public pages only; a reading that passed every check was accepted, and the case scored again.`;
   if (o.reader === 'key')
     return '**Reader: the stand-in, not a model. The live numbers are pending (no API key at hand).** The stand-in knows the answer key: asked for a value, it answers with the figure printed on the page the answer key names, when that page is among the pages sent, and with NOT FOUND otherwise, even when another page that was sent prints the same figure. So these numbers are a lower bound of what a reader that reads every sent page right could add with these pages and checks. They say nothing about how well a model reads: a real model may find values on other pages, and may be wrong, which only --live measures.';
@@ -624,13 +687,19 @@ export function aiOptions(argv: string[]): AiOptions | null {
     return i >= 0 ? argv[i + 1] : undefined;
   };
   const reader = (arg('ai-reader') ?? 'key') as StandIn;
-  if (!['key', 'wrong-column'].includes(reader)) throw new Error('--ai-reader takes key or wrong-column');
+  if (!['key', 'wrong-column', 'wrong-row', 'misread'].includes(reader)) throw new Error('--ai-reader takes key, wrong-column, wrong-row or misread');
+  const task = (arg('ai-task') ?? 'both') as AiTask;
+  if (!['gaps', 'second', 'both'].includes(task)) throw new Error('--ai-task takes gaps, second or both');
+  const secondSet = (arg('second-set') ?? 'full') as SecondSet;
+  if (!['full', 'narrow'].includes(secondSet)) throw new Error('--second-set takes full or narrow');
   const limit = Number(arg('ai-limit') ?? DEFAULT_LIMIT_USD);
   if (!Number.isFinite(limit) || limit <= 0) throw new Error('--ai-limit takes an amount in US$');
   return {
     live: argv.includes('--live'),
     dry: argv.includes('--dry-run'),
     reader,
+    task,
+    secondSet,
     parallel: Math.max(1, Number(arg('ai-parallel') ?? 4) || 4),
     limitUsd: limit,
     leftUsd: limit,

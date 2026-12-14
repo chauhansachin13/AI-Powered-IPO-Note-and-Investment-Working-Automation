@@ -9,6 +9,9 @@ import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
 import { type PageTile, blind, checkImageAnswer, comparableText, gradeText, imageScale, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, tileBoxes, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
+import type { BuiltCase } from '../src/cli/buildCase';
+import type { AiOptions, GoldField, Outcome } from '../src/cli/holdoutAi';
+import { planSecondAi, scoreSecond, secondSummary } from '../src/cli/holdoutSecond';
 import { CaseCorpus, findValues } from '../src/engine/ai/tasks';
 import { FIELD_MAP } from '../src/engine/catalog/fields';
 import { DEFAULT_PARAMS } from '../src/engine/params';
@@ -334,6 +337,14 @@ describe('the second reading', () => {
       expect(secondReadingCompare(income, { value: 4_512_300_000, printed: '4,512.3', scale: 1e6 }, 'INR').result).toBe('fewer-digits');
       expect(secondReadingCompare(income, { value: 4_512_000_000, printed: '4,512', scale: 1e6 }, 'INR').result).toBe('fewer-digits');
       expect(secondReadingCompare(income, { value: 4_513_000_000, printed: '4,513', scale: 1e6 }, 'INR').result).toBe('disagrees');
+    });
+    it('a large amount printed to the rupee disagrees with one a rupee off, whatever the engine’s precision', () => {
+      // the allowance for rounding in the arithmetic is far below a rupee, not a share of the amount
+      const amount = (precision: number | null) => ({ value: 2_471_836_519, precision });
+      const PAISE = 1 / 100;
+      for (const p of [PAISE, 1, null]) expect(secondReadingCompare(amount(p), { value: 2_471_836_518, printed: '2,47,18,36,518', scale: 1 }, 'INR').result).toBe('disagrees');
+      expect(secondReadingCompare(amount(PAISE), { value: 2_471_836_519, printed: '2,47,18,36,519', scale: 1 }, 'INR').result).toBe('fewer-digits');
+      expect(secondReadingCompare(amount(1), { value: 2_471_836_519, printed: '2,47,18,36,519', scale: 1 }, 'INR').result).toBe('agrees');
     });
     it('two amounts within the field’s tolerance for different documents still disagree', () => {
       const tol = FIELD_MAP['issue.sizeAtCap'].tolerance!;
@@ -730,6 +741,98 @@ describe('the second reading', () => {
       const use = useSecondReadingEvent(f, 'The page image prints 4,512.30', (c) => `${c.fileName} p.${c.page}`)!;
       const used = [...events, makeEvent(events, use.type, ANALYST, use.fields)];
       expect(runCase(MIS, used).fields[f.id].override!.citation).toMatchObject({ page: 3, locator: 'read from the page image', excerpt: 'Total income 4,512.30 3,918.64' });
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('the third score of the holdout run', () => {
+    // the same made-up case, read from its text, and with its cover read by OCR
+    const OCR_COVER = DOCS.map((d) => (d.docId === 'rhp' ? { ...d, ocrPages: [1] } : d));
+    const TEXT_CASE: BuiltCase = { data: DATA, files: [], parsed: PARSED };
+    const IMAGE_CASE: BuiltCase = {
+      data: { ...DATA, docs: OCR_COVER, candidates: DATA.candidates.map((c) => (c.citation.page === 1 ? { ...c, method: 'ocr', confidence: 0.9 } : c)) },
+      files: [],
+      parsed: PARSED,
+    };
+    const GOLD: GoldField[] = [
+      { id: 'issue.priceBandHigh', value: 700, file: 'rhp.pdf', page: 1, evidence: 'PRICE BAND: ₹ 652 TO ₹ 700 PER EQUITY SHARE' },
+      { id: 'issue.totalOfferShares', value: 9_635_180, file: 'rhp.pdf', page: 2, evidence: 'Total offer of up to 96,35,180 Equity Shares' },
+      { id: 'fin.totalIncome@FY2026', value: 4_512_300_000, file: 'rhp.pdf', page: 3, evidence: 'Total income 4,512.30 3,918.64' },
+      { id: 'fin.pat@FY2026', value: 318_750_000, file: 'rhp.pdf', page: 3, evidence: 'Profit for the year 318.75 274.12' },
+    ];
+    const matches = (_id: string, v: unknown, g: GoldField) => (typeof v === 'number' && typeof g.value === 'number' ? Math.abs(v - g.value) < 0.5 : v === g.value);
+    const outcome = (f: FieldRecord | undefined, g: GoldField): Outcome =>
+      !f || f.value === null || f.value === undefined || f.status === 'missing' ? 'missing' : f.status === 'conflict' ? 'conflict' : matches(g.id, f.value, g) ? 'correct' : f.status === 'low-confidence' ? 'wrong-flagged' : 'wrong';
+    const options = (o: Partial<AiOptions> = {}): AiOptions => ({ live: false, dry: false, reader: 'key', task: 'second', secondSet: 'full', parallel: 2, limitUsd: 15, leftUsd: 15, model: 'claude-opus-5-5', effort: 'medium', baseUrl: '', apiKey: '', halted: null, ...o });
+    const TILE: PageTile = { mediaType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' };
+    const pageImages = async () => [TILE, TILE, TILE, TILE];
+    const score = (built: BuiltCase, o: AiOptions, more: { pageImages?: typeof pageImages } = {}) => scoreSecond({ name: 'made-up', built, result: runCase(built.data), goldFields: GOLD, outcome, matches, options: o, ...more });
+    const chosen = (built: BuiltCase) => secondFields(runCase(built.data)).length;
+
+    it('with the key stand-in: every value it can answer agrees, and nothing changes but the confirmations', async () => {
+      const s = await score(TEXT_CASE, options());
+      expect(s.chosen).toBe(chosen(TEXT_CASE));
+      expect(s).toMatchObject({ sent: true, agree: { right: 4, wrong: 0, noKey: 0 }, conflict: { right: 0, wrong: 0, noKey: 0 }, fewerDigits: 0, failedCheck: 0 });
+      // it answers only from the answer key: the values without one are not found
+      expect(s.notFound).toBe(s.chosen - 4);
+      expect(s.notFoundNoKey).toBe(s.chosen - 4);
+      expect(s.counts).toEqual(s.before);
+      expect(s.confirmed.wrong).toBe(0);
+    });
+
+    it('with the wrong-row stand-in: a figure of the same line for the cap is a conflict on a right value (a false alarm)', async () => {
+      const s = await score(TEXT_CASE, options({ reader: 'wrong-row' }));
+      expect(s.conflict).toEqual({ right: 1, wrong: 0, noKey: 0 });
+      expect(s.agree).toEqual({ right: 0, wrong: 0, noKey: 0 });
+      expect(s.counts.conflict).toBe(s.before.conflict + 1);
+      expect(s.counts.correct).toBe(s.before.correct - 1);
+      expect(s.lines.join('\n')).toMatch(/\| issue\.priceBandHigh \| rhp\.pdf p\.1 \| DISAGREES: a conflict for a person \| 700 \| 652 \| 700 \| right \|/);
+    });
+
+    it('with the misreading stand-in: a figure misread from the page image is counted nowhere, and only raises an exception', async () => {
+      const s = await score(IMAGE_CASE, options({ reader: 'misread' }));
+      expect(s.asked.image).toBe(1);
+      expect(s.image).toMatchObject({ read: 1, agreed: 0, counted: 0, backed: 0, unconfirmed: { right: 1, wrong: 0, noKey: 0 } });
+      expect(s.conflict).toEqual({ right: 0, wrong: 0, noKey: 0 });
+      // the text pages are read as the key stand-in reads them
+      expect(s.agree.right).toBe(3);
+      expect(s.counts).toEqual(s.before);
+      const summary = secondSummary([{ name: 'made-up', n: GOLD.length, second: s }], options({ reader: 'misread' })).join('\n');
+      expect(summary).toContain('Misreading stand-in (images): 1 read, counted 0 (expected 0), agreed 0 (expected 0), backed by the checks 0, unconfirmed 1');
+      expect(summary).toContain('Reader: the stand-in, not a model. Live numbers pending');
+    });
+
+    it('refuses a live run over what is left of the limit before any request, stops on a fatal error, and sends every tile unshrunk', async () => {
+      const live = (o: Partial<AiOptions> = {}) => options({ live: true, baseUrl: api.url, apiKey: 'made-up-key-for-the-local-stand-in', parallel: 1, ...o });
+      const plan = planSecondAi({ name: 'made-up', built: IMAGE_CASE, result: runCase(IMAGE_CASE.data), options: live() }).mostUsd!;
+      expect(plan).toBeGreaterThan(0);
+      let at = api.requests.length;
+      const refused = await score(IMAGE_CASE, live({ leftUsd: plan / 2 }), { pageImages });
+      expect(refused.sent).toBe(false);
+      expect(refused.skipped).toMatch(/over what is left of the limit/);
+      expect(refused.counts).toEqual(refused.before);
+      expect(api.requests.length).toBe(at);
+
+      // a key the service does not accept stops the run at its first request, and no case is sent after it
+      api.handle(() => ({ kind: 'error', status: 401, type: 'authentication_error', message: 'invalid x-api-key' }));
+      const o = live();
+      const failed = await score(IMAGE_CASE, o, { pageImages });
+      expect(api.requests.length - at).toBe(1);
+      expect(failed.errors).toBeGreaterThan(0);
+      expect(failed.lines.join('\n')).toMatch(/the run stopped early \(error/);
+      expect(o.halted).toMatch(/stopped on an error/);
+      const later = await score(IMAGE_CASE, o, { pageImages });
+      expect(later.skipped).toMatch(/no case is sent after/);
+      expect(api.requests.length - at).toBe(1);
+
+      // the tiles of a live run go with oversized_image 'error', every one of them
+      at = api.requests.length;
+      api.handle((req) => (requestImages(req).length ? { kind: 'reply', blocks: [{ text: '1. value: NOT FOUND\n1. unit: none\n1. quote: none' }] } : reply(req, reader)));
+      const ok = await score(IMAGE_CASE, live(), { pageImages });
+      expect(ok.sent).toBe(true);
+      const tiles = api.requests.slice(at).flatMap(requestImages);
+      expect(tiles).toHaveLength(4);
+      expect(tiles.every((t) => t.transformations?.oversized_image === 'error')).toBe(true);
     });
   });
 });

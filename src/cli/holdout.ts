@@ -26,6 +26,7 @@ import type { FieldRecord } from '../engine/types';
 import { documentHealth, healthText } from '../engine/health';
 import { SUMMARY_HEAD, summaryRow } from './holdoutRows';
 import { type AiOptions, type AiPlan, type AiScore, type GoldField, type Outcome, aiFindings, aiOptions, aiTotalRows, liveGate, planAi, readerText, scoreAi } from './holdoutAi';
+import { type SecondScore, planSecondAi, scoreSecond, secondSummary } from './holdoutSecond';
 
 interface PriceDependent {
   id: string;
@@ -126,6 +127,8 @@ interface CaseScore {
   lines: string[];
   /** with --ai: the same gold values with the checked readings of the language model accepted */
   ai?: AiScore;
+  /** with --ai (task second or both): the same gold values with the second readings applied */
+  second?: SecondScore;
 }
 
 async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Promise<CaseScore> {
@@ -232,7 +235,8 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
   L.push(`Time: documents ${(tIngest / 1000).toFixed(1)} s${cold ? ' (cold: parse and OCR)' : ' (parse cache)'}, engine ${(tRun / 1000).toFixed(2)} s, six output files ${(tOut / 1000).toFixed(1)} s (${files.length} files, ${files.reduce((a, f) => a + f.bytes.length, 0).toLocaleString('en-IN')} bytes).`);
   L.push('');
   let aiScore: AiScore | undefined;
-  if (ai) {
+  let second: SecondScore | undefined;
+  if (ai && ai.task !== 'second') {
     // scoreAi takes what a live case spent off what is left of the limit
     aiScore = await scoreAi({ name, built, result: r, goldFields: gold.fields as GoldField[], outcome, matches, options: ai });
     const c = aiScore.counts;
@@ -248,7 +252,24 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
     L.push(...aiScore.lines);
     L.push('');
   }
-  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, flaggedRight, flaggedWrong, lines: L, ai: aiScore };
+  if (ai && ai.task !== 'gaps') {
+    // after gap filling, within what is left of the same limit; read on the case as the engine left it
+    second = await scoreSecond({ name, built, result: r, goldFields: gold.fields as GoldField[], outcome, matches, options: ai });
+    const b = second.before;
+    const c = second.counts;
+    L.push(`### ${r.note.title}: single-source critical values read again${ai.live ? '' : ' (stand-in)'}`);
+    L.push('');
+    if (second.sent) {
+      L.push('| | Correct | Wrong, presented as reliable | Wrong, flagged | Sources disagree | Missing |');
+      L.push('|---|---|---|---|---|---|');
+      L.push(`| Engine alone | ${b.correct} of ${n} | ${b.wrong} | ${b['wrong-flagged']} | ${b.conflict} | ${b.missing} |`);
+      L.push(`| With the second readings applied | ${c.correct} of ${n} | ${c.wrong} | ${c['wrong-flagged']} | ${c.conflict} | ${c.missing} |`);
+      L.push('');
+    }
+    L.push(...second.lines);
+    L.push('');
+  }
+  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, flaggedRight, flaggedWrong, lines: L, ai: aiScore, second };
 }
 
 /** The second score of every case: the engine alone against the engine with the checked AI readings accepted. */
@@ -284,7 +305,7 @@ async function main() {
   useNodePlatform();
   const names = args('case');
   if (!names.length) {
-    console.error('usage: npm run holdout -- --case <name> [--case <name>] [--cold] [--out <file>] [--ai [--live | --dry-run] [--ai-reader key|wrong-column] [--ai-limit <US$>] [--ai-parallel <n>]]');
+    console.error('usage: npm run holdout -- --case <name> [--case <name>] [--cold] [--out <file>] [--ai [--live | --dry-run] [--ai-task gaps|second|both] [--second-set full|narrow] [--ai-reader key|wrong-column|wrong-row|misread] [--ai-limit <US$>] [--ai-parallel <n>]]');
     process.exitCode = 2;
     return;
   }
@@ -294,7 +315,9 @@ async function main() {
     const plans: AiPlan[] = [];
     for (const name of names) {
       const built = await buildCaseData(`data/cases/${name}.case.json`, () => undefined, extractOptions());
-      plans.push(planAi({ name, built, result: runCase(built.data), options: ai }));
+      const result = runCase(built.data);
+      if (ai.task !== 'second') plans.push(planAi({ name, built, result, options: ai }));
+      if (ai.task !== 'gaps') plans.push(planSecondAi({ name, built, result, options: ai }));
     }
     const gate = liveGate(plans, ai);
     for (const l of gate.lines) console.error(l);
@@ -311,7 +334,7 @@ async function main() {
   const L: string[] = [];
   L.push(fallback ? '# Fallback test: the summary-table readers alone' : '# Results on cases not used to build the engine');
   L.push('');
-  const aiArgs = ai ? ` --ai${ai.live ? ' --live' : ''}${ai.dry ? ' --dry-run' : ''}${ai.reader !== 'key' ? ` --ai-reader ${ai.reader}` : ''}` : '';
+  const aiArgs = ai ? ` --ai${ai.live ? ' --live' : ''}${ai.dry ? ' --dry-run' : ''}${ai.task !== 'both' ? ` --ai-task ${ai.task}` : ''}${ai.secondSet !== 'full' ? ` --second-set ${ai.secondSet}` : ''}${ai.reader !== 'key' ? ` --ai-reader ${ai.reader}` : ''}` : '';
   L.push(`Generated by \`${fallback ? 'VERIIPO_STATEMENTS=off ' : ''}npm run holdout -- ${names.map((n) => `--case ${n}`).join(' ')}${cold ? ' --cold' : ''}${aiArgs}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`);
   L.push('');
   if (fallback) {
@@ -355,7 +378,8 @@ async function main() {
   const reliable = reliableOk + tot.wrong;
   L.push(`Verified precision: ${reliableOk} of the ${reliable} values presented as reliable match the hand-checked value (${pct(reliableOk, reliable)}%). The other ${n - reliable} were flagged low-confidence (${tot.correct - reliableOk} of them right, ${tot['wrong-flagged']} wrong), left to a person as a disagreement (${tot.conflict}) or reported as a gap (${tot.missing}).`);
   L.push('');
-  if (ai) L.push(...aiSummary(scores, ai), '');
+  if (ai && ai.task !== 'second') L.push(...aiSummary(scores, ai), '');
+  if (ai && ai.task !== 'gaps') L.push(...secondSummary(scores.map((s) => ({ name: s.name, n: s.n, second: s.second! })), ai), '');
   for (const s of scores) L.push(...s.lines);
   const report = L.join('\n') + '\n';
   process.stdout.write(report);

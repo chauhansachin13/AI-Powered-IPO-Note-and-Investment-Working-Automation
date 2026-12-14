@@ -127,7 +127,9 @@ export function secondReadingCompare(engine: { value: FieldValue; precision?: nu
     const pe = engine.precision ?? null;
     const pa = printedPrecision(ai.printed, ai.scale);
     const d = Math.abs(e - a);
-    const eps = 1e-9 * Math.max(1, Math.abs(e));
+    // room for the rounding of the arithmetic only (scale x figure): far below any printed digit,
+    // even of an amount of lakhs of crores printed to the rupee
+    const eps = 1e-13 * Math.max(1, Math.abs(e));
     const apart = oneDigitApart(e, a);
     if (pe === null || pe <= 0) return { result: d <= eps ? 'agrees' : 'disagrees', oneDigitApart: apart };
     if (pa === null || pa <= pe * (1 + 1e-9)) return { result: d <= 0.5 * pe + eps ? 'agrees' : 'disagrees', oneDigitApart: apart };

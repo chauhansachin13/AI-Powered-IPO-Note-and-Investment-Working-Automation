@@ -177,7 +177,7 @@ const engineAlone = (): Record<Outcome, number> => {
 
 /** A key that only the local stand-in sees. */
 const KEY = 'made-up-key-for-the-local-stand-in';
-const opts = (o: Partial<AiOptions> = {}): AiOptions => ({ live: false, dry: false, reader: 'key', parallel: 4, limitUsd: 15, leftUsd: 15, model: 'claude-opus-5-5', effort: 'medium', baseUrl: '', apiKey: '', halted: null, ...o });
+const opts = (o: Partial<AiOptions> = {}): AiOptions => ({ live: false, dry: false, reader: 'key', task: 'gaps', secondSet: 'full', parallel: 4, limitUsd: 15, leftUsd: 15, model: 'claude-opus-5-5', effort: 'medium', baseUrl: '', apiKey: '', halted: null, ...o });
 const input = (options: AiOptions, name = 'made-up') => ({ name, built: BUILT, result: base, goldFields: GOLD, outcome, matches, options });
 /** A reply that finds nothing, with the input tokens the stand-in reports for it. */
 const notFound = (inputTokens: number): MockReply => ({ kind: 'reply', blocks: [{ text: 'value: NOT FOUND\nunit: none\nwhere: not stated on the attached pages\n' }], inputTokens });
