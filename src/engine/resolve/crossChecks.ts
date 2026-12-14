@@ -1,7 +1,8 @@
 // Internal cross-checks between resolved fields: statement totals, offer arithmetic, anchor book
 // arithmetic, shareholding percentages, market capitalisation and P/E. A pass corroborates the
-// fields involved (single-source or low-confidence readings become "validated"); a failure is
-// recorded on the fields and raised as an exception. Tolerances come from the precision each
+// fields involved (single-source or low-confidence readings become "validated"), unless the check
+// cannot confirm (an inequality) or one of its figures is flagged as implausible; a failure is
+// recorded on the fields it points at and raised as an exception. Tolerances come from the precision each
 // figure is disclosed to, so rounding in the source is never reported as an error.
 
 import type { FieldRecord } from '../types';
@@ -47,6 +48,16 @@ interface Check {
    * reason: it neither corroborates the fields nor counts against them.
    */
   notApplicable?: (actual: number, expected: number, opt: Get) => string | null;
+  /**
+   * false: the check can fail values but never confirms one. An inequality (a floor not above the
+   * cap) or a bound passes for figures misread on both sides, so its pass says nothing about them.
+   */
+  promotes?: false;
+  /**
+   * The fields a failure points at (default: all of them). The others keep their status and get a
+   * note: a P/E that does not fit the price band says nothing against the price band.
+   */
+  blames?: string[];
 }
 
 /** The allowed difference between the stated and the computed figure, in the unit of the check. */
@@ -166,6 +177,7 @@ const ISSUE_CHECKS: Check[] = [
     describe: (a, e) => `Cap ₹${fmtIndian(a)} vs 120% of floor ₹${fmtIndian(e)}`,
     unit: 'rupees',
     relation: 'lte',
+    promotes: false,
   },
   {
     id: 'price-band-order',
@@ -175,6 +187,7 @@ const ISSUE_CHECKS: Check[] = [
     describe: (a, e) => `Floor ₹${fmtIndian(a)} vs cap ₹${fmtIndian(e)}`,
     unit: 'rupees',
     relation: 'lte',
+    promotes: false,
   },
   {
     id: 'size-at-cap',
@@ -299,6 +312,8 @@ function floorFigure(r: FieldRecord, v: number): number {
 export function runCrossChecks(fields: Record<string, FieldRecord>, periods: CasePeriods): CrossCheckResult[] {
   const checks = [...statementChecks(periods), ...ISSUE_CHECKS, ...peChecks(periods)];
   const results: CrossCheckResult[] = [];
+  // the checks whose pass confirms their fields
+  const confirming = new Set<string>();
   for (const c of checks) {
     const recs = c.fields.map((id) => fields[id]);
     const bad = c.fields.filter((id, i) => !recs[i] || UNRESOLVED.has(recs[i].status) || typeof recs[i].value !== 'number');
@@ -351,10 +366,17 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
       }
     }
     results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail });
-    for (const r of recs) {
+    // a pass confirms nothing when the check cannot, or when one of its figures is flagged as
+    // implausible: figures that fit a doubtful one are not shown to be right by it
+    if (ok && c.promotes !== false && !recs.some((r) => r.flags?.length)) confirming.add(c.id);
+    const blamed = new Set(c.blames ?? c.fields);
+    const pointsAt = c.fields.filter((id) => blamed.has(id)).map((id) => fieldLabel(id)).join(' and ');
+    c.fields.forEach((id, i) => {
+      const r = recs[i];
       if (ok) r.notes = [...(r.notes ?? []), `Cross-check passed: ${c.label} (${detail})`];
-      else r.validation = { status: 'fail', messages: [...r.validation.messages, `${c.label}: ${detail}`] };
-    }
+      else if (blamed.has(id)) r.validation = { status: 'fail', messages: [...r.validation.messages, `${c.label}: ${detail}`] };
+      else r.notes = [...(r.notes ?? []), `Cross-check failed: ${c.label} (${detail}); the check points at ${pointsAt}`];
+    });
   }
   // A passed check corroborates its fields; a failed one means at least one of them is wrong, so
   // none of them is shown as validated until a reviewer has looked (a failure outweighs a pass).
@@ -364,8 +386,10 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
     if (r.validation.status === 'fail') {
       if (r.status === 'validated' || r.status === 'single-source') r.status = 'low-confidence';
     } else if (
-      results.some((x) => x.status === 'pass' && x.fieldIds.includes(id)) &&
+      results.some((x) => x.status === 'pass' && confirming.has(x.id) && x.fieldIds.includes(id)) &&
       (r.status === 'single-source' || r.status === 'low-confidence') &&
+      // a value flagged as implausible waits for a person, whatever adds up with it
+      !r.flags?.length &&
       // figures that add up say nothing about where they were read: a value read without its
       // chapter stays one to check (the note above still records the passed check)
       !r.primary?.chapterNotFound

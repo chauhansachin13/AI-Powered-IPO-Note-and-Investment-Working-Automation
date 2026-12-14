@@ -289,6 +289,31 @@ export interface Candidate {
    * are one reading made twice, and do not confirm each other.
    */
   reader?: 'summary-table';
+  /**
+   * What the page itself gives to doubt this reading, found by the reader that made it (a part of
+   * the offer read as its whole while a total row is printed, an amount converted at another scale
+   * than its table heading names, a column whose heading is not the period it is filed under). A
+   * value that rests only on doubted readings is kept but marked low-confidence, with an exception
+   * that says what to check. A reading worked out from doubted readings carries their doubts.
+   */
+  doubts?: Doubt[];
+}
+
+/** The plausibility rules a reading or a value can fail. */
+export type PlausibilityRule = 'zero-or-placeholder' | 'part-as-total' | 'scale-vs-heading' | 'column-vs-period';
+
+export interface Doubt {
+  rule: PlausibilityRule;
+  /** what to check, in words for the reviewer */
+  text: string;
+}
+
+/** A doubt on a value in use: every reading behind the value carries it, or a rule on the value itself raised it. */
+export interface FieldFlag {
+  rule: PlausibilityRule | 'zero-without-print';
+  text: string;
+  /** the readings behind the value that the doubt is about */
+  candidateIds: string[];
 }
 
 export type FieldStatus =
@@ -350,6 +375,12 @@ export interface FieldRecord {
    * gaps with AI"). A suggestion for a person, never the value in use.
    */
   aiReading?: AiReading | null;
+  /**
+   * Plausibility flags on the value in use (see Candidate.doubts). A flagged value is kept, marked
+   * low-confidence, never confirmed by a cross-check, and raised as an "implausible value"
+   * exception until a person confirms or corrects it.
+   */
+  flags?: FieldFlag[];
 }
 
 /**
@@ -518,7 +549,8 @@ export type ExceptionType =
   | 'post-dated-data'
   | 'source-not-approved'
   | 'ocr-set-aside'
-  | 'section-not-found';
+  | 'section-not-found'
+  | 'implausible-value';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 

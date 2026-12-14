@@ -18,7 +18,8 @@
 //   - npm run eval passes its own targets, and every row of its results table is at or above the floor
 //     (gold values, calculations, traceability, policy outcomes, note sections, productivity)
 //   - npm run holdout, per case: share of gold values correct, values wrong while presented as
-//     reliable, note sections populated, calculations computed and critical fields missing are
+//     reliable, right values flagged by a plausibility rule, note sections populated, calculations
+//     computed and critical fields missing are
 //     no worse than the floor
 // With no baseline file yet, a passing run records one.
 
@@ -90,7 +91,7 @@ function parseEval(text) {
   return rows;
 }
 
-function parseHoldout(text) {
+export function parseHoldout(text) {
   const byCase = {};
   let current = null;
   for (const line of text.split('\n')) {
@@ -104,6 +105,12 @@ function parseHoldout(text) {
         disagree: +row[6],
         missing: +row[7],
       };
+      // values a plausibility rule flagged (kept, marked low-confidence): right and wrong
+      const fl = /\|\s*(\d+) right, (\d+) wrong\s*\|\s*$/.exec(line);
+      if (fl) {
+        byCase[row[1]].flaggedRight = +fl[1];
+        byCase[row[1]].flaggedWrong = +fl[2];
+      }
       continue;
     }
     const head = /^Case `([^`]+)`/.exec(line);
@@ -138,16 +145,20 @@ function compareEval(now, base, acceptLower) {
   }
 }
 
-function compareHoldout(now, base, acceptLower) {
+export function compareHoldout(now, base, acceptLower, sink = { problems, lowered }) {
   for (const [name, b] of Object.entries(base ?? {})) {
     const n = now[name];
     if (!n) {
-      problems.push(`holdout: no result for case "${name}"`);
+      sink.problems.push(`holdout: no result for case "${name}"`);
       continue;
     }
-    const out = acceptLower ? lowered : problems;
+    const out = acceptLower ? sink.lowered : sink.problems;
     if (n.correct / n.gold < b.correct / b.gold - EPS) out.push(`holdout ${name}: ${n.correct}/${n.gold} gold values correct, below the floor ${b.correct}/${b.gold}`);
     if (n.wrongReliable > b.wrongReliable) out.push(`holdout ${name}: ${n.wrongReliable} values wrong while presented as reliable (floor ${b.wrongReliable})`);
+    // a right value flagged as implausible counts as correct and moves no other figure: this is the
+    // only place a false alarm of a plausibility rule shows (none on the cases before the rules)
+    if (n.flaggedRight === undefined) sink.problems.push(`holdout ${name}: the "Flagged by a plausibility rule" column is missing from the results`);
+    else if (n.flaggedRight > (b.flaggedRight ?? 0)) out.push(`holdout ${name}: ${n.flaggedRight} right values flagged by a plausibility rule (floor ${b.flaggedRight ?? 0})`);
     if (b.sectionsPct !== undefined && (n.sectionsPct ?? 0) < b.sectionsPct - 0.05) out.push(`holdout ${name}: note sections populated ${n.sectionsPct}%, below the floor ${b.sectionsPct}%`);
     if (b.calcsComputed !== undefined && (n.calcsComputed ?? 0) < b.calcsComputed) out.push(`holdout ${name}: ${n.calcsComputed} calculations computed, below the floor ${b.calcsComputed}`);
     if (b.criticalMissing !== undefined && (n.criticalMissing ?? Infinity) > b.criticalMissing) out.push(`holdout ${name}: ${n.criticalMissing} critical fields missing (floor ${b.criticalMissing})`);
@@ -209,7 +220,7 @@ function main() {
       c += r.correct;
       g += r.gold;
       w += r.wrongReliable;
-      say(`  ${name}: ${r.correct}/${r.gold}, ${r.wrongReliable} wrong, ${r.sectionsPct ?? '?'}% sections, ${r.calcsComputed ?? '?'} calculations, ${r.criticalMissing ?? '?'} critical missing`);
+      say(`  ${name}: ${r.correct}/${r.gold}, ${r.wrongReliable} wrong, ${r.sectionsPct ?? '?'}% sections, ${r.calcsComputed ?? '?'} calculations, ${r.criticalMissing ?? '?'} critical missing, flagged by a rule ${r.flaggedRight ?? '?'} right / ${r.flaggedWrong ?? '?'} wrong`);
     }
     say(`  all: ${c}/${g} (${g ? ((100 * c) / g).toFixed(1) : '0.0'}%), ${w} wrong while presented as reliable`);
   }
@@ -243,4 +254,5 @@ function main() {
   say('GATE PASSED');
 }
 
-main();
+// run as a script; the tests import the parsers alone
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

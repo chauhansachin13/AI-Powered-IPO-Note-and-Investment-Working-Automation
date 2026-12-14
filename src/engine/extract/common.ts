@@ -4,12 +4,14 @@ import type {
   Candidate,
   ChapterNotFound,
   Citation,
+  Doubt,
   ExtractionMethod,
   FieldNote,
   FieldValue,
   Line,
   ParsedDocument,
   ParsedPage,
+  PlausibilityRule,
   SourceDocument,
   Unit,
 } from '../types';
@@ -100,6 +102,20 @@ export interface AddOptions {
    * have, this value carries the same mark.
    */
   basedOn?: (Candidate | ParsedPage | null | undefined)[];
+  /** What the page gives to doubt this reading (see Candidate.doubts). Readings in basedOn add theirs. */
+  doubts?: Doubt[];
+}
+
+/** One doubt, for AddOptions.doubts. */
+export function doubt(rule: PlausibilityRule, text: string): Doubt {
+  return { rule, text };
+}
+
+/** The doubts of several readings and sources, each text once. */
+export function mergeDoubts(...lists: (readonly Doubt[] | null | undefined)[]): Doubt[] {
+  const out: Doubt[] = [];
+  for (const l of lists) for (const d of l ?? []) if (!out.some((x) => x.rule === d.rule && x.text === d.text)) out.push(d);
+  return out;
 }
 
 export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddOptions): Candidate | null {
@@ -136,6 +152,9 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
   if (o.derivedFrom?.length) c.derivedFrom = o.derivedFrom;
   if (o.reader) c.reader = o.reader;
   if (typeof o.atFloor === 'number' && Number.isFinite(o.atFloor)) c.atFloor = o.atFloor;
+  // a value worked out from doubted readings is no surer than they are
+  const doubts = mergeDoubts(o.doubts, ...(o.basedOn ?? []).map((b) => (b && 'fieldKey' in b ? b.doubts : null)));
+  if (doubts.length) c.doubts = doubts;
   ctx.out.push(c);
   return c;
 }

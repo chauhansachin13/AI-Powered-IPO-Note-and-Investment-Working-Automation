@@ -197,9 +197,26 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         resolution: f.status === 'analyst-input' ? resolution : null,
       });
     }
+    // implausible: every reading behind the value is doubted, or a rule on the value doubts it
+    if (f.flags?.length && !ov) {
+      const ids = new Set(f.flags.flatMap((x) => x.candidateIds));
+      push({
+        id: `implausible:${f.id}`,
+        type: 'implausible-value',
+        severity: sevForField(f, 'low'),
+        title: `Check this value: ${label}`,
+        detail: sentences([
+          ...f.flags.map((x) => x.text),
+          'The value is kept and marked low-confidence. Confirm it against the page, correct it, or accept this exception with a reason',
+        ]),
+        fieldId: f.id,
+        citations: f.candidates.filter((c) => ids.has(c.id)).slice(0, 4).map((c) => c.citation),
+      });
+    }
     // low confidence
-    // (a value that fails a cross-check gets the validation-failure exception below instead)
-    if ((f.status === 'low-confidence' && f.validation.status !== 'fail') || (ov && ov.kind === 'selection' && !f.conflict && f.primary && f.primary.confidence < 0.75)) {
+    // (a value that fails a cross-check gets the validation-failure exception below instead, and a
+    // flagged value the implausible-value exception above)
+    if ((f.status === 'low-confidence' && f.validation.status !== 'fail' && !f.flags?.length) || (ov && ov.kind === 'selection' && !f.conflict && f.primary && f.primary.confidence < 0.75)) {
       push({
         id: `low-confidence:${f.id}`,
         type: 'low-confidence',
@@ -401,4 +418,5 @@ export const EXCEPTION_TYPE_LABELS: Record<ExceptionRecord['type'], string> = {
   'source-not-approved': 'Source not approved',
   'ocr-set-aside': 'OCR reading set aside',
   'section-not-found': 'Section not found',
+  'implausible-value': 'Implausible value',
 };

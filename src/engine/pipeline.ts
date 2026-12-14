@@ -5,6 +5,7 @@
 import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
 import { resolveFields, ResolveOutput } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
+import { flagDoubtful } from './resolve/plausibility';
 import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
 import { computeMetrics } from './calc/metrics';
 import { evaluatePolicy, PolicyOutput, RuleConfig } from './policy/engine';
@@ -108,6 +109,9 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
     if (rd.citation && (!cited || cited.confidentiality !== 'PUBLIC' || state.excludedDocIds.includes(cited.docId))) continue;
     f.aiReading = rd;
   }
+  // values that rest only on doubtful readings: kept, marked low-confidence and raised for a
+  // person, before the checks (a check never confirms them) and before the exposure is linked
+  flagDoubtful(fields);
   linkExposure(fields);
   const checks = runCrossChecks(fields, resolved.periods);
   const { metrics } = computeMetrics(fields, resolved.periods, params);

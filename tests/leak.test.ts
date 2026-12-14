@@ -122,3 +122,40 @@ describe('the engine holds nothing from a case', () => {
     expect(found).toEqual([]);
   });
 });
+
+describe('the made-up pages of the plausibility tests hold nothing from a case', () => {
+  // the tests replay real failures on made-up figures; a figure of a case there would test the
+  // rule on the case it came from
+  const FILES = ['tests/plausibility.test.ts', 'tests/secondReading.test.ts'].filter((f) => fs.existsSync(path.join(ROOT, f)));
+  const texts = FILES.map((file) => ({ file, text: fs.readFileSync(path.join(ROOT, file), 'utf8') }));
+  const NUMBER = /\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d[\d_]*(?:\.\d+)?/g;
+
+  it('has the test files to check', () => {
+    expect(FILES).toContain('tests/plausibility.test.ts');
+  });
+
+  it('holds no answer-key figure of five significant digits or more, and no price band end, P/E or EPS of a case', () => {
+    const long = new Map<string, string>();
+    const exact = new Map<number, string>();
+    const SHORT = /^(?:issue\.priceBand(?:High|Low)|val\.peAt(?:Cap|Floor)|fin\.eps(?:Basic|Diluted)(?:@.*)?)$/;
+    for (const { name, gold } of golds)
+      for (const f of gold.fields) {
+        if (typeof f.value !== 'number' || !Number.isFinite(f.value)) continue;
+        const s = significant(Math.abs(f.value).toFixed(4));
+        if (s.length >= 5 && !long.has(s)) long.set(s, `${name} ${f.id}`);
+        if (SHORT.test(f.id)) exact.set(Math.abs(f.value), `${name} ${f.id}`);
+      }
+    const found: string[] = [];
+    for (const t of texts)
+      for (const m of t.text.matchAll(NUMBER)) {
+        const at = `${t.file}:${lineOf(t.text, m.index)}`;
+        const big = long.get(significant(m[0]));
+        if (big) found.push(`${m[0]} (${big}) at ${at}`);
+        const v = Number(m[0].replace(/[,_]/g, ''));
+        // a percentage is a rule's limit ("within 120% of the floor"), not a price
+        const small = t.text[m.index + m[0].length] === '%' ? undefined : exact.get(v);
+        if (small) found.push(`${m[0]} (${small}) at ${at}`);
+      }
+    expect(found).toEqual([]);
+  });
+});

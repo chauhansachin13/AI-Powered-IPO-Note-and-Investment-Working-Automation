@@ -24,6 +24,7 @@ import { FIELD_MAP, splitFieldId } from '../engine/catalog/fields';
 import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 import type { FieldRecord } from '../engine/types';
 import { documentHealth, healthText } from '../engine/health';
+import { SUMMARY_HEAD, summaryRow } from './holdoutRows';
 import { type AiOptions, type AiPlan, type AiScore, type GoldField, type Outcome, aiFindings, aiOptions, aiTotalRows, liveGate, planAi, readerText, scoreAi } from './holdoutAi';
 
 interface PriceDependent {
@@ -119,6 +120,9 @@ interface CaseScore {
   pdN: number;
   /** values presented as reliable (in use and not flagged low-confidence) that match the gold value */
   reliableOk: number;
+  /** values flagged by a plausibility rule (kept, marked low-confidence) that are right and wrong */
+  flaggedRight: number;
+  flaggedWrong: number;
   lines: string[];
   /** with --ai: the same gold values with the checked readings of the language model accepted */
   ai?: AiScore;
@@ -146,6 +150,8 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
   let imageN = 0;
   let imageOk = 0;
   let reliableOk = 0;
+  let flaggedRight = 0;
+  let flaggedWrong = 0;
   for (const g of gold.fields as GoldField[]) {
     const f = r.fields[g.id];
     const o = outcome(f, g);
@@ -153,6 +159,10 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
     const kind = FIELD_MAP[splitFieldId(g.id).key]?.group;
     if (kind && byKind[kind]) byKind[kind][o]++;
     if (o === 'correct' && f.status !== 'low-confidence') reliableOk++;
+    if (f?.flags?.length) {
+      if (o === 'correct') flaggedRight++;
+      else flaggedWrong++;
+    }
     const doc = r.docs.find((d) => d.fileName === g.file);
     const type = doc ? DOC_TYPE_LABELS[doc.docType] : 'not in case';
     byType[type] ??= { n: 0, ok: 0 };
@@ -238,7 +248,7 @@ async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Pro
     L.push(...aiScore.lines);
     L.push('');
   }
-  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, lines: L, ai: aiScore };
+  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, flaggedRight, flaggedWrong, lines: L, ai: aiScore };
 }
 
 /** The second score of every case: the engine alone against the engine with the checked AI readings accepted. */
@@ -308,20 +318,23 @@ async function main() {
     L.push('**The readers of the financial statements were switched off for this run.** Every figure below was read from the summary tables alone (the basis for the offer price, the accounting ratios, the capitalisation statement, the summary of the offer document and the abridged prospectus). This is a test of those second readers, not a result of the engine as it is used.');
     L.push('');
   }
-  L.push('| Case | Gold values | Correct | Wrong (reliable) | Wrong (flagged) | Disagree | Missing | Price-dependent values wrong |');
-  L.push('|---|---|---|---|---|---|---|---|');
+  L.push(...SUMMARY_HEAD);
   const tot: Record<Outcome, number> = { correct: 0, wrong: 0, 'wrong-flagged': 0, conflict: 0, missing: 0 };
   let n = 0;
   let pdWrong = 0;
   let pdN = 0;
+  let flR = 0;
+  let flW = 0;
   for (const s of scores) {
-    L.push(`| ${s.name} | ${s.n} | ${s.counts.correct} (${pct(s.counts.correct, s.n)}%) | ${s.counts.wrong} | ${s.counts['wrong-flagged']} | ${s.counts.conflict} | ${s.counts.missing} | ${s.pdWrong} of ${s.pdN} |`);
+    L.push(summaryRow({ name: s.name, n: s.n, correct: s.counts.correct, wrong: s.counts.wrong, wrongFlagged: s.counts['wrong-flagged'], conflict: s.counts.conflict, missing: s.counts.missing, pdWrong: s.pdWrong, pdN: s.pdN, flaggedRight: s.flaggedRight, flaggedWrong: s.flaggedWrong }));
+    flR += s.flaggedRight;
+    flW += s.flaggedWrong;
     n += s.n;
     pdWrong += s.pdWrong;
     pdN += s.pdN;
     for (const k of Object.keys(tot) as Outcome[]) tot[k] += s.counts[k];
   }
-  if (scores.length > 1) L.push(`| all | ${n} | ${tot.correct} (${pct(tot.correct, n)}%) | ${tot.wrong} | ${tot['wrong-flagged']} | ${tot.conflict} | ${tot.missing} | ${pdWrong} of ${pdN} |`);
+  if (scores.length > 1) L.push(summaryRow({ name: 'all', n, correct: tot.correct, wrong: tot.wrong, wrongFlagged: tot['wrong-flagged'], conflict: tot.conflict, missing: tot.missing, pdWrong, pdN, flaggedRight: flR, flaggedWrong: flW }));
   L.push('');
   // the kinds of field the summary tables repeat; the "x of y" form keeps these rows apart from the rows by case
   L.push('| Kind of field | Correct | Wrong (reliable) | Wrong (flagged) | Disagree | Missing |');
