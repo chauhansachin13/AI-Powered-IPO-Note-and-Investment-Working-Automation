@@ -162,7 +162,8 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
     const decide = (ok: boolean, inputsLow: boolean, failText: string, passText: string) => {
       if (!ok) {
         rec.status = 'fail';
-        rec.finding = failText;
+        // a breach on values not confirmed stays a breach, and says what it rests on
+        rec.finding = inputsLow || polLow.length ? `${failText}; this rests on values not yet confirmed: confirm them` : failText;
       } else if (inputsLow || polLow.length) {
         rec.status = 'conditional';
         rec.finding = `${passText}, subject to confirming the low-confidence values`;

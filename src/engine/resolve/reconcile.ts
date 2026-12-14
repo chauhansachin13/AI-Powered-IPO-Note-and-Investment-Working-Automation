@@ -139,6 +139,24 @@ export function valuesAgree(def: FieldDef, a: Candidate, b: Candidate): { agree:
   return { agree: JSON.stringify(va) === JSON.stringify(vb), exact: true };
 }
 
+/**
+ * Whether a reading still gives the value a person selected from it: the same figure (within the
+ * field's tolerance), the same date or symbol, the same words. Unlike the agreement of sources,
+ * descriptive text is compared too, since a person chose those words.
+ */
+function sameSelected(def: FieldDef, now: FieldValue, then: FieldValue): boolean {
+  if (typeof now === 'number' && typeof then === 'number') {
+    const probe = { value: now } as Candidate;
+    return valuesAgree({ ...def, compare: 'value' }, probe, { ...probe, value: then }).agree;
+  }
+  if (typeof now === 'string' && typeof then === 'string') {
+    if (def.unit === 'DATE') return now === then;
+    if (def.compare === 'symbol') return now.replace(/\s+/g, '').toUpperCase() === then.replace(/\s+/g, '').toUpperCase();
+    return normText(now) === normText(then);
+  }
+  return JSON.stringify(now) === JSON.stringify(then);
+}
+
 function byAuthority(a: Candidate, b: Candidate): number {
   if (a.hierarchyRank !== b.hierarchyRank) return a.hierarchyRank - b.hierarchyRank;
   if (Math.abs(a.confidence - b.confidence) > 1e-9) return b.confidence - a.confidence;
@@ -444,9 +462,15 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
     // reviewer / analyst overrides
     const ov = overrides[id];
     if (ov) {
-      rec.override = ov;
-      if (ov.kind === 'selection' && ov.candidateId) {
-        const sel = all.find((c) => c.id === ov.candidateId);
+      const sel = ov.kind === 'selection' && ov.candidateId ? all.find((c) => c.id === ov.candidateId) : undefined;
+      // A person selected a reading's value. Should the reading now give another value (a new
+      // version of a document, a changed book), the selection was not made for it: it does not
+      // carry over, and the field stays as its readings leave it until a person selects again.
+      const moved = sel && ov.value !== null && !sameSelected(def, sel.value, ov.value);
+      if (moved) {
+        rec.notes!.push(`${ov.by} selected ${fmtValue(ov.value, def.unit)} on ${fmtDateTime(ov.at)}; the reading selected now gives ${fmtValue(sel.value, def.unit)}, so the selection no longer applies. Select a value again.`);
+      } else if (ov.kind === 'selection' && ov.candidateId) {
+        rec.override = ov;
         if (sel) {
           rec.primary = sel;
           rec.value = sel.value;
@@ -454,6 +478,7 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
         } else rec.value = ov.value;
         rec.status = 'reviewer-resolved';
       } else {
+        rec.override = ov;
         rec.value = ov.value;
         rec.confidence = 1;
         rec.status = ov.kind === 'analyst-input' ? 'analyst-input' : 'reviewer-corrected';

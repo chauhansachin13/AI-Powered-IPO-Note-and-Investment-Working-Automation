@@ -45,11 +45,11 @@ export const SECTORS: Sector[] = [
   { id: 'power', name: 'Power', words: w('power (?:generation|transmission|distribution|utilit\\w+|producers?)|electricity|renewable energy|renewables|solar|wind (?:energy|power)|hydro ?power|hydroelectric|green hydrogen|energy storage') },
   { id: 'oilGas', name: 'Oil and gas', words: w('oil and gas|crude oil|natural gas|refiner(?:y|ies)|refining|petroleum|lpg|cng|city gas') },
   { id: 'metalsMining', name: 'Metals and mining', words: w('mining|mines|minerals?|coal|lignite|iron ore|steel|stainless steel|alumin(?:i)?um|copper|zinc|ferro[- ]alloys?|non[- ]ferrous|metals and mining|base metals|precious metals|seamless tubes?|steel (?:tubes?|pipes?)') },
-  { id: 'packaging', name: 'Packaging', words: w('packaging|containers?|closures|cans|bottles|corrugated (?:boxes|packaging)') },
+  { id: 'packaging', name: 'Packaging', words: w('packaging|containers?|closures|cans|bottles|corrugated (?:boxes|packaging)|(?:plastic|packaging|flexible|bopp|bopet|polyester|polypropylene|polyethylene|pet) films?') },
   { id: 'textiles', name: 'Textiles', words: w('textiles?|yarns?|fabrics?|spinning|weaving|denim|technical textiles') },
   { id: 'logistics', name: 'Logistics and transport', words: w('logistics|freight|shipping|courier|express delivery|warehousing|supply chain services|ports?|airlines?|aviation services') },
   { id: 'telecom', name: 'Telecommunication', words: w('telecom(?:munications?)?|telecom towers?|broadband|wireless') },
-  { id: 'media', name: 'Media and entertainment', words: w('media|broadcasting|television channels|films?|music|publishing|advertising|digital content') },
+  { id: 'media', name: 'Media and entertainment', words: w('media|broadcasting|television channels|feature films?|films? (?:production|distribution|studios?)|motion pictures?|movies|cinemas?|music|publishing|advertising|digital content') },
 ];
 
 export interface SectorHit {
@@ -60,13 +60,20 @@ export interface SectorHit {
   words: string[];
 }
 
-/** The sectors a text names, in the order it first names them. "&" counts as "and". */
+/**
+ * The sectors a text names, in the order it first names them. "&" counts as "and". A sector word
+ * right before another sector's word only qualifies it, as the last word of a compound names the
+ * thing ("banking software" is software, "textile machinery" is machinery), so it names no sector.
+ */
 export function sectorsIn(text: string): SectorHit[] {
   const t = text.replace(/&/g, ' and ').replace(/\s+/g, ' ');
+  const all = SECTORS.flatMap((sector) => [...t.matchAll(sector.words)].map((m) => ({ sector, at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, word: m[0] })));
+  const qualifies = (m: (typeof all)[number]) => all.some((n) => n.sector !== m.sector && n.at > m.at && n.at >= m.end && /^[\s-]{0,3}$/.test(t.slice(m.end, n.at)));
+  const kept = all.filter((m) => !qualifies(m));
   const out: SectorHit[] = [];
   for (const sector of SECTORS) {
-    const ms = [...t.matchAll(sector.words)];
-    if (ms.length) out.push({ sector, index: ms[0].index ?? 0, words: [...new Set(ms.map((m) => m[0]))] });
+    const ms = kept.filter((m) => m.sector === sector).sort((a, b) => a.at - b.at);
+    if (ms.length) out.push({ sector, index: ms[0].at, words: [...new Set(ms.map((m) => m.word))] });
   }
   // at the same place, the longer name is the more specific one ("engineering, procurement and construction")
   return out.sort((a, b) => a.index - b.index || b.words[0].length - a.words[0].length);

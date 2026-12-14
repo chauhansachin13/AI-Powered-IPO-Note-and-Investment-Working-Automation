@@ -7,6 +7,9 @@ import { newContext } from '../src/engine/extract/common';
 import { extractRhp } from '../src/engine/extract/rhp';
 import { deriveIndustry, industryWords, INDUSTRY_CONFIDENCE } from '../src/engine/resolve/industry';
 import { sectorsIn } from '../src/engine/catalog/sectors';
+import { resolveFields } from '../src/engine/resolve/reconcile';
+import { DEFAULT_PARAMS } from '../src/engine/params';
+import { confirmedIndustry } from '../src/cli/buildCase';
 import type { Candidate, FieldValue, Line, ParsedDocument, ParsedPage, SourceDocument, TableValue } from '../src/engine/types';
 
 function line(y: number, text: string): Line {
@@ -72,6 +75,21 @@ describe('sectors named in a text', () => {
     expect(sectorsIn('Metals and mining').map((h) => h.sector.id)).toEqual(['metalsMining']);
     expect(sectorsIn('Metal Packaging').map((h) => h.sector.id)).toEqual(['packaging']);
   });
+
+  it('takes a sector word right before another sector\'s word as qualifying it: the last word names the thing', () => {
+    expect(sectorsIn('Core banking software for cooperative lenders').map((h) => h.sector.id)).toEqual(['it', 'financial']);
+    expect(sectorsIn('banking software').map((h) => h.sector.id)).toEqual(['it']);
+    expect(sectorsIn('Textile Machinery').map((h) => h.sector.id)).toEqual(['capitalGoods']);
+    expect(sectorsIn('pharma packaging').map((h) => h.sector.id)).toEqual(['packaging']);
+    // words joined by "and" are two things
+    expect(sectorsIn('Kitchen Appliances & Electric Motors').map((h) => h.sector.id)).toEqual(['consumer', 'capitalGoods']);
+  });
+
+  it('reads plastic films as packaging, and films as media only where they are motion pictures', () => {
+    expect(sectorsIn('Report on BOPP films and flexible packaging').map((h) => h.sector.id)).toEqual(['packaging']);
+    expect(sectorsIn('manufacturer of polyester films').map((h) => h.sector.id)).toEqual(['packaging']);
+    expect(sectorsIn('producer of feature films and music').map((h) => h.sector.id)).toEqual(['media']);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -105,7 +123,7 @@ describe('matching the documents\' industry to the bank\'s industry book', () =>
     expect(c).toMatchObject({ id: 'rhp/issuer.industry/book', value: 'Industrial Machinery', confidence: INDUSTRY_CONFIDENCE, method: 'derived-in-source', derivedFrom: ['issuer.industryReport', 'exp.industryBook'] });
     expect(INDUSTRY_CONFIDENCE).toBeLessThan(0.75);
     expect(c.citation.page).toBe(4);
-    expect(c.notes![0]).toMatch(/^Matched to "Industrial Machinery" in the bank's industry book \(capital goods\): the offer document names "Hydraulic", "Machine Tools" in the title of the industry report the offer document draws on \(page 4\)\. A person confirms the classification; until then the industry limit treats it as uncertain\.$/);
+    expect(c.notes![0]).toMatch(/^Matched to "Industrial Machinery" in the bank's industry book \(capital goods\): the offer document names "Hydraulic", "Machine Tools" in the title of the industry report the offer document draws on \(page 4\)\. A person confirms the classification; until then a policy check that uses it says it rests on an unconfirmed value\.$/);
   });
 
   it('weighs the report title above the description of the business, and the sector named first on a tie', () => {
@@ -148,6 +166,13 @@ describe('matching the documents\' industry to the bank\'s industry book', () =>
     expect(both[0].notes![0]).toContain('More than one industry of the book fits: a person chooses.');
   });
 
+  it('names the book industries of the same sector that the words of the offer document left out', () => {
+    const [c, ...more] = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Packaged Consumer Products'), book(['Consumer Durables', 'FMCG', 'Defence Systems'])]));
+    expect(more).toEqual([]);
+    expect(c.value).toBe('Consumer Durables');
+    expect(c.notes![0]).toContain(`The book's "FMCG" is in the same sector; the words of the offer document are closer to the one proposed.`);
+  });
+
   it("replaces the engine's earlier classifications, uses only readings that can be used at the appraisal date, and gives the same proposal on every run", () => {
     const old = cand('issuer.industry', 'Machines', { method: 'derived-in-source' });
     const input = [old, cand('issuer.industryReport', 'Industry Report on Machine Tools'), cand('issuer.industryReport', 'Industry Report on Defence Radars', { docId: 'later-rhp' }), book()];
@@ -158,5 +183,39 @@ describe('matching the documents\' industry to the bank\'s industry book', () =>
     expect(input).toHaveLength(4);
     // with no usable book, the offer document's own words are proposed
     expect(industry(deriveIndustry(input, (c) => usable(c) && c.citation.docId !== 'xls')).map((c) => c.value)).toEqual(['Machine Tools']);
+  });
+});
+
+describe("a person's confirmation of the proposed industry", () => {
+  const docs: SourceDocument[] = ['rhp', 'xls'].map((docId) => ({
+    docId, fileName: `${docId}.pdf`, docType: docId === 'xls' ? 'EXPOSURE_SUMMARY' : 'RHP', title: docId, versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: docId === 'xls' ? 'RESTRICTED' : 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+    mediaType: 'application/pdf', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: 1, ocrPages: [], hierarchyRank: docId === 'xls' ? 4 : 1,
+  }));
+  const report = cand('issuer.industryReport', 'Independent Market Report on Hydraulic Presses and Machine Tools in India', { page: 4 });
+  const confirmation = { eventId: 'e7', kind: 'selection' as const, value: 'Industrial Machinery', unit: 'TEXT' as const, reason: 'Confirmed with Mid Office', candidateId: 'rhp/issuer.industry/book', by: 'Asha Rao', at: '2026-10-14T11:00:00+05:30' };
+  const field = (rows: string[]) => resolveFields({ docs, candidates: deriveIndustry([report, book(rows)]), params: DEFAULT_PARAMS, overrides: { 'issuer.industry': confirmation } }).fields['issuer.industry'];
+
+  it('holds while the proposal gives the value the person confirmed', () => {
+    const f = field(BOOK);
+    expect(f).toMatchObject({ value: 'Industrial Machinery', status: 'reviewer-resolved' });
+    expect(f.override?.eventId).toBe('e7');
+  });
+
+  it('does not move to another value the proposal gives later (a renamed row of the book): a person selects again', () => {
+    const f = field(BOOK.map((r) => (r === 'Industrial Machinery' ? 'Engineering and Machinery' : r)));
+    expect(f.value).toBe('Engineering and Machinery');
+    expect(f.status).not.toBe('reviewer-resolved');
+    expect(f.override).toBeFalsy();
+    expect(f.notes).toContain('Asha Rao selected Industrial Machinery on 14 Oct 2026, 11:00 IST; the reading selected now gives Engineering and Machinery, so the selection no longer applies. Select a value again.');
+  });
+
+  it('in a case manifest, confirms one proposal, or the one it names of several, and never picks among several', () => {
+    const one = industry(deriveIndustry([report, book()]));
+    expect(confirmedIndustry(one)?.value).toBe('Industrial Machinery');
+    const two = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Forgings and Castings'), book(['Engineering Goods', 'Industrial Machinery'])]));
+    expect(two).toHaveLength(2);
+    expect(confirmedIndustry(two)).toBeUndefined();
+    expect(confirmedIndustry(two, 'industrial machinery')?.id).toBe('rhp/issuer.industry/book-1');
+    expect(confirmedIndustry(two, 'Packaging')).toBeUndefined();
   });
 });

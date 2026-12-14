@@ -412,6 +412,21 @@ describe('review workflow', () => {
     expect(runCase(data, ev).policy.records.find((x) => x.ruleId === 'R6')!.status).toBe('pass');
   });
 
+  it('keeps a breach that rests on a value not yet confirmed a breach, and says what it rests on', () => {
+    const r = runCase(data, data.events);
+    const r6 = r.policy.records.find((x) => x.ruleId === 'R6')!;
+    expect(r.fields['issuer.group'].status).toBe('low-confidence');
+    expect(r6.status).toBe('fail');
+    expect(r6.finding).toMatch(/; this rests on values not yet confirmed: confirm them$/);
+    // a reviewer confirms the mapping: still a breach, now on confirmed values
+    const ev = [...data.events];
+    const group = r.fields['issuer.group'];
+    ev.push(makeEvent(ev, 'conflict-resolved', reviewer, { target: { kind: 'field', id: 'issuer.group' }, before: null, after: group.value, reason: 'Promoters are individuals', payload: { candidateId: group.primary!.id, unit: group.unit, confirm: true } }));
+    const after = runCase(data, ev).policy.records.find((x) => x.ruleId === 'R6')!;
+    expect(after.status).toBe('fail');
+    expect(after.finding).not.toMatch(/not yet confirmed/);
+  });
+
   it('closes a critical exception only when a reviewer accepts it (maker-checker)', () => {
     const breach = pre.exceptions.find((e) => e.type === 'policy-breach' && e.severity === 'critical')!;
     expect(breach.status).toBe('open');

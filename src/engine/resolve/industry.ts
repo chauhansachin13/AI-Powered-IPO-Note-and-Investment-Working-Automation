@@ -89,13 +89,19 @@ export function deriveIndustry(candidates: Candidate[], usable: (c: Candidate) =
   let note = '';
   if (top && inBook(top[0]).length) {
     values = inBook(top[0]);
-    // several book industries in the sector: the ones whose own words the offer document uses
+    // several book industries in the sector: the ones whose own words the offer document uses;
+    // the others of the sector are named, never dropped unseen
+    let left: string[] = [];
     if (values.length > 1) {
       const text = evidence.map((e) => e.text.toLowerCase()).join(' ');
       const used = values.filter((v) => v.toLowerCase().split(/[^a-z]+/).some((x) => x.length > 3 && text.includes(x)));
-      if (used.length) values = used;
+      if (used.length) {
+        left = values.filter((v) => !used.includes(v));
+        values = used;
+      }
     }
-    note = `Matched to ${quoteList(values)} in the bank's industry book (${top[1].name.toLowerCase()}): the offer document names ${named}.${also}${values.length > 1 ? ' More than one industry of the book fits: a person chooses.' : ''} A person confirms the classification; until then the industry limit treats it as uncertain.`;
+    const sameSector = left.length ? ` The book's ${quoteList(left)} ${left.length === 1 ? 'is' : 'are'} in the same sector; the words of the offer document are closer to the one${values.length > 1 ? 's' : ''} proposed.` : '';
+    note = `Matched to ${quoteList(values)} in the bank's industry book (${top[1].name.toLowerCase()}): the offer document names ${named}.${sameSector}${also}${values.length > 1 ? ' More than one industry of the book fits: a person chooses.' : ''} A person confirms the classification; until then a policy check that uses it says it rests on an unconfirmed value.`;
   } else if (report) {
     values = [industryWords(String(report.value))];
     note = `The industry named in ${evidence[0].what} (${page(evidence[0])}). ${top ? `Its sector (${top[1].name.toLowerCase()}) is` : 'It is'} not one of the industries in the bank's book, so no existing investment is found for it.${also} A person confirms the classification with Mid Office.`;

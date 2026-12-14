@@ -33,7 +33,8 @@ export interface CaseManifest {
    * The analyst's confirmation of the bank's industry classification, when the case starts with
    * one. Without it the derived classification stays unconfirmed for a reviewer.
    */
-  industryConfirmation?: { reason: string; by?: string };
+  /** a person's confirmation of the industry proposed from the bank's book; `value` names it where several are proposed */
+  industryConfirmation?: { reason: string; by?: string; value?: string };
   parameters: Record<string, unknown>;
   scenarios?: { id: string; label: string; appraisalDate: string; acquisitionPrice?: number }[];
   documents: ManifestDoc[];

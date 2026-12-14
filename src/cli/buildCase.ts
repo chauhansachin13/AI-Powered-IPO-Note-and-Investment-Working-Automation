@@ -11,6 +11,7 @@ import { loadDocument, readManifest } from './loadCase';
 import { REPO_ROOT } from './nodePlatform';
 import { DEFAULT_PARAMS } from '../engine/params';
 import { sealEvents } from '../engine/output/audit';
+import { normText } from '../engine/resolve/reconcile';
 import { deriveIndustry } from '../engine/resolve/industry';
 
 export { DEFAULT_PARAMS };
@@ -102,7 +103,9 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   // Only a manifest that records this confirmation gets it; otherwise it waits for a reviewer.
   // the industry the engine matched in the bank's book, else one a document states
   const inds = deriveIndustry(candidates).filter((c) => c.fieldKey === 'issuer.industry');
-  const ind = inds.find((c) => c.method === 'derived-in-source') ?? inds[0];
+  const named = m.industryConfirmation?.value;
+  const ind = confirmedIndustry(inds, named);
+  if (m.industryConfirmation && !ind) console.warn(`${m.caseId}: the industry confirmation of the manifest is not applied: ${named !== undefined ? `"${named}" is not among the industries proposed` : `${inds.length} industries are proposed and it names none`}`);
   if (ind && m.industryConfirmation) {
     ev({
       type: 'conflict-resolved', at: at(22), actor: actor(m.industryConfirmation.by ?? m.createdBy),
@@ -119,6 +122,18 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
     files,
     parsed,
   };
+}
+
+/**
+ * The industry reading a manifest's confirmation confirms: the one it names, else the one proposed
+ * (or the one reading there is). Of several proposals a person chooses, so a confirmation that
+ * names none confirms nothing.
+ */
+export function confirmedIndustry(inds: Candidate[], named?: string): Candidate | undefined {
+  if (named !== undefined) return inds.find((c) => normText(String(c.value)) === normText(named));
+  const proposed = inds.filter((c) => c.method === 'derived-in-source');
+  if (proposed.length > 1) return undefined;
+  return proposed[0] ?? (inds.length === 1 ? inds[0] : undefined);
 }
 
 export function writeJson(file: string, obj: unknown) {
