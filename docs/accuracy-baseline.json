@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T15:10:05.872Z",
+  "updatedAt": "2026-12-14T15:15:07.240Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -21,7 +21,7 @@
       "den": 44
     },
     "Traceability: values in use with a source page": {
-      "result": "100.0% (327 values)",
+      "result": "100.0% (328 values)",
       "status": "met",
       "pct": 100
     },
@@ -255,6 +255,10 @@
     },
     {
       "at": "2026-12-14T15:10:05.873Z",
+      "event": "raised"
+    },
+    {
+      "at": "2026-12-14T15:15:07.241Z",
       "event": "raised"
     }
   ]

@@ -215,3 +215,16 @@ describe('the summary of outstanding litigation in the key risks', () => {
     expect(s.verifiedFacts.some((i) => i.refs.includes('risk.litigationSummary'))).toBe(false);
   });
 });
+
+describe('the summary of contingent liabilities in the key risks', () => {
+  it('is shown as the offer document prints it, as a table of the section and not as a fact line', () => {
+    const s = section(r, 'risks');
+    const f = r.fields['risk.contingentTable'];
+    expect(f.value).not.toBeNull();
+    const t = s.tables.find((x) => x.id === 'contingent-liabilities')!;
+    const value = f.value as { columns: string[]; rows: (string | number)[][] };
+    expect(t.rows.map((x) => x.cells)).toEqual(value.rows.map((x) => x.map(String)));
+    expect(t.rows.every((x) => x.citations![0].page === f.primary!.citation.page)).toBe(true);
+    expect(s.verifiedFacts.some((i) => i.refs.includes('risk.contingentTable'))).toBe(false);
+  });
+});

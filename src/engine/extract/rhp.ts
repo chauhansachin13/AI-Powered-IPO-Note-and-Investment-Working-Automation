@@ -33,6 +33,7 @@ import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extrac
 import { readSummaryTables } from './summaryTables';
 import { industryWords } from '../resolve/industry';
 import { litigationSummary } from './litigation';
+import { readContingentTable } from './contingent';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
 const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
@@ -1417,6 +1418,18 @@ function contingentLiabilities(ctx: ExtractContext) {
   const S = CH.contingent;
   const page = pagesIn(P, S)[0];
   if (!page) return;
+  // the table as printed, every item with its amounts
+  const t = readContingentTable(page);
+  if (t)
+    add(ctx, 'risk.contingentTable', { columns: t.columns, rows: t.rows } as TableValue, {
+      raw: `${t.rows.length} rows of the summary of contingent liabilities`,
+      page,
+      excerpt: `${t.columns.join(' | ')} || ${t.rows.map((r) => r.join(' | ')).slice(0, 3).join(' || ')}`,
+      locator: 'Summary of Contingent Liabilities',
+      confidence: confidenceForPage(page, t.doubts.length ? 0.6 : 0.85),
+      method: 'table',
+      notes: [`As printed: ${t.rows.length} rows, ${t.columns.length - 1} column${t.columns.length > 2 ? 's' : ''} of amounts`, ...t.doubts],
+    });
   const asAt = /as at ([A-Za-z]+ \d{1,2}, \d{4})/i.exec(page.text);
   const scaleM = /\(in ₹\s*(millions?|crores?|lakhs?)\)/i.exec(page.text);
   // within the chapter still: a page read in place of a chapter that was not found keeps its mark

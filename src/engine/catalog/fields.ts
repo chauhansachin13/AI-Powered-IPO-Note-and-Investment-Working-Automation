@@ -226,6 +226,7 @@ export const FIELDS: FieldDef[] = [
   // ---------------------------------------------------------------- risk
   f('risk.topRisks', 'Key risk factors', 'risk', 'TABLE', 'critical'),
   f('risk.contingentLiabilities', 'Contingent liabilities (latest)', 'risk', 'INR', 'non-critical'),
+  f('risk.contingentTable', 'Summary of contingent liabilities (table)', 'risk', 'TABLE', 'non-critical', { compare: 'none', description: 'The items of "Summary of Contingent Liabilities" with their amounts, in each column the offer document prints, as printed.' }),
   f('risk.litigation', 'Outstanding litigation summary', 'risk', 'TEXT', 'non-critical', { compare: 'none' }),
   f('risk.litigationSummary', 'Summary of outstanding litigation (SEBI table)', 'risk', 'TABLE', 'non-critical', { compare: 'none', description: 'The table SEBI requires of cases by and against the issuer, its subsidiaries, directors, promoters and managers, by kind of case, with the amounts involved, as printed.' }),
   f('risk.materialityThreshold', 'Litigation materiality threshold', 'risk', 'INR', 'optional'),

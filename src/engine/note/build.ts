@@ -68,7 +68,7 @@ function citationsOf(r: FieldRecord): Citation[] {
 }
 
 /** fields shown as a table of quoted statements, and the table that shows each */
-const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'risk.litigationSummary': 'litigation-summary' };
+const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'risk.litigationSummary': 'litigation-summary', 'risk.contingentTable': 'contingent-liabilities' };
 
 function factItem(r: FieldRecord): NoteItem {
   const isAnalyst = r.status === 'analyst-input' || r.status === 'reviewer-corrected';
@@ -295,6 +295,16 @@ export function buildNote(input: NoteInput): IcNote {
       const v = t.value as TableValue;
       return {
         title: 'Summary of outstanding litigation (as printed in the offer document)',
+        columns: v.columns,
+        rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })),
+      };
+    },
+    'contingent-liabilities': () => {
+      const t = f('risk.contingentTable');
+      if (!t || !OK.has(t.status) || !t.value) return null;
+      const v = t.value as TableValue;
+      return {
+        title: 'Summary of contingent liabilities (as printed in the offer document)',
         columns: v.columns,
         rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })),
       };
