@@ -21,23 +21,64 @@ export interface AiSettings {
    * the browser then sends the request there, with no key of its own.
    */
   relay?: string | null;
+  /** what the relay said it allows (its /status answer); a model or effort outside it is not sent there */
+  relayAllows?: { models: string[]; efforts: AiEffort[] } | null;
 }
 
 /** The system prompt of the connection test in the AI settings (the relay passes it on too). */
 export const CONNECTION_TEST_SYSTEM = 'This is a connection test. Reply with the single word OK.';
+/** The output the connection test may use, its thinking included: a one-word answer at effort low needs little. */
+export const CONNECTION_TEST_TOKENS = 4096;
 
 /** What the browser sends as its key to a relay, which replaces it with its own. */
 export const RELAY_KEY_PLACEHOLDER = 'held-by-the-site';
 
-/** The relay a request goes through: when no key is set, the address is Anthropic's and a relay is known. */
+/**
+ * The relay a request goes through: when no key is set, the address is Anthropic's, a relay is known
+ * and it takes the model.
+ */
 export function viaRelay(s: AiSettings): string | null {
-  return !s.apiKey.trim() && s.relay && isAnthropicEndpoint(s.baseUrl || AI_DEFAULTS.baseUrl) ? s.relay : null;
+  if (s.apiKey.trim() || !s.relay || !isAnthropicEndpoint(s.baseUrl || AI_DEFAULTS.baseUrl)) return null;
+  return !s.relayAllows || s.relayAllows.models.includes(s.model || AI_DEFAULTS.model) ? s.relay : null;
+}
+
+/**
+ * The effort a request is sent at: the one chosen (medium when none), or through the site's relay,
+ * at most the highest the relay allows, since its budget is shared by every visitor.
+ */
+export function effortFor(s: AiSettings): AiEffort {
+  const chosen = s.effort ?? 'medium';
+  const allowed = viaRelay(s) ? s.relayAllows?.efforts : undefined;
+  if (!allowed?.length || allowed.includes(chosen)) return chosen;
+  const below = AI_EFFORTS.slice(0, AI_EFFORTS.indexOf(chosen)).filter((e) => allowed.includes(e));
+  return below[below.length - 1] ?? allowed[0];
 }
 
 export const AI_DEFAULTS = { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' } as const;
 
 /** The output a request may use, its thinking included (max_tokens): the cost limit counts a request in flight at this. */
 export const MAX_OUTPUT_TOKENS = 64000;
+
+/**
+ * What one request of each task may use through the VeriIPO sites' own connection (effort at most
+ * high), where every visitor shares one budget and a request holds the most it can cost while it
+ * runs: output (max_tokens, thinking included) and characters of text sent, the system prompt
+ * included. The output limits are one and a half to two and a half times the most a task used in
+ * the live runs at effort max (ask about 19,600 tokens, find about 10,400, draft about 20,300). The
+ * input limits are about one and a half times the largest request the app made for the task on the
+ * reference case (gap filling's widest retry, 48 pages, about 432,000 characters); a request with
+ * more pages than fit sends its best-ranked pages up to the limit (fitPages in tasks.ts), whatever
+ * connection it goes through.
+ */
+export const SITE_TASKS = {
+  ask: { outputTokens: 32_000, inputChars: 320_000 },
+  find: { outputTokens: 24_000, inputChars: 650_000 },
+  'find-many': { outputTokens: 32_000, inputChars: 650_000 },
+  draft: { outputTokens: 32_000, inputChars: 200_000 },
+  image: { outputTokens: 16_000, inputChars: 30_000 },
+  'connection-test': { outputTokens: CONNECTION_TEST_TOKENS, inputChars: 200 },
+} as const;
+export type SiteTask = keyof typeof SITE_TASKS;
 
 export type AiContent = Anthropic.Beta.Messages.BetaContentBlockParam;
 
@@ -85,6 +126,16 @@ export interface AiRequest {
   /** streamed text, for showing the answer while it is written */
   onText?: (delta: string) => void;
   signal?: AbortSignal;
+  /** the output the request may use, its thinking included; MAX_OUTPUT_TOKENS when not set */
+  maxTokens?: number;
+  /** the task, for its limits through the sites' own connection (SITE_TASKS) */
+  task?: SiteTask;
+}
+
+/** max_tokens of a request: through the sites' own connection, at most what its task may use there. */
+export function maxTokensFor(s: AiSettings, req: Pick<AiRequest, 'maxTokens' | 'task'>): number {
+  const asked = req.maxTokens ?? MAX_OUTPUT_TOKENS;
+  return viaRelay(s) && req.task ? Math.min(asked, SITE_TASKS[req.task].outputTokens) : asked;
 }
 
 /** A function that sends one request; tests and the browser pass their own. */
@@ -159,7 +210,15 @@ function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
   if (e instanceof A.APIConnectionTimeoutError) return new AiError('timeout', `The request to ${host} timed out. Try again, or ask about fewer pages.`);
   if (e instanceof A.APIConnectionError) return new AiError('connection', `Could not reach ${host}. Check the base URL and the network. A bank gateway must allow requests from this site.`);
   if (e instanceof A.AuthenticationError) return new AiError('auth', relay ? "The site's own key was not accepted by Anthropic. Add your own API key in the AI connection settings." : 'The API key was not accepted. Check it in the AI connection settings.', 401);
-  if (relay && e instanceof A.APIError && [403, 413, 429, 503].includes((e as { status?: number }).status ?? 0)) return new AiError((e as { status?: number }).status === 429 ? 'rate-limit' : 'permission', apiMessage(e), (e as { status?: number }).status);
+  if (relay && e instanceof A.APIError) {
+    // the sites' connection's own answers: its limits (429), a request it does not pass on (403,
+    // 413), a body that took too long to arrive (408), and Anthropic or the site busy (503, 529)
+    const status = (e as { status?: number }).status ?? 0;
+    if (status === 429) return new AiError('rate-limit', apiMessage(e), status);
+    if (status === 403 || status === 413) return new AiError('permission', apiMessage(e), status);
+    if (status === 408) return new AiError('timeout', apiMessage(e), status);
+    if (status === 503 || status === 529) return new AiError('server', apiMessage(e), status);
+  }
   if (e instanceof A.PermissionDeniedError) return new AiError('permission', `This key may not use ${s.model} at ${host}: ${apiMessage(e)}`, 403);
   if (e instanceof A.NotFoundError) return new AiError('not-found', `${host} did not recognise the model "${s.model}" or the address. Check both in the settings.`, 404);
   if (e instanceof A.RateLimitError) return new AiError('rate-limit', 'The rate limit for this key was reached. Wait a minute and try again.', 429);
@@ -187,9 +246,9 @@ export async function callClaude(s: AiSettings, req: AiRequest): Promise<AiReply
     const stream = client.beta.messages.stream(
       {
         model: s.model,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: maxTokensFor(s, req),
         ...(supportsAdaptiveThinking(s.model) ? { thinking: { type: 'adaptive' as const } } : {}),
-        ...(supportsEffort(s.model) ? { output_config: { effort: s.effort ?? 'medium' } } : {}),
+        ...(supportsEffort(s.model) ? { output_config: { effort: effortFor(s) } } : {}),
         system: req.system,
         messages: [{ role: 'user', content: req.content }],
         ...fallback,

@@ -1,14 +1,19 @@
-// Writes infra/appservice/claude-prompts.json: the SHA-256 hashes of the system prompts the web app
-// sends, which the sites' relay passes on (see src/engine/ai/relayPrompts.ts).
+// Writes infra/appservice/claude-prompts.json: the SHA-256 hash of each system prompt the web app
+// sends, with the limits of one request of that task, which the sites' relay applies (see
+// src/engine/ai/relayPrompts.ts).
 //   npx tsx scripts/relay-prompts.ts
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SITE_PROMPTS } from '../src/engine/ai/relayPrompts';
+import { SITE_PROMPTS, type SitePrompt } from '../src/engine/ai/relayPrompts';
 
-export const relayPromptFile = (prompts: readonly string[]) => ({ sha256: prompts.map((p) => crypto.createHash('sha256').update(p, 'utf8').digest('hex')).sort() });
+export const relayPromptFile = (prompts: readonly SitePrompt[]) => ({
+  prompts: prompts
+    .map((p) => ({ task: p.task, sha256: crypto.createHash('sha256').update(p.system, 'utf8').digest('hex'), maxOutputTokens: p.maxOutputTokens, maxInputChars: p.maxInputChars, maxImages: p.maxImages, efforts: [...p.efforts] }))
+    .sort((a, b) => a.task.localeCompare(b.task)),
+});
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../infra/appservice/claude-prompts.json');

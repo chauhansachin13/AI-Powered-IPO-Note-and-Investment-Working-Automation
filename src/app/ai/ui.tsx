@@ -2,7 +2,7 @@
 // list of quoted passages with their page check, and the list of checks on a proposal.
 
 import { useState } from 'react';
-import { AI_DEFAULTS, AI_EFFORTS, AiError, CONNECTION_TEST_SYSTEM, callClaude, viaRelay, type AiEffort } from '../../engine/ai/claude';
+import { AI_DEFAULTS, AI_EFFORTS, AiError, CONNECTION_TEST_SYSTEM, CONNECTION_TEST_TOKENS, callClaude, effortFor, viaRelay, type AiEffort } from '../../engine/ai/claude';
 import type { CheckedCitation, FindCheck } from '../../engine/ai/tasks';
 import { Chip, Modal, Row, useKeys } from '../ui';
 import { useWs } from '../workspace';
@@ -17,14 +17,16 @@ export function AiConnectionModal({ onClose }: { onClose: () => void }) {
   const [effort, setEffort] = useState<AiEffort>(prefs.effort ?? DEFAULT_EFFORT);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
-  const draft = { apiKey, model: model.trim() || AI_DEFAULTS.model, baseUrl: baseUrl.trim() || AI_DEFAULTS.baseUrl, relay: prefs.relay };
+  const draft = { apiKey, model: model.trim() || AI_DEFAULTS.model, baseUrl: baseUrl.trim() || AI_DEFAULTS.baseUrl, relay: prefs.relay, relayAllows: prefs.relayAllows };
   const siteConnection = !!viaRelay(draft);
+  // efforts the site's connection does not run (its budget is shared): they need a key of one's own
+  const needsKey = (x: AiEffort) => siteConnection && !!prefs.relayAllows && !prefs.relayAllows.efforts.includes(x);
   const runTest = async () => {
     setTesting(true);
     setTest(null);
     try {
       // the test asks for a one-word answer with little thinking, whatever effort is chosen
-      const r = await callClaude({ ...draft, effort: 'low' }, { system: CONNECTION_TEST_SYSTEM, content: [{ type: 'text', text: 'Connection test' }] });
+      const r = await callClaude({ ...draft, effort: 'low' }, { system: CONNECTION_TEST_SYSTEM, content: [{ type: 'text', text: 'Connection test' }], maxTokens: CONNECTION_TEST_TOKENS, task: 'connection-test' });
       setTest({ ok: true, text: `Connected. ${modelName(r.model)} replied (${r.usage.inputTokens + r.usage.outputTokens} tokens).` });
     } catch (e) {
       setTest({ ok: false, text: e instanceof AiError ? e.message : String((e as Error).message ?? e) });
@@ -90,12 +92,20 @@ export function AiConnectionModal({ onClose }: { onClose: () => void }) {
       <Row label="Model" hint={`Default ${AI_DEFAULTS.model}.`}>
         <input value={model} spellCheck={false} onChange={(e) => setModel(e.target.value)} />
       </Row>
-      <Row label="Thinking effort" hint="How long the model thinks before it answers. Max is the most careful, and the slowest and costliest.">
-        <select value={effort} onChange={(e) => setEffort(e.target.value as AiEffort)}>
+      <Row
+        label="Thinking effort"
+        hint={
+          siteConnection && prefs.relayAllows
+            ? `How long the model thinks before it answers. This site's connection runs at most ${prefs.relayAllows.efforts[prefs.relayAllows.efforts.length - 1]} effort; xhigh and max, the most careful and the slowest and costliest, need your own API key.`
+            : 'How long the model thinks before it answers. Max is the most careful, and the slowest and costliest.'
+        }
+      >
+        <select value={needsKey(effort) ? effortFor({ ...draft, effort }) : effort} onChange={(e) => setEffort(e.target.value as AiEffort)}>
           {AI_EFFORTS.map((x) => (
-            <option key={x} value={x}>
+            <option key={x} value={x} disabled={needsKey(x)}>
               {x}
               {x === DEFAULT_EFFORT ? ' (default)' : ''}
+              {needsKey(x) ? ' (needs your own key)' : ''}
             </option>
           ))}
         </select>
@@ -121,7 +131,7 @@ export function AiStatus() {
     <div className="ai-status small">
       {aiReady(prefs) ? (
         <span>
-          Language model: <strong>{modelName(prefs.model)}</strong>, {prefs.effort ?? DEFAULT_EFFORT} effort, {viaRelay(prefs) ? "through this site's connection" : `via ${endpointName(prefs.baseUrl)}`}
+          Language model: <strong>{modelName(prefs.model)}</strong>, {effortFor({ ...prefs, effort: prefs.effort ?? DEFAULT_EFFORT })} effort, {viaRelay(prefs) ? "through this site's connection" : `via ${endpointName(prefs.baseUrl)}`}
         </span>
       ) : (
         <span className="muted">The AI connection is not set up. Add an API key to use these features.</span>

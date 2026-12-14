@@ -47,7 +47,10 @@ export function PdfPage({ url, page, bbox, onPages }: { url: string; page: numbe
         onPages(doc.numPages);
         const p = await doc.getPage(Math.min(Math.max(1, page), doc.numPages));
         const base = p.getViewport({ scale: 1 });
-        const width = Math.min(860, (wrapRef.current?.clientWidth ?? 820) - 4);
+        // the page fits inside the frame's padding at zoom 1
+        const wrap = wrapRef.current;
+        const pad = wrap ? parseFloat(getComputedStyle(wrap).paddingLeft) + parseFloat(getComputedStyle(wrap).paddingRight) : 0;
+        const width = Math.min(860, (wrap?.clientWidth ?? 820) - pad - 4);
         const scale = (width / base.width) * zoom;
         const vp = p.getViewport({ scale });
         const dpr = window.devicePixelRatio || 1;

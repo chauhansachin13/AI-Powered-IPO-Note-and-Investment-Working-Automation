@@ -84,6 +84,33 @@ const TOOLS: [string, string][] = [
 ];
 const NOTE_STATE: Record<string, string> = { draft: 'Draft', submitted: 'Submitted', approved: 'Approved', returned: 'Returned' };
 
+const MENU_KEY = 'veriipo.menu';
+
+/** How a step of the folded menu is named, to the eye (on hover) and to a screen reader: its number, name and what is left to look at. */
+function railLabel(i: number, label: string, open?: string | number | null): string {
+  return open ? `Step ${i + 1}, ${label}: ${open} to look at` : `Step ${i + 1}, ${label}`;
+}
+/** Whether the case menu is folded to a strip of step numbers, remembered in this browser. */
+function useMenuHidden(): [boolean, (hidden: boolean) => void] {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(MENU_KEY) === 'hidden';
+    } catch {
+      return false;
+    }
+  });
+  const set = useCallback((v: boolean) => {
+    setHidden(v);
+    try {
+      if (v) localStorage.setItem(MENU_KEY, 'hidden');
+      else localStorage.removeItem(MENU_KEY);
+    } catch {
+      // the choice then lasts until the page is reloaded
+    }
+  }, []);
+  return [hidden, set];
+}
+
 function UserSwitch({ user, setUser }: { user: User; setUser: (id: string) => void }) {
   return (
     <label className="user-switch">
@@ -101,6 +128,7 @@ function UserSwitch({ user, setUser }: { user: User; setUser: (id: string) => vo
 
 function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' }>; user: User; nav: (h: string) => void }) {
   const { ws, error, loading } = useWorkspaceState(route.ref, user);
+  const [menuHidden, setMenuHidden] = useMenuHidden();
   const base = route.ref.kind === 'reference' ? `#/case/${route.ref.slug}` : `#/local/${route.ref.caseId}`;
   const go = useCallback((tab: string, q?: string) => nav(`${base}/${tab}${q ? `/${encodeURIComponent(q)}` : ''}`), [base, nav]);
   useEffect(() => {
@@ -155,8 +183,32 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
     <WorkspaceProvider value={ws}>
       <FillGapsProvider>
       <SecondReadingProvider>
-        <div className="case">
+        <div className={`case${menuHidden ? ' menu-hidden' : ''}`}>
+          {menuHidden ? (
+            <nav className="side side-rail" aria-label="Case steps">
+              <button type="button" className="rail-toggle" onClick={() => setMenuHidden(false)} title="Show the menu" aria-label="Show the menu">
+                ›
+              </button>
+              <a href={`${base}/overview`} className={`rail-link rail-word ${tab === 'overview' ? 'on' : ''}`} title="Overview and next step" aria-label="Overview and next step">
+                Home
+              </a>
+              {STEPS.map(([k, label], i) => (
+                <a key={k} href={`${base}/${k}`} className={`rail-link ${tab === k ? 'on' : ''}`} title={railLabel(i, label, badge[k])} aria-label={railLabel(i, label, badge[k])}>
+                  {i + 1}
+                  {badge[k] ? <span className="rail-badge">{badge[k]}</span> : null}
+                </a>
+              ))}
+              {TOOLS.map(([k, label]) => (
+                <a key={k} href={`${base}/${k}`} className={`rail-link rail-word ${tab === k ? 'on' : ''}`} title={label} aria-label={label}>
+                  {label.split(' ')[0]}
+                </a>
+              ))}
+            </nav>
+          ) : (
           <nav className="side">
+            <button type="button" className="side-hide" onClick={() => setMenuHidden(true)} title="Fold the menu to a strip of step numbers, to give the page more room">
+              ‹ Hide menu
+            </button>
             <div className="side-case">
               <div className="side-title">{issuer}</div>
               <div className="muted small">As of {fmtDate(r.params.appraisalDate)}</div>
@@ -185,6 +237,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
               All cases
             </a>
           </nav>
+          )}
           <main className="main">
             {ws.logBroken && (
               <div className="banner banner-bad">

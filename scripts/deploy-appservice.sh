@@ -6,6 +6,9 @@
 #
 #   scripts/deploy-appservice.sh             build and deploy
 #   scripts/deploy-appservice.sh --no-build  deploy the dist folder as it is
+#   scripts/deploy-appservice.sh --relay-only
+#                                            deploy only the server, without the site: for the app
+#                                            that holds the sites' AI connection (see below)
 #   scripts/deploy-appservice.sh --settings  store the cloud OCR settings on the app (once)
 #   scripts/deploy-appservice.sh --claude-key FILE
 #                                            store the Anthropic API key of the sites' AI connection
@@ -14,6 +17,11 @@
 #
 # Needs the Azure CLI signed in to the subscription that holds the app, Node and zip. The app and
 # its resource group are named by VERIIPO_APP_NAME and VERIIPO_SWA_GROUP.
+#
+# The sites' AI connection runs on a second app in India, since Anthropic's API does not serve
+# Azure's East Asia region: VERIIPO_APP_NAME=aureka-veriipo-ai (free plan F1, made as below in
+# indiasouthcentral, without always-on). It holds the list of the app's prompts, so when the prompts
+# or their limits change, deploy it before the other sites.
 #
 # How it deploys. The package (about 45 MB) goes to the private storage container that
 # scripts/deploy-azure.sh uses, in small blocks, so a slow line is not a problem. App Service then
@@ -32,7 +40,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="${VERIIPO_APP_NAME:-aureka-veriipo}"
 GROUP="${VERIIPO_SWA_GROUP:-veriipo-rg}"
-az() { command az "$@" 2> >(grep -v -E 'SyntaxWarning|HKEY_LOCAL_MACHINE' >&2); }
+# the CLI's warnings are passed on, but not the one that repeats the package's download link, whose
+# signature lets anyone read the package until it expires
+az() { command az "$@" 2> >(grep -v -E 'SyntaxWarning|HKEY_LOCAL_MACHINE|Deploying from URL|sig=' >&2); }
 
 if [ "${1:-}" = "--claude-key" ]; then
   KEY_FILE="${2:-}"
@@ -59,8 +69,12 @@ if [ "${1:-}" = "--settings" ]; then
   exit 0
 fi
 
-[ "${1:-}" = "--no-build" ] || npm run build
-[ -f dist/index.html ] || { echo "dist/index.html is missing: build first" >&2; exit 1; }
+RELAY_ONLY=""
+[ "${1:-}" = "--relay-only" ] && RELAY_ONLY=1
+if [ -z "$RELAY_ONLY" ]; then
+  [ "${1:-}" = "--no-build" ] || npm run build
+  [ -f dist/index.html ] || { echo "dist/index.html is missing: build first" >&2; exit 1; }
+fi
 
 WORK="$(mktemp -d)"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -76,8 +90,15 @@ trap cleanup EXIT
 # the package: the server, its settings file and the OCR handler at the top, the site in ./site
 PKG="$WORK/pkg"
 mkdir -p "$PKG"
-cp -R dist "$PKG/site"
-rm -f "$PKG/site/staticwebapp.config.json"
+if [ -n "$RELAY_ONLY" ]; then
+  # no site here: a page that points to it, so the free plan's daily data and CPU are left for the
+  # AI connection
+  mkdir -p "$PKG/site"
+  printf '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>VeriIPO</title></head>\n<body><p>This address holds the VeriIPO sites&#39; connection to Claude. The site is at <a href="https://aureka-veriipo.azurewebsites.net">aureka-veriipo.azurewebsites.net</a>.</p></body></html>\n' > "$PKG/site/index.html"
+else
+  cp -R dist "$PKG/site"
+  rm -f "$PKG/site/staticwebapp.config.json"
+fi
 cp infra/appservice/server.mjs "$PKG/server.mjs"
 cp infra/appservice/claudeRelay.mjs "$PKG/claudeRelay.mjs"
 cp infra/appservice/claude-prompts.json "$PKG/claude-prompts.json"
@@ -102,10 +123,22 @@ URL="$(az storage blob generate-sas -c deploy -n "$BLOB" --permissions r --expir
 [ -n "$URL" ] || { echo "Could not make the link to the package" >&2; exit 1; }
 
 echo "Deploying to $NAME"
-az webapp deploy -g "$GROUP" -n "$NAME" --src-url "$URL" --type zip --clean true --restart true -o none
+# an app on the free plan (F1) refuses a deployment from a link: the package is then sent to it
+if ! az webapp deploy -g "$GROUP" -n "$NAME" --src-url "$URL" --type zip --clean true --restart true -o none; then
+  echo "Deploying from the link was refused; sending the package to the app instead"
+  az webapp deploy -g "$GROUP" -n "$NAME" --src-path "$WORK/site.zip" --type zip --clean true --restart true -o none
+fi
 
 # the site must now serve this build
 HOST="$(az webapp show -g "$GROUP" -n "$NAME" --query defaultHostName -o tsv)"
+if [ -n "$RELAY_ONLY" ]; then
+  for _ in $(seq 1 30); do
+    if curl -s -m 60 "https://$HOST/api/claude/status" -H 'Origin: https://aureka-veriipo.azurewebsites.net' | grep -q '"ok":true'; then echo "Deployed to https://$HOST (the AI connection answers)"; exit 0; fi
+    sleep 10
+  done
+  echo "The AI connection at https://$HOST does not answer yet; check the app in the Azure portal." >&2
+  exit 1
+fi
 WANT="$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)"
 for _ in $(seq 1 30); do
   LIVE="$(curl -s -m 20 "https://$HOST/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)"

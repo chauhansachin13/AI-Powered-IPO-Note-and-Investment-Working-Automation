@@ -4,20 +4,26 @@
 // own connection is used when it answers: it holds a key on the site's server.
 
 import { useSyncExternalStore } from 'react';
-import { AI_DEFAULTS, AI_EFFORTS, type AiCall, type AiEffort, type AiSettings, callClaude, modelName, viaRelay } from '../../engine/ai/claude';
+import { AI_DEFAULTS, AI_EFFORTS, type AiCall, type AiEffort, type AiSettings, callClaude, effortFor, modelName, viaRelay } from '../../engine/ai/claude';
 
 export { modelName };
 
 const PREFS = 'veriipo.ai';
 const KEY = 'veriipo.ai.key';
 
-/** The VeriIPO sites' own connection to Claude (infra/appservice/claudeRelay.mjs), on the App Service copy of the site. */
-export const SITE_RELAY = 'https://aureka-veriipo.azurewebsites.net/api/claude';
-/** How long the model thinks when a person has not chosen: the most careful setting. */
-export const DEFAULT_EFFORT: AiEffort = 'max';
+/**
+ * The VeriIPO sites' own connection to Claude (infra/appservice/claudeRelay.mjs), on an App Service
+ * in India: Anthropic's API does not serve Azure's East Asia region, where the first App Service copy
+ * of the site runs.
+ */
+export const SITE_RELAY = 'https://aureka-veriipo-ai.azurewebsites.net/api/claude';
+/** How long the model thinks when a person has not chosen. */
+export const DEFAULT_EFFORT: AiEffort = 'high';
 
 /** The site's connection, once it has said it is set up and answers this site; null until then. */
 let relay: string | null = null;
+/** the models and efforts the site's connection said it allows */
+let relayAllows: AiSettings['relayAllows'] = null;
 
 export interface AiPrefs extends AiSettings {
   remember: boolean;
@@ -37,29 +43,60 @@ function read(): AiPrefs {
     apiKey: sessionStorage.getItem(KEY) ?? remembered ?? '',
     effort: prefs.effort && AI_EFFORTS.includes(prefs.effort) ? prefs.effort : DEFAULT_EFFORT,
     relay,
+    relayAllows,
     remember: !!remembered,
   };
 }
 
-let current: AiPrefs = typeof window === 'undefined' ? { ...AI_DEFAULTS, apiKey: '', effort: DEFAULT_EFFORT, relay: null, remember: false } : read();
+let current: AiPrefs = typeof window === 'undefined' ? { ...AI_DEFAULTS, apiKey: '', effort: DEFAULT_EFFORT, relay: null, relayAllows: null, remember: false } : read();
 const listeners = new Set<() => void>();
 const changed = () => {
   current = read();
   for (const l of listeners) l();
 };
 
-// asked once when the page loads: a connection without a key, or one that does not answer this
-// site (a copy of the app on another address), is not used
+/**
+ * What the site's connection says it allows, from its /status answer; null when it is not set up.
+ * A connection without a key, or one that does not answer this site (a copy of the app on another
+ * address), is not used.
+ */
+export function relayStatus(j: unknown): { relay: string; allows: AiSettings['relayAllows'] } | null {
+  const x = j as { ok?: boolean; models?: unknown; efforts?: unknown } | null;
+  if (!x?.ok) return null;
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string') : null);
+  const models = list(x.models);
+  const efforts = list(x.efforts)?.filter((e): e is AiEffort => (AI_EFFORTS as string[]).includes(e));
+  return { relay: SITE_RELAY, allows: models ? { models, efforts: efforts?.length ? efforts : [...AI_EFFORTS] } : null };
+}
+
+/**
+ * Asks the site's connection whether it is set up, when the page loads. The app that holds it may
+ * be asleep (a free App Service plan stops an idle app) and take a minute to start: a try that gets
+ * no answer is made again a few times, later each time.
+ */
+export async function probeRelay(get: (url: string) => Promise<unknown>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), delays = [5_000, 20_000, 60_000]): Promise<ReturnType<typeof relayStatus>> {
+  for (let i = 0; ; i++) {
+    try {
+      return relayStatus(await get(`${SITE_RELAY}/status`));
+    } catch {
+      if (i >= delays.length) return null;
+      await wait(delays[i]);
+    }
+  }
+}
+
 if (typeof window !== 'undefined' && typeof fetch === 'function') {
-  fetch(`${SITE_RELAY}/status`, { cache: 'no-store', credentials: 'omit' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((j: { ok?: boolean } | null) => {
-      if (j?.ok) {
-        relay = SITE_RELAY;
-        changed();
-      }
-    })
-    .catch(() => {});
+  void probeRelay(async (url) => {
+    const r = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    // a starting app may answer 502 or 503 for a while: that is no answer yet
+    if (r.status >= 500) throw new Error(`status ${r.status}`);
+    return r.ok ? r.json() : null;
+  }).then((st) => {
+    if (!st) return;
+    relay = st.relay;
+    relayAllows = st.allows;
+    changed();
+  });
 }
 
 export function saveAiPrefs(p: AiPrefs): void {
@@ -92,6 +129,11 @@ export function aiReady(p: AiPrefs): boolean {
 
 export function aiCall(p: AiSettings): AiCall {
   return (req) => callClaude(p, req);
+}
+
+/** Who read, for the audit trail: the model, at the effort its requests are sent at (effortFor), which through the site's connection may be lower than the one chosen. */
+export function readerOf(p: AiSettings): { reader: 'model'; effort: AiEffort } {
+  return { reader: 'model', effort: effortFor(p) };
 }
 
 export function endpointName(baseUrl: string): string {

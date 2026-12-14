@@ -6,6 +6,21 @@ import { fmtDate, fmtDateTime } from '../../engine/util/dates';
 import { canSee, maskText } from '../../engine/security/access';
 import type { ReviewEventType, SourceDocument } from '../../engine/types';
 
+/** A file name or title that may wrap after an underscore, dot or hyphen rather than inside a word. */
+function Breakable({ text }: { text: string }) {
+  const parts = text.split(/(?<=[_.\-/])/);
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p}
+          {i < parts.length - 1 ? <wbr /> : null}
+        </span>
+      ))}
+    </>
+  );
+}
+
 const SET_ASIDE_TEXT: Record<string, string> = {
   'post-dated': 'after the appraisal date',
   'not-approved': 'snapshot not approved',
@@ -77,21 +92,33 @@ export function Documents() {
         </div>
       </div>
       <div className="table-scroll">
-        <table className="grid">
+        <table className="grid fit">
+          <colgroup>
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '20%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '8%' }} />
+          </colgroup>
           <thead>
             <tr>
               <th>Key</th>
               <th>Document</th>
-              <th>Type</th>
-              <th>Version or data as of</th>
+              <th>Type and version or data as of</th>
               <th>Owner</th>
-              <th>Class</th>
-              <th>Rank</th>
+              <th>Class and rank</th>
               <th>Pages</th>
               <th>Values</th>
               <th>Used / set aside</th>
               <th>Status</th>
-              <th />
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -102,33 +129,34 @@ export function Documents() {
               const aside = use ? Object.entries(use.setAside).filter(([, n]) => n) : [];
               return (
                 <tr key={d.docId}>
-                  <td className="mono">{keys.get(d.docId)}</td>
+                  <td className="mono nowrap">{keys.get(d.docId)}</td>
                   <td>
-                    <div>{vis ? d.title : `Withheld ${maskText(d.confidentiality)}`}</div>
-                    <div className="muted small mono">{vis ? d.fileName : ''}</div>
+                    <div className="break-words">{vis ? <Breakable text={d.title} /> : `Withheld ${maskText(d.confidentiality)}`}</div>
+                    <div className="muted small mono break-words">{vis ? <Breakable text={d.fileName} /> : ''}</div>
+                    <div className="muted small">Ingested {fmtDateTime(d.ingestedAt)}</div>
                     <div className="muted small">
-                      Ingested {fmtDateTime(d.ingestedAt)} · SHA-256 <span className="mono">{d.checksumSha256.slice(0, 12)}</span>
+                      SHA-256 <span className="mono">{d.checksumSha256.slice(0, 12)}</span>
                     </div>
                   </td>
-                  <td>{DOC_TYPE_LABELS[d.docType]}</td>
                   <td>
+                    <div>{DOC_TYPE_LABELS[d.docType]}</div>
                     {d.docType === 'PUBLIC_SNAPSHOT' ? (
                       <>
-                        <div>{fmtDateTime(d.dataAsOf)}</div>
+                        <div className="muted small">data as of {fmtDateTime(d.dataAsOf)}</div>
                         <div className="muted small">retrieved {fmtDateTime(d.retrievedAt)}</div>
                       </>
                     ) : (
-                      <>
+                      <div className="muted small">
                         {d.versionLabel}
                         {d.versionDate ? `, ${fmtDate(d.versionDate)}` : ''}
-                      </>
+                      </div>
                     )}
                   </td>
                   <td className="small">{vis ? d.sourceOwner : ''}</td>
                   <td>
                     <Chip tone={d.confidentiality === 'PUBLIC' ? 'neutral' : d.confidentiality === 'INTERNAL' ? 'info' : 'warn'}>{d.confidentiality}</Chip>
+                    <div className="muted small">rank {d.hierarchyRank}</div>
                   </td>
-                  <td>{d.hierarchyRank}</td>
                   <td>
                     {d.pageCount || '-'}
                     {d.ocrPages.length ? (
@@ -156,7 +184,8 @@ export function Documents() {
                       <Chip tone="ok">In use</Chip>
                     )}
                   </td>
-                  <td className="actions">
+                  <td>
+                    <div className="stack-actions">
                     {vis && (
                       <button type="button" className="btn-small" onClick={() => openSource(d.docId, d.pageCount ? 1 : null)}>
                         View
@@ -182,6 +211,7 @@ export function Documents() {
                         Exclude
                       </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               );

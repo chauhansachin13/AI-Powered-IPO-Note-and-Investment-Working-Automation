@@ -214,7 +214,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const ocr = require(besides('ocrHandler.js', '../../api/src/ocrHandler.js'));
   const root = process.env.SITE_ROOT ?? besides('site', '../../dist');
   const port = Number(process.env.PORT ?? 8080);
-  const prompts = JSON.parse(fs.readFileSync(besides('claude-prompts.json', 'claude-prompts.json'), 'utf8')).sha256;
-  const relay = createRelay({ prompts });
+  const prompts = JSON.parse(fs.readFileSync(besides('claude-prompts.json', 'claude-prompts.json'), 'utf8')).prompts;
+  // on App Service, /home is kept across restarts: the relay's day's spend is saved there
+  const env = { ...process.env };
+  if (!env.CLAUDE_RELAY_STATE && env.WEBSITE_SITE_NAME) env.CLAUDE_RELAY_STATE = '/home/data/veriipo/relay-spend.json';
+  const relay = createRelay({ env, prompts });
   http.createServer(createHandler({ root, config, ocr, relay })).listen(port, () => console.log(`VeriIPO site on port ${port}`));
 }

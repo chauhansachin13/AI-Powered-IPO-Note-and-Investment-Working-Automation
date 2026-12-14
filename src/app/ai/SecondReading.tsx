@@ -23,7 +23,7 @@ import { loadCorpus } from './corpus';
 import type { EditorInit } from './FindValue';
 import { browserPageImages } from './pageImages';
 import { type Unsaved, recordRun, runGate, runSummary } from './runRecord';
-import { aiCall, aiReady, modelName, useAiPrefs } from './settings';
+import { aiCall, aiReady, modelName, readerOf, useAiPrefs } from './settings';
 import { AiConnectionModal } from './ui';
 
 interface SecondState {
@@ -87,7 +87,7 @@ export function SecondReadingProvider({ children }: { children: ReactNode }) {
         });
         // what was read is recorded even when the run was stopped: those requests were paid for
         const now = latest.current;
-        const ev = secondReadingsEvent(corpus, now.latest, run, now.data.caseId, { reader: 'model', effort: prefs.effort ?? null });
+        const ev = secondReadingsEvent(corpus, now.latest, run, now.data.caseId, readerOf(prefs));
         const n = (ev.fields.payload?.readings as unknown[] | undefined)?.length ?? 0;
         const kept = await recordRun(now.recordAs, by, ev, n);
         unsaved.current = kept;

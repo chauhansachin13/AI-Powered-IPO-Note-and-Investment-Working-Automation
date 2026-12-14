@@ -357,7 +357,7 @@ const IMAGE_LINE = /^(\d{1,2})\s*[.):]?\s*(value|unit|quote)\b/;
 export async function readImage(corpus: CaseCorpus, r: SecondRequest, images: PageImages, call: AiCall, signal?: AbortSignal): Promise<FindResult[]> {
   const tiles = await images(r.cited.docId, r.cited.page);
   if (!tiles.length) throw new Error(`No image of ${corpus.title(r.cited.docId, r.cited.page)}`);
-  const reply = await call({ system: IMAGE_SYSTEM, content: imageContent(corpus, r.cited, tiles, r.fields), signal });
+  const reply = await call({ task: 'image', system: IMAGE_SYSTEM, content: imageContent(corpus, r.cited, tiles, r.fields), signal });
   const answered: { value?: string; unit?: string; quote?: string }[] = r.fields.map(() => ({}));
   let last: (typeof answered)[number] | undefined;
   for (const l of answerLines(reply)) {

@@ -17,7 +17,7 @@ import { CH } from '../extract/rhp';
 import { type CorpusPage, spanBox } from './corpus';
 import { checkPeriod } from './periodCheck';
 import { type Hit, PageIndex, fuseRanks } from './search';
-import type { AiCall, AiCitation, AiContent, AiReply } from './claude';
+import { type AiCall, type AiCitation, type AiContent, type AiReply, SITE_TASKS } from './claude';
 import { type FigureCheck, type Span, canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate, supportedFigures } from './text';
 
 // ---------------------------------------------------------------------------------------------
@@ -129,6 +129,26 @@ export class CaseCorpus {
   documents(pages: CorpusPage[]): AiContent[] {
     return pages.map((p) => ({ type: 'document', source: { type: 'text', media_type: 'text/plain', data: p.text }, ...this.about(p), citations: { enabled: true } }));
   }
+  /** Characters a page sends as a document: its text, and its title and context lines. */
+  size(p: CorpusPage): number {
+    const a = this.about(p);
+    return p.text.length + a.title.length + (a.context?.length ?? 0);
+  }
+  /**
+   * The best-ranked pages that fit in `room` characters (at least the first), with their hits: a
+   * request keeps within its task's limit on text sent (SITE_TASKS), however long the pages of a
+   * case are. The pages and hits come in the same order, as search and findPages give them.
+   */
+  fit<T>(found: { pages: CorpusPage[]; hits: T[] }, room: number): { pages: CorpusPage[]; hits: T[] } {
+    let used = 0;
+    let n = 0;
+    while (n < found.pages.length) {
+      used += this.size(found.pages[n]);
+      if (n > 0 && used > room) break;
+      n++;
+    }
+    return n === found.pages.length ? found : { pages: found.pages.slice(0, n), hits: found.hits.slice(0, n) };
+  }
   /** The title and context lines sent with these pages: an answer may give a source key, page or rank from them. */
   described(pages: CorpusPage[]): string[] {
     return pages.flatMap((p) => {
@@ -199,9 +219,9 @@ export interface AskResult extends ReplyMeta {
 
 export async function askDocuments(corpus: CaseCorpus, question: string, call: AiCall, opts: { onText?: (d: string) => void; signal?: AbortSignal; k?: number } = {}): Promise<AskResult> {
   const q = question.trim();
-  const { pages, hits } = corpus.search(q, opts.k ?? 10);
+  const { pages, hits } = corpus.fit(corpus.search(q, opts.k ?? 10), SITE_TASKS.ask.inputChars - ASK_SYSTEM.length - q.length);
   if (!pages.length) throw new Error('No page of the public documents shares words with the question. Try other words, for example the terms the prospectus uses.');
-  const reply = await call({ system: ASK_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: q }], onText: opts.onText, signal: opts.signal });
+  const reply = await call({ task: 'ask', system: ASK_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: q }], onText: opts.onText, signal: opts.signal });
   const checker = new CitationChecker(pages);
   const blocks = reply.blocks.map((b) => ({ text: b.text, refs: [...new Set(b.citations.map((c) => checker.check(c).n))] }));
   const sources = checker.sources;
@@ -753,9 +773,13 @@ const UNNUMBERED = /^(value|unit|where)\b/;
  * A value the reply says nothing readable about comes back as not found. Every answer goes through
  * checkAnswer, with only the passages cited on its own lines.
  */
-export async function findValues(corpus: CaseCorpus, pages: CorpusPage[], hits: PageHit[], fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[], call: AiCall, opts: { signal?: AbortSignal } = {}): Promise<FindResult[]> {
+export async function findValues(corpus: CaseCorpus, ranked: CorpusPage[], rankedHits: PageHit[], fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[], call: AiCall, opts: { signal?: AbortSignal } = {}): Promise<FindResult[]> {
   const one = fields.length === 1;
-  const reply = await call({ system: one ? FIND_SYSTEM : FIND_MANY_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: one ? findPrompt(fields[0]) : findManyPrompt(fields) }], signal: opts.signal });
+  const task = one ? 'find' : 'find-many';
+  const system = one ? FIND_SYSTEM : FIND_MANY_SYSTEM;
+  const prompt = one ? findPrompt(fields[0]) : findManyPrompt(fields);
+  const { pages, hits } = corpus.fit({ pages: ranked, hits: rankedHits }, SITE_TASKS[task].inputChars - system.length - prompt.length);
+  const reply = await call({ task, system, content: [...corpus.documents(pages), { type: 'text', text: prompt }], signal: opts.signal });
   const lines = answerLines(reply);
   const base = meta(reply, hits);
   const answered: Answered[] = fields.map(() => ({ citations: [] }));
@@ -885,7 +909,7 @@ export interface DraftResult extends Omit<ReplyMeta, 'pages'> {
 }
 
 export async function draftNarrative(input: DraftInput, call: AiCall, opts: { onText?: (d: string) => void; signal?: AbortSignal } = {}): Promise<DraftResult> {
-  const reply = await call({ system: DRAFT_SYSTEM, content: [{ type: 'text', text: draftPrompt(input) }], onText: opts.onText, signal: opts.signal });
+  const reply = await call({ task: 'draft', system: DRAFT_SYSTEM, content: [{ type: 'text', text: draftPrompt(input) }], onText: opts.onText, signal: opts.signal });
   const text = reply.text
     .replace(/^#+\s.*$/gm, '')
     .replace(/\*\*(.+?)\*\*/g, '$1')
