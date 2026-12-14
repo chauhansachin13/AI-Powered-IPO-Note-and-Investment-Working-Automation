@@ -253,6 +253,9 @@ function apply(s: CaseState, e: ReviewEvent): void {
       if (e.target?.kind === 'rule') s.ruleNotes[tid] = e.reason ?? '';
       break;
     case 'note-submitted':
+      // a note goes for review only with the analyst's recommendation written and an amount proposed;
+      // a submission without them stays in the trail and leaves the note as it was
+      if (!s.narrative['recommendation'] || s.params.proposedAmountInr === null) break;
       s.note = { status: 'submitted', by, at: e.at, comment: e.reason, version: e.version };
       break;
     case 'note-approved':

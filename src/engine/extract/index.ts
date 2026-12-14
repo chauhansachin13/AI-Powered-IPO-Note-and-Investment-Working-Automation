@@ -66,7 +66,8 @@ export function extractDocument(doc: SourceDocument, parsed: ParsedDocument, opt
   // Document-level dates used for point-in-time checks
   if (!doc.versionDate) {
     const byKey = (k: string) => ctx.out.find((c) => c.fieldKey === k)?.value as string | undefined;
-    doc.versionDate = (doc.docType === 'RHP' ? byKey('issue.rhpDate') : doc.docType === 'ANCHOR_ALLOCATION' ? byKey('anchor.date') : undefined) ?? null;
+    doc.versionDate =
+      (doc.docType === 'RHP' ? byKey('issue.rhpDate') : doc.docType === 'ANCHOR_ALLOCATION' ? byKey('anchor.date') : doc.docType === 'RATING_RATIONALE' ? byKey('rating.date') : undefined) ?? null;
   }
   describeReading(doc, parsed, ctx);
   ctx.notes.push(`${ctx.out.length} values extracted in ${((Date.now() - t0) / 1000).toFixed(1)} s.`);

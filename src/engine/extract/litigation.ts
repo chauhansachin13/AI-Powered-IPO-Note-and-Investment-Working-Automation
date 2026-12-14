@@ -18,7 +18,7 @@ import { add, confidenceForPage, type ExtractContext } from './common';
 /** the sentence or heading that introduces the table */
 const INTRO = /\bsummary (?:table )?of (?:the )?outstanding litigations?\b|\boutstanding litigations?\b.{0,30}\bsummar/i;
 /** a figure of the table: a count, an amount or a nil mark, with any footnote marks */
-const VALUE = /^(?:nil|n\.?\s?a\.?|n\/a|not applicable|not quantifiable|[-–—]|\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:[#*$@^†‡%]+|\(\d\))*$/i;
+const VALUE = /^(?:nil|n\.?\s?a\.?|n\/a|not applicable|not quantifiable|unquantifiable|not quantified|not ascertainable|unascertainable|not ascertained|not determinable|[-–—]|(?:(?:₹|rs\.?|inr)\s*)?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?))\s*(?:[#*$@^†‡%]+|\(\d\))*$/i;
 /** the words of SEBI's headings, to mend a word the layout broke over two lines ("Crimina" / "l") */
 const HEADING_WORDS = new Set(
   'criminal proceedings proceeding disciplinary aggregate litigation litigations regulatory statutory exchanges exchange involved material actions action amount promoters promoter individuals entities category materiality outstanding'.split(' '),
@@ -36,11 +36,15 @@ interface Row {
   /** figures printed, and those that stood under a column already filled */
   printed: number;
   clashes: string[];
+  /** cells kept as printed that are not a count, an amount or a nil mark */
+  odd: string[];
 }
 
 interface Found {
   columns: string[];
   rows: (string | number)[][];
+  /** the page of each row */
+  rowPages: number[];
   pages: ParsedPage[];
   first: Row;
   doubts: string[];
@@ -153,7 +157,7 @@ function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
         if (values[j] !== null) clashes.push(`${values[j]}, ${c.text.trim()}`);
         values[j] = c.text.trim();
       }
-      rows.push({ label: r.label, values, page: p, line: l, printed: r.values.length, clashes });
+      rows.push({ label: r.label, values, page: p, line: l, printed: r.values.length, clashes, odd: [] });
       last = 'row';
       continue;
     }
@@ -172,7 +176,47 @@ function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
         continue;
       }
     }
-    if (l.cells.length > 1 && !l.cells.every((c) => center(c) < labelRight)) break;
+    // cells that wrap onto the next line ("Not" / "applicable"), with the rest of the label where it
+    // wraps too: every cell at the right stands under a column whose cell above is not yet a count,
+    // an amount or a nil mark, and is one once joined
+    const above = rows[rows.length - 1];
+    if (last === 'row' && above && above.page === p) {
+      const right = l.cells.filter((c) => center(c) >= labelRight);
+      const js = right.map((c) => nearest(center(c)));
+      const joined = right.map((c, n) => `${above.values[js[n]] ?? ''} ${c.text.trim()}`.trim());
+      if (right.length && new Set(js).size === js.length && js.every((j) => above.values[j] !== null && !VALUE.test(above.values[j]!)) && joined.every((x) => VALUE.test(x))) {
+        js.forEach((j, n) => (above.values[j] = joined[n]));
+        const left = l.cells.filter((c) => center(c) < labelRight);
+        if (left.length) above.label = `${above.label} ${left.map((c) => c.text.trim()).join(' ')}`;
+        above.odd = above.values.filter((v): v is string => v !== null && !VALUE.test(v));
+        continue;
+      }
+    }
+    if (l.cells.length > 1 && !l.cells.every((c) => center(c) < labelRight)) {
+      // a row with a cell that is not a figure ("Not ascertainable", "₹ 12.50 crore"): its label at
+      // the left, every other cell under a column, at least one of them a figure. Kept as printed.
+      const label = l.cells.filter((c) => center(c) < labelRight);
+      const rest = l.cells.filter((c) => center(c) >= labelRight);
+      const labelText = label.map((c) => c.text.trim()).join(' ');
+      const underColumns = rest.every((c) => Math.abs(center(c) - centers[nearest(center(c))]) <= gap / 2 && c.text.trim().length <= 30);
+      if (label.length && rest.length && /[A-Za-z]{2}/.test(labelText) && label.every((c) => c.x1 <= rest[0].x0) && underColumns && rest.some((c) => VALUE.test(c.text.trim()))) {
+        const values: (string | null)[] = Array(k).fill(null);
+        const clashes: string[] = [];
+        for (const c of rest) {
+          const j = nearest(center(c));
+          if (values[j] !== null) clashes.push(`${values[j]}, ${c.text.trim()}`);
+          values[j] = c.text.trim();
+        }
+        rows.push({ label: labelText, values, page: p, line: l, printed: rest.length, clashes, odd: rest.map((c) => c.text.trim()).filter((x) => !VALUE.test(x)) });
+        last = 'row';
+        continue;
+      }
+      // the table ends here; a line that names a party and prints cells under the columns may be a
+      // row the reader could not read, and the rows after it are not read either
+      if ((label.length && PARTY.test(labelText) && rest.length >= 2) || (!label.length && last === 'row' && underColumns))
+        doubts.push(`The table was read up to page ${p.pageNo}: the line "${text}" stands where a row would and was not read as one; any rows below it are not read`);
+      break;
+    }
     const prev = rows[rows.length - 1];
     // a label goes on where it cannot end, or with the rest of its group's name ("Against our Key
     // Managerial" / "Personnel"); the name of another party is the next group
@@ -220,6 +264,7 @@ function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
   if (!columns.slice(1).some((c) => /crimina/i.test(c))) doubts.push('No column heading names criminal proceedings: the headings may stand over other columns than read');
 
   for (const r of rows) {
+    if (r.odd.length) doubts.push(`Row "${r.label}" on page ${r.page.pageNo}: ${r.odd.map((x) => `"${x}"`).join(', ')} ${r.odd.length === 1 ? 'is' : 'are'} not a count, an amount or a nil mark; kept as printed`);
     if (r.clashes.length) doubts.push(`Row "${r.label}" on page ${r.page.pageNo}: two figures stand under one column (${r.clashes.join('; ')})`);
     if (r.printed !== k) doubts.push(`Row "${r.label}" on page ${r.page.pageNo} prints ${r.printed} figures, not ${k}: the blank cells are left blank`);
   }
@@ -228,7 +273,9 @@ function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
     const label = g && !names(r.label, g) ? `${core(g)}: ${r.label}` : r.label;
     return [label, ...r.values.map((v) => v ?? '')];
   });
-  return { columns, rows: out, pages: [...new Set(rows.map((r) => r.page))], first: rows[0], doubts, unit };
+  // the unit printed on a line of its own goes with the column of amounts, unless it names one already
+  const withUnit = unit ? columns.map((c, j) => (j > 0 && /\bamount|\binvolved/i.test(c) && !/₹|\brs\b|lakh|million|crore|thousand/i.test(c) ? `${c} (${unit.replace(/^\(|\)$/g, '').trim()})` : c)) : columns;
+  return { columns: withUnit, rows: out, rowPages: rows.map((r) => r.page.pageNo), pages: [...new Set(rows.map((r) => r.page))], first: rows[0], doubts, unit };
 }
 
 /** Reads the summary of outstanding litigation of the document, if it prints one, as a table field. */
@@ -236,7 +283,8 @@ export function litigationSummary(ctx: ExtractContext, where: string, pages: Par
   const t = readLitigationSummary(pages);
   if (!t) return false;
   const page = t.first.page;
-  add(ctx, 'risk.litigationSummary', { columns: t.columns, rows: t.rows } as TableValue, {
+  const value: TableValue = { columns: t.columns, rows: t.rows, ...(t.pages.length > 1 ? { rowPages: t.rowPages } : {}) };
+  add(ctx, 'risk.litigationSummary', value, {
     raw: `${t.rows.length} rows of the summary of outstanding litigation`,
     page,
     excerpt: `${t.columns.join(' | ')} || ${t.rows[0].join(' | ')}`,

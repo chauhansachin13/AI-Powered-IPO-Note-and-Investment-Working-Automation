@@ -76,7 +76,6 @@ export const FIELD_FALLBACK: Record<string, string> = {
   'issue.sizeAtFloor': 'offerSizeAtFloor',
   'anchor.amount': 'anchorAmount',
   'anchor.mfPct': 'anchorMfPct',
-  'val.peerPeAvg': 'peerPeAvgComputed',
 };
 
 const POLICY_METRICS = new Set(['mcapAtCap', 'publicFloatPost', 'bankHoldingPct', 'industryAfter', 'groupAfter', 'issuerAfter', 'annualAfter', 'ipoBookAfter', 'directCmeAfterPct', 'aggregateCmeAfterPct', 'stopLossPrice', 'exposureAgeDays', 'proposedShares', 'proposedInvestment', 'acquisitionPrice']);

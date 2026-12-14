@@ -33,7 +33,7 @@ import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extrac
 import { readSummaryTables } from './summaryTables';
 import { industryWords } from '../resolve/industry';
 import { litigationSummary } from './litigation';
-import { readContingentTable } from './contingent';
+import { isContingentHeading, readContingentTable } from './contingent';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
 const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
@@ -1416,17 +1416,19 @@ function risks(ctx: ExtractContext) {
 function contingentLiabilities(ctx: ExtractContext) {
   const P = ctx.parsed;
   const S = CH.contingent;
-  const page = pagesIn(P, S)[0];
+  const pages = pagesIn(P, S);
+  const page = pages[0];
   if (!page) return;
-  // the table as printed, every item with its amounts
-  const t = readContingentTable(page);
-  if (t)
+  // the table as printed, every item with its amounts, from the page that prints its heading
+  const tablePage = pages.find((p) => p.lines.some(isContingentHeading)) ?? null;
+  const t = tablePage ? readContingentTable(tablePage) : null;
+  if (t && tablePage)
     add(ctx, 'risk.contingentTable', { columns: t.columns, rows: t.rows } as TableValue, {
       raw: `${t.rows.length} rows of the summary of contingent liabilities`,
-      page,
+      page: tablePage,
       excerpt: `${t.columns.join(' | ')} || ${t.rows.map((r) => r.join(' | ')).slice(0, 3).join(' || ')}`,
       locator: 'Summary of Contingent Liabilities',
-      confidence: confidenceForPage(page, t.doubts.length ? 0.6 : 0.85),
+      confidence: confidenceForPage(tablePage, t.doubts.length ? 0.6 : 0.85),
       method: 'table',
       notes: [`As printed: ${t.rows.length} rows, ${t.columns.length - 1} column${t.columns.length > 2 ? 's' : ''} of amounts`, ...t.doubts],
     });

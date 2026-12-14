@@ -396,7 +396,9 @@ export function Note() {
   const approved = applicable.filter((s) => s.reviewerStatus === 'approved');
   const openCritical = result.exceptions.filter((e) => e.status === 'open' && e.severity === 'critical');
   const recWritten = !!result.state.narrative['recommendation'];
+  const amountSet = result.params.proposedAmountInr !== null;
   const checklist: [boolean, string][] = [
+    [amountSet, 'Proposed investment amount set'],
     [recWritten, 'Analyst recommendation written'],
     [st.status === 'submitted' || st.status === 'approved', 'Note submitted for review'],
     [approved.length === applicable.length, `Applicable sections approved by a reviewer (${approved.length} of ${applicable.length})`],
@@ -435,7 +437,7 @@ export function Note() {
           </ul>
           <div className="actions-row">
             {can('note-submitted') && (st.status === 'draft' || st.status === 'returned') && (
-              <button type="button" className="btn btn-primary" disabled={!recWritten} onClick={() => setSign({ s: null, mode: 'note-submitted' })}>
+              <button type="button" className="btn btn-primary" disabled={!recWritten || !amountSet} onClick={() => setSign({ s: null, mode: 'note-submitted' })}>
                 Submit for review
               </button>
             )}
@@ -451,6 +453,7 @@ export function Note() {
             )}
           </div>
           {can('note-submitted') && !recWritten && <p className="hint">Write the analyst recommendation (section {note.sections.find((s) => s.id === 'recommendation')?.order}) before submitting.</p>}
+          {can('note-submitted') && !amountSet && <p className="hint">Set the proposed investment amount in the case parameters before submitting.</p>}
           {can('note-approved') && st.status === 'submitted' && !canApprove && <p className="hint">Approval needs every item above done.</p>}
         </section>
         <section className="panel">

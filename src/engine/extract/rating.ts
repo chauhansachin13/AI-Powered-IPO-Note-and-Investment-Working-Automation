@@ -35,16 +35,29 @@ const AGENCIES: Agency[] = [
 
 const OUTLOOK = '([Ss]table|STABLE|[Pp]ositive|POSITIVE|[Nn]egative|NEGATIVE|[Dd]eveloping|DEVELOPING|Rating Watch with (?:Positive|Negative|Developing) Implications)';
 // the symbols are matched in capitals as the agencies print them: "Health Care A..." or "IND AS 37" is no rating
-/** a long-term grade, its outlook where printed right after it ("A/Stable", "A (Stable)", "A-; Stable") */
-const longTerm = (a: Agency) => new RegExp(`${a.prefix}(AAA|AA|A|BBB|BB|B|C|D)([+-]?)(?![0-9A-Za-z+-])(?:\\s*(?:\\/|;|\\(|\\|)?\\s*${OUTLOOK}\\)?)?`, 'g');
+/**
+ * A long-term grade; the suffix of a rating backed by another entity or by a structure ("A (CE)",
+ * "A(SO)"); the sign of a rating watch some agencies print after the grade ("A+&"); the outlook where
+ * printed right after it ("A/Stable", "A (Stable)", "A-; Stable").
+ */
+const longTerm = (a: Agency) =>
+  new RegExp(`${a.prefix}(AAA|AA|A|BBB|BB|B|C|D)([+-]?)([&@#]?)(?:\\s*\\((CE|SO)\\))?([&@#]?)(?![0-9A-Za-z+-])(?:\\s*(?:\\/|;|\\(|\\|)?\\s*${OUTLOOK}\\)?)?`, 'g');
 const shortTerm = (a: Agency) => new RegExp(`${a.prefix}(A[1-4]\\+?)(?![0-9])`, 'g');
-/** words before a rating that make it not the current one */
-const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)\b[^.]{0,25}$/i;
+/**
+ * Words right before a rating that make it not the current one ("upgraded from", "previous rating
+ * of", "earlier rated"). Only right before it: in "from [ICRA]BBB to [ICRA]BBB+" the second is current,
+ * and in "Term loan (enhanced from 100 crore) [ICRA]A" the rating is.
+ */
+const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)(?:\s+(?:ratings?|rated|grade)(?:\s+(?:of|at|was))?)?\W{0,4}$/i;
 const NOT_CURRENT_AFTER = /^\W{0,4}(?:\(\s*)?withdrawn\b/i;
 
 interface Reading {
   grade: string;
   outlook: string | null;
+  /** the sign of a rating watch printed with the grade */
+  watch: string | null;
+  /** CE (credit enhancement) or SO (structured obligation): a rating that rests on support, not the issuer alone */
+  support: string | null;
   agency: Agency;
   page: ParsedPage;
   line: Line;
@@ -89,7 +102,8 @@ function readings(pages: ParsedPage[]): { long: Reading[]; short: Reading[]; dro
             const before = line.text.slice(0, m.index);
             const after = line.text.slice(m.index + m[0].length);
             const cell = cellAt(line, m.index);
-            const grade = into === long ? `${m[1].toUpperCase()}${m[2]}` : m[1].toUpperCase();
+            const support = into === long ? (m[4] ?? null) : null;
+            const grade = into === long ? `${m[1].toUpperCase()}${m[2]}${support ? ` (${support})` : ''}` : m[1].toUpperCase();
             if (NOT_CURRENT_BEFORE.test(before) || NOT_CURRENT_AFTER.test(after)) {
               dropped.push(`${m[0].trim()} on page ${page.pageNo} (${NOT_CURRENT_AFTER.test(after) ? 'withdrawn' : 'a previous rating'})`);
               continue;
@@ -101,7 +115,7 @@ function readings(pages: ParsedPage[]): { long: Reading[]; short: Reading[]; dro
             // what the row rates: its first cell, where the rating stands in a later one
             const head = line.cells[0];
             const label = cell && head !== cell && !/^[\d,.\s]+$/.test(head.text) ? head.text.trim() : '';
-            into.push({ grade, outlook: into === long ? (m[3] ?? null) : null, agency: a, page, line, label });
+            into.push({ grade, outlook: into === long ? (m[6] ?? null) : null, watch: into === long ? m[3] || m[5] || null : null, support, agency: a, page, line, label });
           }
         }
       }
@@ -119,6 +133,13 @@ function outlookSentence(pages: ParsedPage[]): { outlook: string; page: ParsedPa
       if (m) return { outlook: m[1], page, line };
     }
   return null;
+}
+
+/** What a sign of rating watch stands for, where the release prints its legend ("& - Rating Watch with Positive Implications"). */
+function watchLegend(text: string, sign: string): string | null {
+  const s = sign.replace(/[&@#]/g, (c) => `\\${c}`);
+  const m = new RegExp(`(?:^|\\s)${s}\\s*[:=–-]?\\s*(Rating Watch with (?:Positive|Negative|Developing) Implications)`, 'im').exec(text);
+  return m ? m[1] : null;
 }
 
 /** What is rated: the row's label, or the release's own words ("ratings on the bank facilities of"). */
@@ -151,18 +172,31 @@ export function extractRatingRationale(ctx: ExtractContext): void {
     // more than one current long-term grade (instruments rated differently): shown, never settled here
     const distinct = [...new Map(long.map((x) => [x.grade, x])).values()];
     const doubts = distinct.length > 1 ? [`The release gives ${distinct.length} current long-term ratings: ${distinct.map((x) => `${x.grade}${x.outlook ? ` (${titleCase(x.outlook)})` : ''} for ${x.label || 'the issuer'} on page ${x.page.pageNo}`).join('; ')}. Read here: the first in the rating action table. Check which one the note should carry.`] : [];
-    const conf = doubts.length ? 0.6 : 0.9;
-    add(ctx, 'rating.longTerm', r.grade, { raw: r.line.text, ...at(r), confidence: conf, method: 'table', notes: [...notes, ...doubts] });
-    // the outlook printed with the grade, else with the same grade elsewhere, else in a sentence of its own
+    // a rating watch printed as a sign: its meaning from the release's legend, else a doubt
+    const watch = r.watch ? watchLegend(text, r.watch) : null;
+    if (r.watch && !watch) doubts.push(`The grade carries the sign "${r.watch}", which marks a rating watch; the release's legend for it was not found: read the outlook from the release`);
+    // a rating that rests on the support of another entity or on a structure is not the issuer's own
+    const support = r.support
+      ? [`A ${r.support === 'CE' ? 'credit enhancement (CE)' : 'structured obligation (SO)'} rating: it rests on ${r.support === 'CE' ? 'the support of another entity, such as a guarantee' : 'the structure of the instrument'}, not on the issuer alone; where the issuer's own rating is printed elsewhere, it is the one to compare`]
+      : [];
+    const conf = doubts.length ? 0.6 : support.length ? 0.7 : 0.9;
+    add(ctx, 'rating.longTerm', r.grade, { raw: r.line.text, ...at(r), confidence: conf, method: 'table', notes: [...notes, ...support, ...doubts] });
+    // the outlook printed with the grade (or its rating watch), else with the same grade elsewhere, else in a sentence of its own
     const withOutlook = r.outlook ? r : long.find((x) => x.grade === r.grade && x.outlook);
-    const outlook = withOutlook ? { outlook: withOutlook.outlook!, page: withOutlook.page, line: withOutlook.line } : outlookSentence(ctx.parsed.pages.slice(0, 3));
+    const outlook = watch
+      ? { outlook: watch, page: r.page, line: r.line }
+      : withOutlook
+        ? { outlook: withOutlook.outlook!, page: withOutlook.page, line: withOutlook.line }
+        : r.watch
+          ? null
+          : outlookSentence(ctx.parsed.pages.slice(0, 3));
     if (outlook)
       add(ctx, 'rating.outlook', titleCase(outlook.outlook), {
         raw: outlook.line.text,
         page: outlook.page,
         excerpt: outlook.line.text,
         bbox: lineBox([outlook.line]),
-        locator: r.outlook ? 'Rating rationale: rating action' : 'Rating rationale: outlook',
+        locator: r.outlook || watch ? 'Rating rationale: rating action' : 'Rating rationale: outlook',
         confidence: conf,
         method: 'pattern',
         notes: doubts,

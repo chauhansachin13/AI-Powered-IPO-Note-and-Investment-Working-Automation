@@ -836,11 +836,17 @@ export interface DraftInput {
 export function draftInput(s: NoteSection): DraftInput {
   const line = (it: { text: string; parts?: { name: string; value: string; formula?: string } }) => (it.parts ? `${it.parts.name}: ${it.parts.value}${it.parts.formula ? ` (${it.parts.formula})` : ''}` : it.text);
   const narrative = s.narrative.filter((i) => i.label !== 'policy-check');
+  // nothing a person entered goes to a model: a value they corrected or entered, a record that a
+  // value is not disclosed (with the pages they checked), a table they changed
+  const fromDocuments = (i: { label?: string }) => i.label !== 'analyst-input';
   return {
     title: s.title,
-    facts: s.verifiedFacts.map(line),
-    calculations: s.calculatedFacts.filter((i) => i.label !== 'policy-check').map(line),
-    tables: s.tables.map((t) => [`${t.title}: ${t.columns.join(' | ')}`, ...t.rows.slice(0, 20).map((r) => r.cells.join(' | '))].join('\n')),
+    facts: s.verifiedFacts.filter(fromDocuments).map(line),
+    calculations: s.calculatedFacts.filter((i) => i.label !== 'policy-check' && fromDocuments(i)).map(line),
+    tables: s.tables
+      .map((t) => ({ t, rows: t.rows.filter(fromDocuments) }))
+      .filter(({ rows }) => rows.length)
+      .map(({ t, rows }) => [`${t.title}: ${t.columns.join(' | ')}`, ...rows.slice(0, 20).map((r) => r.cells.join(' | '))].join('\n')),
     missing: s.missing,
     current: narrative.some(personal) ? '' : narrative.map((i) => i.text).join('\n\n'),
   };

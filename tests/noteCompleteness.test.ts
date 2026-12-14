@@ -8,7 +8,7 @@ import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline'
 import { buildNote } from '../src/engine/note/build';
 import { DEMO_USERS, makeEvent } from '../src/engine/review/events';
 import { TEMPLATES } from '../src/engine/note/templates';
-import type { FieldRecord, MetricRecord } from '../src/engine/types';
+import type { FieldRecord, MetricRecord, TableValue } from '../src/engine/types';
 
 let data: CaseData;
 let r: CaseResult;
@@ -57,6 +57,23 @@ describe('the analyst recommendation section', () => {
     expect(s.missing).toEqual(['Analyst recommendation and rationale: to be written by the analyst; the system does not make investment decisions']);
   });
 
+  it('is not complete without a proposed amount, and a note without the amount or the recommendation is not submitted', () => {
+    const [analyst] = DEMO_USERS;
+    const noAmount: CaseData = { ...data, baseParams: { ...data.baseParams, proposedAmountInr: null } };
+    const s = section(runCase(noAmount), 'recommendation');
+    expect(s.missing).toContain('Proposed investment amount (critical): not set in the case; the note cannot be submitted without it');
+    expect(s.populated).toBe(false);
+    const submit = (d: CaseData, written: boolean) => {
+      const ev = [...d.events];
+      if (written) ev.push(makeEvent(ev, 'narrative-edited', analyst, { target: { kind: 'section', id: 'recommendation' }, after: 'Apply.', reason: 'Recommendation' }));
+      ev.push(makeEvent(ev, 'note-submitted', analyst, { reason: 'For review' }));
+      return runCase(d, ev).state.note.status;
+    };
+    expect(submit(data, false)).toBe('draft');
+    expect(submit(noAmount, true)).toBe('draft');
+    expect(submit(data, true)).toBe('submitted');
+  });
+
   it('shows the analyst recommendation once it is written, and then lists nothing as pending', () => {
     const ev = [...data.events];
     ev.push(makeEvent(ev, 'narrative-edited', DEMO_USERS[0], { target: { kind: 'section', id: 'recommendation' }, after: 'Apply for the proposed amount.', reason: 'Recommendation' }));
@@ -73,13 +90,22 @@ describe('a fact the documents do not print but the engine calculates', () => {
     expect(m.status).toBe('ok');
     const s = noteWithout(['val.peerPeAvg']).sections.find((x) => x.id === 'valuation')!;
     const item = s.calculatedFacts.find((i) => i.refs.includes('val.peerPeAvg'))!;
-    expect(item.status).toBe('calculated, not stated in the documents');
+    // the engine knows only that it read no value, not that no document prints one
+    expect(item.status).toBe('calculated, not read from the documents');
     expect(item.text).toContain(`Formula: ${m.formula}`);
     expect(item.text).toContain('Inputs: ');
     expect(item.citations.length).toBeGreaterThan(0);
     expect(s.calculatedFacts.filter((i) => i.refs.includes(`metric:${m.id}`))).toHaveLength(1);
     expect(s.missing.filter((x) => /\(critical\)/.test(x))).toEqual([]);
     expect(s.populated).toBe(true);
+  });
+
+  it('leaves the exception of the missing field as severe as it is: the calculation is not the printed figure', () => {
+    const res = runCase({ ...data, candidates: data.candidates.filter((c) => c.fieldKey !== 'val.peerPeAvg') });
+    expect(res.metrics['peerPeAvgComputed'].status).toBe('ok');
+    expect(section(res, 'valuation').calculatedFacts.some((i) => i.refs.includes('val.peerPeAvg'))).toBe(true);
+    const e = res.exceptions.find((x) => x.type === 'missing-field' && x.fieldId === 'val.peerPeAvg')!;
+    expect(e.severity).toBe('critical');
   });
 
   it('is still a gap when the calculation cannot be made', () => {
@@ -226,5 +252,50 @@ describe('the summary of contingent liabilities in the key risks', () => {
     expect(t.rows.map((x) => x.cells)).toEqual(value.rows.map((x) => x.map(String)));
     expect(t.rows.every((x) => x.citations![0].page === f.primary!.citation.page)).toBe(true);
     expect(s.verifiedFacts.some((i) => i.refs.includes('risk.contingentTable'))).toBe(false);
+  });
+});
+
+describe('tables shown as the offer document prints them', () => {
+  const noteWith = (changed: Record<string, FieldRecord>) =>
+    buildNote({ data, docs: r.docs, params: r.params, state: r.state, fields: { ...r.fields, ...changed }, metrics: r.metrics, policy: r.policy, exceptions: r.exceptions, periods: r.resolved.periods, checks: r.checks });
+  const table = (res: ReturnType<typeof noteWith>, id: string) => res.sections.find((s) => s.id === 'risks')!.tables.find((t) => t.id === id)!;
+
+  it('cite each row on the page it is printed on', () => {
+    const f = r.fields['risk.litigationSummary'];
+    const v = f.value as TableValue;
+    const p = f.primary!.citation.page!;
+    const last = v.rows.length - 1;
+    const t = table(noteWith({ 'risk.litigationSummary': { ...f, value: { ...v, rowPages: v.rows.map((_, i) => (i === last ? p + 1 : p)) } } }), 'litigation-summary');
+    expect(t.rows[0].citations![0]).toEqual(f.primary!.citation);
+    expect(t.rows[last].citations![0]).toMatchObject({ docId: f.primary!.citation.docId, page: p + 1, excerpt: v.rows[last].map(String).join(' ') });
+  });
+
+  it('show a table a person corrected as theirs, cited to them, not as a quote of the document', () => {
+    const f = r.fields['risk.contingentTable'];
+    const ov = { eventId: 'e-made-up', kind: 'correction' as const, value: f.value, unit: 'TABLE' as const, reason: 'Amounts checked against the page', by: 'A reviewer', at: '2026-10-14T12:00:00+05:30' };
+    const t = table(noteWith({ 'risk.contingentTable': { ...f, status: 'reviewer-corrected', override: ov } }), 'contingent-liabilities');
+    expect(t.rows.every((x) => x.label === 'analyst-input')).toBe(true);
+    expect(t.rows[0].citations!.map((c) => c.docId)).toEqual(['review']);
+  });
+});
+
+describe('what a person entered, in a section a model may draft', () => {
+  it('is never sent to the model: a record of a value not disclosed, a value they corrected', async () => {
+    const { AccessIndex } = await import('../src/engine/security/access');
+    const { draftAllowed, draftInput } = await import('../src/engine/ai/tasks');
+    const [analyst] = DEMO_USERS;
+    const d: CaseData = { ...data, candidates: data.candidates.filter((c) => c.fieldKey !== 'issue.anchorBidDate') };
+    const ev = [...d.events];
+    ev.push(makeEvent(ev, 'field-not-disclosed', analyst, { target: { kind: 'field', id: 'issue.anchorBidDate' }, reason: 'Typed reason: no anchor date in the documents', payload: { pages: 'typed pages 3 to 9' } }));
+    ev.push(makeEvent(ev, 'field-corrected', analyst, { target: { kind: 'field', id: 'issue.closeDate' }, before: r.fields['issue.closeDate'].value, after: '2026-10-19', reason: 'Typed correction', payload: { unit: 'DATE' } }));
+    const res = runCase(d, ev);
+    const s = section(res, 'issue');
+    // both are shown in the section
+    expect(s.verifiedFacts.filter((i) => i.label === 'analyst-input').map((i) => i.refs[0]).sort()).toEqual(['issue.anchorBidDate', 'issue.closeDate']);
+    expect(draftAllowed(s, new AccessIndex(res))).toBe(true);
+    const sent = JSON.stringify(draftInput(s));
+    expect(sent).not.toContain('typed pages');
+    expect(sent).not.toContain('2026-10-19');
+    expect(sent).not.toContain('19 Oct 2026');
   });
 });

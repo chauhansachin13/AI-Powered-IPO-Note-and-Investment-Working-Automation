@@ -70,6 +70,23 @@ function citationsOf(r: FieldRecord): Citation[] {
 /** fields shown as a table of quoted statements, and the table that shows each */
 const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'risk.litigationSummary': 'litigation-summary', 'risk.contingentTable': 'contingent-liabilities' };
 
+/** The person behind a value they corrected, selected or entered, as a citation. */
+function personCitation(ov: NonNullable<FieldRecord['override']>): Citation {
+  return { docId: 'review', fileName: `Reviewer input by ${ov.by}`, docType: 'OTHER', page: null, excerpt: `${ov.reason}${ov.source ? ` (source: ${ov.source})` : ''}` };
+}
+
+/**
+ * The label and citations of a row of a table field shown as printed. A table a person corrected or
+ * entered is theirs, cited to them; a table as read cites the page of each row, quoting its text.
+ */
+function tableRowSource(t: FieldRecord, page: number | null, quote: string): { label: ContentLabel; citations: Citation[] } {
+  if ((t.status === 'reviewer-corrected' || t.status === 'analyst-input') && t.override)
+    return { label: 'analyst-input', citations: [...(t.override.citation ? [t.override.citation] : []), personCitation(t.override)] };
+  const c = t.primary?.citation;
+  if (!c) return { label: 'extracted-fact', citations: [] };
+  return { label: 'extracted-fact', citations: [page !== null && page !== c.page ? { ...c, page, printedPage: null, excerpt: quote, bbox: null } : c] };
+}
+
 function factItem(r: FieldRecord): NoteItem {
   const isAnalyst = r.status === 'analyst-input' || r.status === 'reviewer-corrected';
   const status = r.status === 'conflict' ? 'conflict - unresolved' : r.status;
@@ -81,7 +98,7 @@ function factItem(r: FieldRecord): NoteItem {
     // a value accepted from a checked AI reading cites the page it was read from, then the person who accepted it
     citations:
       isAnalyst && r.override
-        ? [...(r.override.citation ? [r.override.citation] : []), { docId: 'review', fileName: `Reviewer input by ${r.override.by}`, docType: 'OTHER', page: null, excerpt: `${r.override.reason}${r.override.source ? ` (source: ${r.override.source})` : ''}` }]
+        ? [...(r.override.citation ? [r.override.citation] : []), personCitation(r.override)]
         : citationsOf(r),
     status,
     parts: { name: `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}`, value: `${value}${r.status === 'conflict' ? ' [proposed, not confirmed]' : ''}` },
@@ -100,7 +117,15 @@ function calcItem(m: MetricRecord): NoteItem {
 }
 
 /**
- * A fact the documents do not print but the engine works out from printed figures (FIELD_FALLBACK):
+ * Facts the note may show as calculated where no document is read for them: those of FIELD_FALLBACK,
+ * and the average P/E of the listed peers, worked out from the peers' printed P/Es. The average is
+ * not a stand-in for the field (the offer document may average another set of peers), so its
+ * exception stays as it is; the note shows the calculation, said to be one.
+ */
+const NOTE_FALLBACK: Record<string, string> = { ...FIELD_FALLBACK, 'val.peerPeAvg': 'peerPeAvgComputed' };
+
+/**
+ * A fact the documents do not print but the engine works out from printed figures (NOTE_FALLBACK):
  * shown as present, and said to be calculated, with its formula and inputs. The field itself stays
  * missing, and its exception says the calculation is not filled in as the field's value.
  */
@@ -109,11 +134,11 @@ function fallbackItem(r: FieldRecord, m: MetricRecord): NoteItem {
   const inputs = m.inputs.map((i) => `${i.label}${i.period ? ` (${periodLabel(i.period)})` : ''} ${i.value === null ? 'not available' : formatValue(i.value, i.unit)}`).join('; ');
   return {
     label: 'system-calculation',
-    text: `${r.label}: ${value}, calculated, not stated in the documents. Formula: ${m.formula}. Inputs: ${inputs}`,
+    text: `${r.label}: ${value}, calculated, not read from the documents. Formula: ${m.formula}. Inputs: ${inputs}`,
     refs: [r.id, `metric:${m.id}`],
     citations: m.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 4),
-    status: 'calculated, not stated in the documents',
-    parts: { name: r.label, value: `${value} (calculated, not stated in the documents)`, formula: m.formula },
+    status: 'calculated, not read from the documents',
+    parts: { name: r.label, value: `${value} (calculated, not read from the documents)`, formula: m.formula },
   };
 }
 
@@ -147,15 +172,14 @@ export function buildNote(input: NoteInput): IcNote {
   const quotedRows = (id: string, title: string): NoteTable | null => {
     const t = f(id);
     if (!t || !OK.has(t.status) || !t.value || !t.primary) return null;
-    const c = t.primary.citation;
     return {
       title,
       columns: (t.value as TableValue).columns,
       rows: (t.value as TableValue).rows.map((r) => ({
         cells: [String(r[0] ?? ''), String(r[1] ?? '')],
-        label: 'extracted-fact' as ContentLabel,
         refs: [t.id],
-        citations: [r[1] === c.page ? c : { ...c, page: Number(r[1]), printedPage: null, excerpt: String(r[0] ?? ''), bbox: null }],
+        // a statement cut short in the table is quoted as far as it goes
+        ...tableRowSource(t, Number.isFinite(Number(r[1])) ? Number(r[1]) : null, String(r[0] ?? '').replace(/…$/, '')),
       })),
     };
   };
@@ -296,7 +320,7 @@ export function buildNote(input: NoteInput): IcNote {
       return {
         title: 'Summary of outstanding litigation (as printed in the offer document)',
         columns: v.columns,
-        rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })),
+        rows: v.rows.map((r, i) => ({ cells: r.map((x) => String(x ?? '')), refs: [t.id], ...tableRowSource(t, v.rowPages?.[i] ?? null, r.map((x) => String(x ?? '')).join(' ')) })),
       };
     },
     'contingent-liabilities': () => {
@@ -306,7 +330,7 @@ export function buildNote(input: NoteInput): IcNote {
       return {
         title: 'Summary of contingent liabilities (as printed in the offer document)',
         columns: v.columns,
-        rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })),
+        rows: v.rows.map((r) => ({ cells: r.map((x) => String(x ?? '')), refs: [t.id], ...tableRowSource(t, null, '') })),
       };
     },
     'policy-checks': () => ({
@@ -425,7 +449,7 @@ export function buildNote(input: NoteInput): IcNote {
       }
       if (r.status === 'missing') {
         if (FIELD_MAP[key].mandatory === 'optional') continue;
-        const fb = FIELD_FALLBACK[key] ? metrics[FIELD_FALLBACK[key]] : null;
+        const fb = NOTE_FALLBACK[key] ? metrics[NOTE_FALLBACK[key]] : null;
         // a ratio on a negative base (a P/E on a loss per share) is not a gap in the sources
         const meaningless = fb && fb.status === 'negative-denominator' ? fb.messages.find((m) => /is negative/.test(m)) : null;
         if (fb && fb.status === 'ok' && fb.value !== null) {
@@ -463,6 +487,7 @@ export function buildNote(input: NoteInput): IcNote {
       // analyst's alone, and the note cannot be submitted until they are written
       if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}`, freeText: true }];
       else missing.push('Analyst recommendation and rationale: to be written by the analyst; the system does not make investment decisions');
+      if (params.proposedAmountInr === null) missing.push('Proposed investment amount (critical): not set in the case; the note cannot be submitted without it');
       calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
     }
     const sources: Citation[] = [];

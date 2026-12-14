@@ -108,7 +108,33 @@ describe('the summary of outstanding litigation', () => {
       ['Against our Subsidiaries', 'Nil', '1', 'Nil', 'Nil', '7.92'],
     ]);
     expect(t.pages.map((p) => p.pageNo)).toEqual([30, 31]);
+    // each row keeps the page it is printed on
+    expect(t.rowPages).toEqual([30, 30, 30, 30, 30, 31]);
     expect(t.doubts).toEqual([]);
+  });
+
+  it('keeps a row whose cell is not a figure as printed, reads amounts with a rupee sign, puts the unit on the amounts, and says where it stopped', () => {
+    const p = page(77, null, [
+      line(760, [72, 'A summary of outstanding litigation involving our Company and our Directors is set out below:']),
+      ...headingsB(740).map((l, i) => (i === 0 ? l : line(l.y, ...l.cells.map((c): [number, string] => [c.x0, c.text.replace(' (₹ in million)', '')])))),
+      line(712, [450, '(₹ in lakhs)']),
+      figuresB(695, 'By our Company', '5', 'NA', 'NA', '2', '48.16'),
+      line(685, [60, 'Against our Company'], [210, '2'], [260, '7'], [300, 'Not known'], [390, '1'], [460, '₹ 12.58']),
+      figuresB(675, 'By our Directors', 'Nil', 'NA', 'NA', 'Nil', 'Nil'),
+      line(665, [60, 'Against our Directors'], [205, 'See note'], [380, 'See note']),
+      figuresB(655, 'By our Subsidiaries', 'Nil', 'NA', 'NA', 'Nil', 'Nil'),
+    ]);
+    const t = readLitigationSummary([p])!;
+    expect(t.columns.at(-1)).toBe('Aggregate amount involved (₹ in lakhs)');
+    expect(t.rows).toEqual([
+      ['By our Company', '5', 'NA', 'NA', '2', '48.16'],
+      ['Against our Company', '2', '7', 'Not known', '1', '₹ 12.58'],
+      ['By our Directors', 'Nil', 'NA', 'NA', 'Nil', 'Nil'],
+    ]);
+    expect(t.doubts).toEqual([
+      'The table was read up to page 77: the line "Against our Directors See note See note" stands where a row would and was not read as one; any rows below it are not read',
+      'Row "Against our Company" on page 77: "Not known" is not a count, an amount or a nil mark; kept as printed',
+    ]);
   });
 
   it('is not read from a page that only refers to it', () => {
@@ -133,5 +159,36 @@ describe('the summary of outstanding litigation', () => {
     // the short row leaves the reading to be checked
     expect(c.confidence).toBeLessThan(0.7);
     expect(c.notes).toContain('Row "Against the SMP" on page 14 prints 3 figures, not 6: the blank cells are left blank');
+  });
+
+  it('joins a cell that wraps onto the next line, with the label where it wraps too, and says where it stops at cells it cannot join', () => {
+    const p = page(81, null, [
+      line(760, [72, 'A summary of outstanding litigation involving our Company and our Directors is set out below:']),
+      ...headingsB(740),
+      figuresB(715, 'By our Company', '3', 'NA', 'NA', '1', '27.09'),
+      line(705, [60, 'Against our'], [210, '1'], [255, 'Not'], [320, 'Nil'], [390, 'Nil'], [460, 'Not']),
+      line(695, [60, 'Company'], [255, 'applicable'], [460, 'quantifiable']),
+      figuresB(685, 'By our Directors', 'Nil', 'NA', 'NA', 'Nil', 'Nil'),
+      line(675, [255, 'pending'], [460, 'review']),
+      figuresB(665, 'Against our Directors', 'Nil', 'NA', 'NA', 'Nil', 'Nil'),
+    ]);
+    const t = readLitigationSummary([p])!;
+    expect(t.rows).toEqual([
+      ['By our Company', '3', 'NA', 'NA', '1', '27.09'],
+      ['Against our Company', '1', 'Not applicable', 'Nil', 'Nil', 'Not quantifiable'],
+      ['By our Directors', 'Nil', 'NA', 'NA', 'Nil', 'Nil'],
+    ]);
+    expect(t.doubts).toEqual(['The table was read up to page 81: the line "pending review" stands where a row would and was not read as one; any rows below it are not read']);
+  });
+
+  it('keeps the page of each row in the table field where the table runs over pages', () => {
+    const doc: SourceDocument = {
+      docId: 'ap', fileName: 'abridged.pdf', docType: 'ABRIDGED_PROSPECTUS', title: 'Abridged prospectus', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+      mediaType: 'application/pdf', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: 2, ocrPages: [], hierarchyRank: 2,
+    };
+    const ctx = newContext(doc, { docId: 'ap', pages: layoutB, printedPageIndex: {}, sections: [], warnings: [] });
+    extractAbridged(ctx);
+    const v = ctx.out.find((x) => x.fieldKey === 'risk.litigationSummary')!.value as TableValue;
+    expect(v.rowPages).toEqual([30, 30, 30, 30, 30, 31]);
   });
 });

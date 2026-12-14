@@ -193,7 +193,7 @@ describe('a rating rationale', () => {
 
 describe('the rating of the rationale and of the prospectus', () => {
   /** A case of a prospectus that gives a rating, and the agency's release. */
-  function both(rhpGrade: string) {
+  function both(rhpGrade: string, released = 'October 8, 2026', rated = 'CARE A; Stable') {
     const rhpDoc: SourceDocument = {
       docId: 'rhp', fileName: 'rhp.pdf', docType: 'RHP', title: 'RHP', versionLabel: '', versionDate: null, sourceOwner: 'Issuer', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
       mediaType: 'application/pdf', ingestedAt: '2026-11-20T10:00:00+05:30', ingestedBy: 'u', pageCount: 1, ocrPages: [], hierarchyRank: 1,
@@ -204,9 +204,9 @@ describe('the rating of the rationale and of the prospectus', () => {
       add(rhp, k, v, { raw: p.lines[0].text, page: p, excerpt: p.lines[0].text, confidence: 0.85, method: 'pattern' });
     const rr = rationale([
       [
-        [[72, 'October 28, 2026']],
+        [[72, released]],
         [[72, 'Facilities/Instruments'], [250, 'Amount (₹ crore)'], [350, 'Rating'], [470, 'Rating Action']],
-        [[72, 'Long Term Bank Facilities'], [260, '143.85'], [350, 'CARE A; Stable'], [470, 'Reaffirmed']],
+        [[72, 'Long Term Bank Facilities'], [260, '143.85'], [350, rated], [470, 'Reaffirmed']],
       ],
       ABOUT('CARE Ratings Limited'),
     ]);
@@ -227,5 +227,66 @@ describe('the rating of the rationale and of the prospectus', () => {
     const f = r.fields['rating.longTerm'];
     expect(f.status).toBe('conflict');
     expect(f.conflict!.values.map((v) => v.value).sort()).toEqual(['A', 'A-']);
+  });
+
+  it('a credit enhancement rating is not the issuer\'s own: the two stand apart for a person to settle', () => {
+    const r = both('A', 'October 8, 2026', 'CARE A (CE); Stable');
+    const f = r.fields['rating.longTerm'];
+    expect(f.status).toBe('conflict');
+    expect(f.conflict!.values.map((v) => v.value).sort()).toEqual(['A', 'A (CE)']);
+  });
+
+  it('a release dated after the appraisal date is set aside: it was not known on the day', () => {
+    const r = both('A', 'October 21, 2026');
+    expect(r.docs.find((d) => d.docId === 'rr')!.versionDate).toBe('2026-10-21');
+    const f = r.fields['rating.longTerm'];
+    expect(f.agreement).not.toBe('independent');
+    expect((f.setAside ?? []).filter((x) => x.reason === 'post-dated')).toHaveLength(1);
+  });
+});
+
+describe('a rating rationale, in the wordings that once misled the reader', () => {
+  const table = (...rows: [number, string][][]) =>
+    rationale([[[[72, 'November 9, 2026']], [[72, 'Summary of rating action']], [[72, 'Instrument'], [270, 'Rated Amount'], [400, 'Rating Action']], ...rows], ABOUT('ICRA Limited')]);
+  const lt = (r: ReturnType<typeof rationale>) => r.ctx.out.find((c) => c.fieldKey === 'rating.longTerm')!;
+
+  it('"revised from X to Y": Y is the current rating', () => {
+    const r = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, 'Revised from [ICRA]BBB (Stable) to [ICRA]BBB+ (Positive)']]);
+    expect(read(r)['rating.longTerm']).toBe('BBB+');
+    expect(read(r)['rating.outlook']).toBe('Positive');
+    expect(lt(r).notes).toEqual(['Left out as not the current rating: [ICRA]BBB (Stable) on page 1 (a previous rating)']);
+  });
+
+  it('"from" in the name of the instrument is not a previous rating', () => {
+    // no amount between the name and the rating: the old reader took "from" for the rating's
+    const r = table([[72, 'Term loan (enhanced from ₹ 36 crore)'], [400, '[ICRA]A- (Stable); assigned']]);
+    expect(read(r)['rating.longTerm']).toBe('A-');
+    expect(lt(r).notes).toEqual([]);
+  });
+
+  it('the sign of a rating watch: read with the legend the release prints', () => {
+    const r = rationale([
+      [[[72, 'November 9, 2026']], [[72, 'Instrument'], [270, 'Rated Amount'], [400, 'Rating Action']], [[72, 'Long-term – Term loan'], [280, '47.20'], [400, '[ICRA]A+&; placed on rating watch']], [[72, '&: Rating Watch with Positive Implications']]],
+      ABOUT('ICRA Limited'),
+    ]);
+    expect(read(r)['rating.longTerm']).toBe('A+');
+    expect(read(r)['rating.outlook']).toMatch(/^Rating Watch [Ww]ith Positive Implications$/);
+    expect(lt(r).confidence).toBe(0.9);
+  });
+
+  it('the sign of a rating watch without a legend: no outlook is read, and the doubt is said', () => {
+    const r = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, '[ICRA]A+@; placed on rating watch']]);
+    expect(read(r)['rating.longTerm']).toBe('A+');
+    expect(read(r)['rating.outlook']).toBeUndefined();
+    expect(lt(r).confidence).toBeLessThan(0.7);
+    expect((lt(r).notes ?? []).join(' ')).toContain('The grade carries the sign "@", which marks a rating watch');
+  });
+
+  it('a credit enhancement rating keeps its suffix and says what it rests on', () => {
+    const r = table([[72, 'Non-convertible debentures'], [280, '63.75'], [400, '[ICRA]AA(CE) (Stable); reaffirmed']]);
+    expect(read(r)['rating.longTerm']).toBe('AA (CE)');
+    expect(read(r)['rating.outlook']).toBe('Stable');
+    expect(lt(r).confidence).toBeLessThan(0.9);
+    expect((lt(r).notes ?? []).join(' ')).toContain('credit enhancement (CE)');
   });
 });

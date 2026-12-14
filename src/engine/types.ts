@@ -38,6 +38,8 @@ export type Unit =
 export interface TableValue {
   columns: string[];
   rows: (string | number | null)[][];
+  /** the page each row is printed on, where a table runs over pages */
+  rowPages?: number[];
 }
 
 export type FieldValue = number | string | string[] | TableValue | null;

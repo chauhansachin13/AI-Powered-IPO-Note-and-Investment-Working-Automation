@@ -96,4 +96,40 @@ describe('the summary of contingent liabilities', () => {
     expect(c.citation).toMatchObject({ page: 92, locator: 'Summary of Contingent Liabilities' });
     expect(c.confidence).toBe(0.85);
   });
+
+  it('is read under its heading only: never from a page without it, nor from a table printed above it', () => {
+    // no chapter map: the reader looks through the whole document
+    const cover = page(1, null, [
+      line(760, [72, 'OFFER FOR SALE BY THE SELLING SHAREHOLDERS']),
+      line(740, [90, 'Name of the selling shareholder'], [400, 'Number of shares offered']),
+      line(725, [76, 'Larkspur Holdings LLP'], [430, '1,204,318']),
+      line(711, [76, 'Ivo Mendes'], [430, '86,450']),
+    ]);
+    const riskFactor = page(40, null, [
+      line(760, [72, 'Contingent liabilities, if they materialise, could adversely affect our financial condition.']),
+      line(740, [72, 'As of the latest balance sheet date, the following were outstanding:']),
+      line(725, [76, 'Claims not acknowledged as debts'], [430, '12.48']),
+    ]);
+    const chapter = page(93, null, [
+      line(760, [72, 'Summary of related party transactions']),
+      line(745, [76, 'Remuneration to directors'], [500, '33.81']),
+      line(730, [76, 'Rent paid to a promoter'], [500, '4.17']),
+      line(710, [195, 'SUMMARY OF CONTINGENT LIABILITIES']),
+      line(695, [90, 'Particulars'], [450, 'As at September 30, 2026']),
+      line(680, [76, 'Bank guarantees given'], [500, '214.06']),
+      line(665, [76, 'Total'], [500, '214.06']),
+    ]);
+    expect(readContingentTable(cover)).toBeNull();
+    expect(readContingentTable(riskFactor)).toBeNull();
+    expect(readContingentTable(chapter)!.rows).toEqual([['Bank guarantees given', '214.06'], ['Total', '214.06']]);
+    const doc: SourceDocument = {
+      docId: 'rhp', fileName: 'rhp.pdf', docType: 'RHP', title: 'RHP', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+      mediaType: 'application/pdf', ingestedAt: '2026-10-14T10:00:00+05:30', ingestedBy: 'u', pageCount: 3, ocrPages: [], hierarchyRank: 1,
+    };
+    const ctx = newContext(doc, { docId: 'rhp', pages: [cover, riskFactor, chapter], printedPageIndex: {}, sections: [], warnings: [] });
+    extractRhp(ctx);
+    const c = ctx.out.find((x) => x.fieldKey === 'risk.contingentTable')!;
+    expect(c.citation.page).toBe(93);
+    expect((c.value as TableValue).rows[0]).toEqual(['Bank guarantees given', '214.06']);
+  });
 });

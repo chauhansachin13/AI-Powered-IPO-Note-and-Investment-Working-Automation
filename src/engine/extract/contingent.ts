@@ -38,9 +38,23 @@ export interface ContingentTable {
   unit: string | null;
 }
 
-/** The first table of contingent liabilities on a page, read as printed; null where none is found. */
+/**
+ * The heading of the summary ("Summary of Contingent Liabilities", "Contingent liabilities"): a
+ * short line of its own, not a sentence and not an entry of a contents list.
+ */
+export function isContingentHeading(l: Line): boolean {
+  const t = l.text.trim();
+  // what may follow the words: a date or a unit ("as at June 30, 2026", "(₹ in lakhs)"), not a sentence
+  return /^(?:[A-Z]\.|\d{1,2}\.|[IVX]{1,4}\.)?\s*(?:summary\s+(?:statement\s+)?of\s+(?:the\s+)?)?contingent\s+liabilit(?:y|ies)\b[^.]{0,45}$/i.test(t) && !/\.{4,}|\s\d{1,4}$/.test(t);
+}
+
+/** The table of contingent liabilities under its heading on a page, read as printed; null where the page has no such heading or table. */
 export function readContingentTable(page: ParsedPage): ContingentTable | null {
-  const lines = page.lines.filter((l) => !isPageNumber(l));
+  const all = page.lines.filter((l) => !isPageNumber(l));
+  // the table is read from its heading down: a page may print another table above it
+  const h = all.findIndex(isContingentHeading);
+  if (h < 0) return null;
+  const lines = all.slice(h);
   // the rows: a label at the left with amounts after it
   const isRow = (l: Line) => {
     const s = split(l);
