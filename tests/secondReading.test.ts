@@ -7,14 +7,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
-import { blind, comparableText, gradeText, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
+import { type PageTile, blind, checkImageAnswer, comparableText, gradeText, imageScale, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, tileBoxes, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
+import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { CaseCorpus, findValues } from '../src/engine/ai/tasks';
 import { FIELD_MAP } from '../src/engine/catalog/fields';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
 import { DEMO_USERS, can, makeEvent, replay } from '../src/engine/review/events';
 import type { Candidate, FieldRecord, Line, Override, ParsedDocument, ParsedPage, ReviewEvent, SourceDocument } from '../src/engine/types';
-import { type MockApi, type MockBlock, type MockRequest, cite, requestDocuments, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
+import { type MockApi, type MockBlock, type MockRequest, cite, requestDocuments, requestImages, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
 
 // ---------------------------------------------------------------------------------------------
 // A made-up case
@@ -531,6 +532,204 @@ describe('the second reading', () => {
       expect(s.note.comment).toMatch(/^Changed after approval \(second readings recorded/);
       expect(s.changes.fields['issue.priceBandHigh']).toBe(events[1].version);
       expect(Object.keys(s.secondReadings).sort()).toEqual(secondFields({ fields: base.fields, docs: DOCS }).map((f) => f.id).sort());
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('a scanned page, read from its image', () => {
+    const ANALYST = DEMO_USERS.find((u) => u.role === 'analyst')!;
+    const AT = '2026-10-16T09:00:00+05:30';
+    // the cover and the statement page were read by OCR; the statement page also gives revenue,
+    // other income and profit before tax, so total income has a check that adds it up
+    const DOCS_IMG = DOCS.map((d) => (d.docId === 'rhp' ? { ...d, ocrPages: [1, 3] } : d));
+    const corpusImg = new CaseCorpus(buildCorpus(buildPagesFile(DOCS_IMG, PARSED), DOCS_IMG), DOCS_IMG);
+    const ocr = (c: Candidate): Candidate => ({ ...c, method: 'ocr', confidence: 0.9 });
+    const IMG: CaseData = {
+      ...DATA,
+      docs: DOCS_IMG,
+      candidates: [
+        ...DATA.candidates.map((c) => (c.citation.page === 1 || c.citation.page === 3 ? ocr(c) : c)),
+        ocr(stated('issue.priceBandLow', null, 652, 'INR_PER_SHARE', 1, null, '652', 'PRICE BAND: ₹ 652 TO ₹ 700', 1)),
+        ocr(stated('fin.revenue', 'FY2026', 4_437_910_000, 'INR', 3, SUMMARY, '4,437.91', 'Revenue from operations 4,437.91', 10_000)),
+        ocr(stated('fin.otherIncome', 'FY2026', 74_390_000, 'INR', 3, SUMMARY, '74.39', 'Other income 74.39', 10_000)),
+        ocr(stated('fin.pbt', 'FY2026', 425_100_000, 'INR', 3, SUMMARY, '425.10', 'Profit before tax 425.10', 10_000)),
+      ],
+    };
+    const withValues = (data: CaseData, values: Record<string, number>): CaseData => ({
+      ...data,
+      candidates: data.candidates.map((c) => {
+        const id = c.period ? `${c.fieldKey}@${c.period}` : c.fieldKey;
+        return id in values ? { ...c, value: values[id] } : c;
+      }),
+    });
+    /** Four tiles of a made-up one-pixel image. */
+    const TILE: PageTile = { mediaType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' };
+    const pageImages = async () => [TILE, TILE, TILE, TILE];
+
+    /** What the stand-in reads on an image: the value, its unit and the words beside it. */
+    type Seen = { value: string; unit: string; quote: string } | null;
+    const imageReply = (req: MockRequest, seen: (item: string) => Seen): { kind: 'reply'; blocks: MockBlock[] } => {
+      const items = [...requestPrompt(req).matchAll(/^(\d+)\. (.+)$/gm)].map((m) => m[2]);
+      return {
+        kind: 'reply',
+        blocks: [
+          {
+            text: items
+              .map((item, i) => {
+                const a = seen(item);
+                return a ? `${i + 1}. value: ${a.value}\n${i + 1}. unit: ${a.unit}\n${i + 1}. quote: ${a.quote}` : `${i + 1}. value: NOT FOUND\n${i + 1}. unit: none\n${i + 1}. quote: none`;
+              })
+              .join('\n'),
+          },
+        ],
+      };
+    };
+    /** Reads the page images as printed, with the figures given changed. */
+    const eyes =
+      (misread: Record<string, string> = {}) =>
+      (item: string): Seen => {
+        const at = (k: string, printed: string) => misread[k] ?? printed;
+        if (item.startsWith('Price band - cap')) return { value: at('cap', '700'), unit: '₹ per share', quote: `PRICE BAND: ₹ ${at('floor', '652')} TO ₹ ${at('cap', '700')} PER EQUITY SHARE` };
+        if (item.startsWith('Price band - floor')) return { value: at('floor', '652'), unit: '₹ per share', quote: `PRICE BAND: ₹ ${at('floor', '652')} TO ₹ ${at('cap', '700')} PER EQUITY SHARE` };
+        if (item.startsWith('Total income') && item.includes('2026')) return { value: at('total', '4,512.30'), unit: '₹ million', quote: `Total income ${at('total', '4,512.30')} 3,918.64` };
+        if (item.startsWith('Total income')) return { value: '3,918.64', unit: '₹ million', quote: `Total income ${at('total', '4,512.30')} 3,918.64` };
+        if (item.startsWith('Revenue from operations') && item.includes('2026')) return { value: at('revenue', '4,437.91'), unit: '₹ million', quote: `Revenue from operations ${at('revenue', '4,437.91')}` };
+        if (item.startsWith('Other income')) return { value: '74.39', unit: '₹ million', quote: 'Other income 74.39' };
+        if (item.startsWith('Profit before tax')) return { value: '425.10', unit: '₹ million', quote: 'Profit before tax 425.10' };
+        if (item.startsWith('Profit after tax') && item.includes('2026')) return { value: '318.75', unit: '₹ million', quote: 'Profit for the year 318.75 274.12' };
+        if (item.startsWith('Profit after tax')) return { value: '274.12', unit: '₹ million', quote: 'Profit for the year 318.75 274.12' };
+        return null;
+      };
+
+    async function recorded(data: CaseData, seen: (item: string) => Seen, only?: string[]): Promise<ReviewEvent[]> {
+      api.handle((req) => (requestImages(req).length ? imageReply(req, seen) : reply(req, reader)));
+      const r = runCase(data);
+      const fields = only ? only.map((id) => r.fields[id]) : undefined;
+      const run = await readAgain(corpusImg, { fields: r.fields, docs: r.docs }, call, { pageImages, fields });
+      const ev = secondReadingsEvent(corpusImg, r, run, data.caseId, { reader: 'stand-in' });
+      return [makeEvent([], ev.type, ANALYST, { ...ev.fields, at: AT })];
+    }
+
+    it('renders the page as for OCR and cuts it into four tiles that overlap', () => {
+      expect(imageScale(612)).toBe(4);
+      expect(imageScale(1000)).toBe(2.6);
+      expect(imageScale(2900)).toBe(1);
+      const tiles = tileBoxes(2600, 3677);
+      expect(tiles).toEqual([
+        { x: 0, y: 0, w: 1348, h: 1887 },
+        { x: 1252, y: 0, w: 1348, h: 1887 },
+        { x: 0, y: 1791, w: 1348, h: 1886 },
+        { x: 1252, y: 1791, w: 1348, h: 1886 },
+      ]);
+    });
+
+    it('sends each tile after a line that names the page without a date, refuses to shrink a tile, and asks no image twice', async () => {
+      const at = api.requests.length;
+      api.handle((req) => (requestImages(req).length ? imageReply(req, () => null) : reply(req, reader)));
+      const r = runCase(IMG);
+      const run = await readAgain(corpusImg, { fields: r.fields, docs: r.docs }, call, { pageImages });
+      const sent = api.requests.slice(at).filter((q) => requestImages(q).length);
+      // the cover and the statement page: one request each, none asked again after NOT FOUND
+      expect(sent).toHaveLength(2);
+      for (const q of sent) {
+        const imgs = requestImages(q);
+        expect(imgs).toHaveLength(4);
+        imgs.forEach((im, i) => {
+          expect(im.label).toMatch(new RegExp(`^S\\d+ .+, page [13] \\(image, part ${i + 1} of 4\\)$`));
+          expect(im.transformations).toEqual({ oversized_image: 'error' });
+        });
+        expect(requestDocuments(q)).toEqual([]);
+        // the stand-in takes the question from the last text block, not the labels of the images
+        expect(requestPrompt(q)).toMatch(/^Find each of these \d+ values? on the page shown in the images\./);
+        const said = withoutPages(q);
+        for (const x of numbersIn(said).filter((x) => !['1', '2', '3', '4'].includes(x))) expect(['652', '700', '4512.3', '4437.91', '74.39', '425.1', '318.75']).not.toContain(x);
+        expect(said).not.toMatch(/2026-09-30|September 30|v7-final|draft seven/);
+      }
+      const income = run.readings.find((x) => x.fieldId === 'fin.totalIncome@FY2026')!;
+      expect(income).toMatchObject({ outcome: 'not-found', attempts: 1 });
+      expect(run.cited[income.fieldId].mode).toBe('image');
+    });
+
+    it('checks what an image answer can show: one figure, in the words quoted, with a scale for an amount', () => {
+      const inr = { unit: 'INR' as const };
+      expect(checkImageAnswer(inr, { value: '4,512.30', unit: '₹ million', quote: 'Total income 4,512.30 3,918.64' })).toMatchObject({ verified: true, value: 4_512_300_000, scale: 1e6, printed: '4,512.30' });
+      expect(checkImageAnswer(inr, { value: '4,512.30', unit: '₹ million' }).verified).toBe(false);
+      expect(checkImageAnswer(inr, { value: '4,512.30', unit: '₹ million', quote: 'Total income 4,512.80' }).checks.find((c) => !c.ok)?.text).toBe('The figure 4,512.30 is not in the words quoted');
+      expect(checkImageAnswer(inr, { value: '4,512.30', unit: 'none', quote: 'Total income 4,512.30' }).checks.find((c) => !c.ok)?.text).toBe('The answer gives no scale for the amount');
+      expect(checkImageAnswer({ unit: 'INR_PER_SHARE' }, { value: '652 to 700', unit: '₹', quote: '₹ 652 TO ₹ 700' }).verified).toBe(false);
+      expect(checkImageAnswer({ unit: 'SHARES' }, { value: '96.35', unit: 'lakh Equity Shares', quote: 'up to 96.35 lakh Equity Shares' })).toMatchObject({ verified: true, value: 9_635_000 });
+      expect(checkImageAnswer(inr, { value: 'NOT FOUND', unit: 'none', quote: 'none' }).found).toBe(false);
+    });
+
+    it('confirms a single-source value the image reading agrees with, labelled as read from the page image', async () => {
+      const events = await recorded(IMG, eyes(), ['issue.priceBandHigh']);
+      const r = runCase(IMG, events);
+      expect(r.state.secondReadings['issue.priceBandHigh']).toMatchObject({ mode: 'image', outcome: 'read', quote: 'PRICE BAND: ₹ 652 TO ₹ 700 PER EQUITY SHARE', citation: { page: 1, locator: 'read from the page image' } });
+      expect(r.fields['issue.priceBandHigh']).toMatchObject({ status: 'validated', agreement: 'second-reading', secondReading: { effect: 'confirmed' } });
+      expect(r.fields['issue.priceBandHigh'].notes).toContain('A second reading by claude-opus-5-5 on 2026-10-16 (rhp.pdf p.1, page image) agrees: 700');
+    });
+
+    it('makes a disagreement a conflict only when a check passes with the AI’s value and fails with the engine’s', async () => {
+      expect(runCase(IMG).checks.find((c) => c.id === 'pl-income@FY2026')).toMatchObject({ status: 'pass', confirms: true });
+      const MIS = withValues(IMG, { 'fin.totalIncome@FY2026': 4_512_800_000 });
+      const events = await recorded(MIS, eyes(), ['fin.totalIncome@FY2026']);
+      const r = runCase(MIS, events);
+      const f = r.fields['fin.totalIncome@FY2026'];
+      expect(f).toMatchObject({ status: 'conflict', value: 4_512_800_000, secondReading: { effect: 'conflict', oneDigitApart: true } });
+      expect(f.conflict!.explanation).toMatch(/from the page image.*The check "Total income adds up \(.+\)" passes with the AI's value and fails with the engine's/);
+      expect(r.exceptions.find((e) => e.id === 'conflict:fin.totalIncome@FY2026')!.citations).toEqual([f.primary!.citation]);
+    });
+
+    it('counts nothing when the checks back the engine’s value: a note, no exception, no status change', async () => {
+      const events = await recorded(IMG, eyes({ total: '4,512.80' }), ['fin.totalIncome@FY2026']);
+      const r = runCase(IMG, events);
+      const f = r.fields['fin.totalIncome@FY2026'];
+      expect(f.status).toBe(runCase(IMG).fields[f.id].status);
+      expect(f.secondReading).toMatchObject({ result: 'disagrees', effect: 'backed' });
+      expect(f.notes!.some((n) => /not counted: the checks agree with the engine's value \(Total income adds up/.test(n))).toBe(true);
+      expect(r.exceptions.filter((e) => e.fieldId === f.id && e.status === 'open')).toEqual([]);
+    });
+
+    it('raises an exception, changes nothing and lets no check confirm a value when no equality tells the two apart', async () => {
+      // only the price band checks use the cap, and they never confirm a value
+      const events = await recorded(IMG, eyes({ cap: '790' }), ['issue.priceBandHigh']);
+      const r = runCase(IMG, events);
+      const cap = r.fields['issue.priceBandHigh'];
+      expect(cap).toMatchObject({ status: runCase(IMG).fields[cap.id].status, value: 700, secondReading: { effect: 'unconfirmed' } });
+      const ex = r.exceptions.find((e) => e.id === 'second-reading:issue.priceBandHigh')!;
+      expect(ex).toMatchObject({ type: 'second-reading-unconfirmed', severity: 'medium', status: 'open' });
+      expect(ex.detail).toContain('A second reading of the page image (rhp.pdf p.1) reads 790; the engine read 700; no check could confirm either value');
+      expect(ex.citations).toEqual([cap.primary!.citation]);
+      // and a check that passes with the value confirms it no more
+      const fields = structuredClone(runCase(IMG).fields);
+      for (const id of ['fin.totalIncome@FY2026', 'fin.revenue@FY2026', 'fin.otherIncome@FY2026']) fields[id].status = 'single-source';
+      const plain = structuredClone(fields);
+      runCrossChecks(plain, runCase(IMG).resolved.periods);
+      expect(plain['fin.totalIncome@FY2026'].status).toBe('validated');
+      fields['fin.totalIncome@FY2026'].secondReading = { ...cap.secondReading!, reading: { ...cap.secondReading!.reading, fieldId: 'fin.totalIncome@FY2026' } };
+      runCrossChecks(fields, runCase(IMG).resolved.periods);
+      expect(fields['fin.totalIncome@FY2026'].status).toBe('single-source');
+      expect(fields['fin.revenue@FY2026'].status).toBe('single-source');
+    });
+
+    it('weighs the disagreeing image readings of one page together', async () => {
+      // the engine misread both total income and revenue; read right together they add up again
+      const MIS2 = withValues(IMG, { 'fin.totalIncome@FY2026': 4_512_800_000, 'fin.revenue@FY2026': 4_437_990_000 });
+      const both = runCase(MIS2, await recorded(MIS2, eyes(), ['fin.totalIncome@FY2026', 'fin.revenue@FY2026']));
+      expect(both.fields['fin.totalIncome@FY2026'].secondReading?.effect).toBe('conflict');
+      expect(both.fields['fin.revenue@FY2026'].secondReading?.effect).toBe('conflict');
+      // one at a time, neither would add up with the other's misread figure
+      const one = runCase(MIS2, await recorded(MIS2, eyes(), ['fin.totalIncome@FY2026']));
+      expect(one.fields['fin.totalIncome@FY2026']).toMatchObject({ status: runCase(MIS2).fields['fin.totalIncome@FY2026'].status, secondReading: { effect: 'unconfirmed' } });
+    });
+
+    it('uses an image reading’s value only when a person accepts it, cited on the page and the words read from the image', async () => {
+      const MIS = withValues(IMG, { 'fin.totalIncome@FY2026': 4_512_800_000 });
+      const events = await recorded(MIS, eyes(), ['fin.totalIncome@FY2026']);
+      const f = runCase(MIS, events).fields['fin.totalIncome@FY2026'];
+      const use = useSecondReadingEvent(f, 'The page image prints 4,512.30', (c) => `${c.fileName} p.${c.page}`)!;
+      const used = [...events, makeEvent(events, use.type, ANALYST, use.fields)];
+      expect(runCase(MIS, used).fields[f.id].override!.citation).toMatchObject({ page: 3, locator: 'read from the page image', excerpt: 'Total income 4,512.30 3,918.64' });
     });
   });
 });

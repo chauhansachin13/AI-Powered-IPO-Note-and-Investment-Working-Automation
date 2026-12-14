@@ -155,10 +155,21 @@ export function requestDocuments(r: MockRequest): { title: string; text: string 
   return content.filter((c: { type: string }) => c.type === 'document').map((c: { title: string; source: { data: string } }) => ({ title: c.title, text: c.source.data }));
 }
 
-/** The final text instruction of a request. */
+/** The final text instruction of a request: its last text block (a request with page images names each image in a text block before it). */
 export function requestPrompt(r: MockRequest): string {
   const content = r.body.messages?.[0]?.content ?? [];
-  return content.filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text).join('\n');
+  const texts = content.filter((c: { type: string }) => c.type === 'text');
+  return texts.length ? (texts[texts.length - 1] as { text: string }).text : '';
+}
+
+/** The images of a request, each with the text block that names it, and the options it was sent with. */
+export function requestImages(r: MockRequest): { label: string | null; mediaType: string; data: string; transformations: Record<string, unknown> | null }[] {
+  const content: { type: string; text?: string; source?: { media_type: string; data: string }; transformations?: Record<string, unknown> }[] = r.body.messages?.[0]?.content ?? [];
+  return content.flatMap((c, i) => {
+    if (c.type !== 'image') return [];
+    const before = content[i - 1];
+    return [{ label: before?.type === 'text' ? before.text ?? null : null, mediaType: c.source?.media_type ?? '', data: c.source?.data ?? '', transformations: c.transformations ?? null }];
+  });
 }
 
 /**

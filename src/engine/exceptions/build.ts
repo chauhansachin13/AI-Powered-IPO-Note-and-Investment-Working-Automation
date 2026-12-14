@@ -216,6 +216,24 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         citations: f.candidates.filter((c) => ids.has(c.id)).slice(0, 4).map((c) => c.citation),
       });
     }
+    // a second reading of the page image that disagrees, with no check to tell the two values apart
+    if (f.secondReading?.effect === 'unconfirmed' && !ov) {
+      const rd = f.secondReading.reading;
+      push({
+        id: `second-reading:${f.id}`,
+        type: 'second-reading-unconfirmed',
+        severity: 'medium',
+        title: `Check this value against the page: ${label}`,
+        detail: sentences([
+          `A second reading of the page image (${rd.page.docId === f.primary?.citation.docId ? f.primary.citation.fileName : rd.page.docId} p.${rd.page.page}) reads ${fmtValue(rd.value, f.unit)}; the engine read ${fmtValue(f.value, f.unit)}; no check could confirm either value`,
+          ...(rd.quote ? [`The words next to the figure, as read from the image: "${rd.quote.replace(/\s+/g, ' ').trim().slice(0, 200)}"`] : []),
+          'Look at the page, then confirm or correct the value, or accept this exception with a reason',
+        ]),
+        fieldId: f.id,
+        // only the engine's readings: the AI's reading is not cited until a person accepts it
+        citations: cites(f),
+      });
+    }
     // low confidence
     // (a value that fails a cross-check gets the validation-failure exception below instead, and a
     // flagged value the implausible-value exception above)
@@ -423,4 +441,5 @@ export const EXCEPTION_TYPE_LABELS: Record<ExceptionRecord['type'], string> = {
   'ocr-set-aside': 'OCR reading set aside',
   'section-not-found': 'Section not found',
   'implausible-value': 'Implausible value',
+  'second-reading-unconfirmed': 'Second reading unconfirmed',
 };

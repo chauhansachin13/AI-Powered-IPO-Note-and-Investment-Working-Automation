@@ -466,8 +466,13 @@ export interface SecondReadingResult {
   /** null when the reading gave no value to compare (not found, or a failed check) */
   result: 'agrees' | 'fewer-digits' | 'disagrees' | null;
   oneDigitApart: boolean;
-  /** what it did: confirmed the value, added a note, made a conflict, or nothing */
-  effect: 'confirmed' | 'noted' | 'conflict' | 'none';
+  /**
+   * What it did: confirmed the value, added a note, made a conflict, or nothing. A disagreeing
+   * reading of a page image is weighed by the checks first: 'backed' when they agree with the
+   * engine's value (a note only), 'unconfirmed' when none tells the two apart (an exception, and no
+   * check may confirm the value).
+   */
+  effect: 'confirmed' | 'noted' | 'conflict' | 'backed' | 'unconfirmed' | 'none';
   /** one sentence for the field panel and the audit */
   text: string;
 }
@@ -610,7 +615,8 @@ export type ExceptionType =
   | 'source-not-approved'
   | 'ocr-set-aside'
   | 'section-not-found'
-  | 'implausible-value';
+  | 'implausible-value'
+  | 'second-reading-unconfirmed';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 

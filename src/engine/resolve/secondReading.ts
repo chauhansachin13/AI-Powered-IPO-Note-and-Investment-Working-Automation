@@ -6,7 +6,8 @@
 import type { Candidate, FieldRecord, FieldValue, SecondReading, SecondReadingResult, SourceDocument, Unit } from '../types';
 import { FIELD_MAP } from '../catalog/fields';
 import { aiReadable } from '../ai/corpus';
-import { fmtValue, oneDigitApart, valuesAgree } from './reconcile';
+import { type CasePeriods, fmtValue, oneDigitApart, valuesAgree } from './reconcile';
+import { type CrossCheckResult, runCrossChecks } from './crossChecks';
 /** "full": every eligible value (the default); "narrow": single-source, low-confidence and check-validated values only. */
 export type SecondSet = 'full' | 'narrow';
 
@@ -158,10 +159,17 @@ const clip = (s: string, n = 160) => {
  *   agreement never lifts it, as a low-confidence policy input keeps its rule conditional).
  * - Consistent with fewer digits: a note only.
  * - Disagrees: a conflict with the engine's value proposed and the AI value beside it, its page
- *   and quote named in the explanation only; nothing is applied until a person decides.
+ *   and quote named in the explanation only; nothing is applied until a person decides. A reading
+ *   of a page image (no passage to check it against) is weighed by the cross-checks first, with
+ *   every disagreeing image reading of its page put in at once, counting only the equalities that
+ *   may confirm a value: a conflict when such a check passes with the AI's value and fails with the
+ *   engine's (and no check fails with the AI's); a note only when such a check backs the engine's
+ *   value; otherwise 'unconfirmed': no status change, an exception, and no check may confirm it.
  * - No value (not found, a failed check): kept on the field for the record, nothing changes.
  */
-export function applySecondReadings(fields: Record<string, FieldRecord>, readings: Record<string, SecondReading>, docs: SourceDocument[], excludedDocIds: string[] = []): void {
+export function applySecondReadings(fields: Record<string, FieldRecord>, readings: Record<string, SecondReading>, docs: SourceDocument[], excludedDocIds: string[] = [], periods?: CasePeriods): void {
+  // disagreeing readings of page images, by page: weighed by the checks once the rest is applied
+  const pending = new Map<string, { f: FieldRecord; rd: SecondReading; doc: SourceDocument; by: string; read: string; oneDigitApart: boolean }[]>();
   for (const rd of Object.values(readings)) {
     const f = fields[rd.fieldId];
     if (!f || f.override) continue;
@@ -193,22 +201,73 @@ export function applySecondReadings(fields: Record<string, FieldRecord>, reading
       put({ reading: rd, result: 'fewer-digits', oneDigitApart: false, effect: 'noted', text: `${by} reads ${read}${rd.printed ? ` (printed "${rd.printed}")` : ''}, with fewer digits than the value in use: consistent with it, not a confirmation` });
       continue;
     }
-    const quote = rd.citation?.excerpt ?? rd.quote ?? null;
-    const what = `The engine read ${fmtValue(f.value, f.unit)} and a second AI reading of the same page${image ? ' (from the page image)' : ''} read ${read}${rd.printed ? ` (printed "${rd.printed}")` : ''}${quote ? `, quoting "${clip(quote)}"` : ''}${cmp.oneDigitApart ? '. The two are one digit apart' : ''}`;
-    const def = FIELD_MAP[f.fieldKey];
-    const p = f.primary!;
-    const cluster = f.candidates.filter((c) => c.id === p.id || (def && valuesAgree(def, p, c).agree));
-    f.status = 'conflict';
-    delete f.agreement;
-    f.conflict = {
-      values: [
-        { value: f.value, candidateIds: cluster.map((c) => c.id), sources: [...new Set(cluster.map(src))] },
-        { value: rd.value, candidateIds: [], sources: [`${doc.fileName} p.${rd.page.page} (AI reading${image ? ' of the page image' : ''}, not accepted)`] },
-      ],
-      proposedCandidateId: p.id,
-      material: true,
-      explanation: `${what}. The engine's value is proposed and not applied until a person decides.`,
-    };
+    // a page image gives no passage to check the figure against: the checks weigh it first, with
+    // every disagreeing image reading of the same page at once
+    if (image) {
+      const k = `${rd.page.docId}:${rd.page.page}`;
+      (pending.get(k) ?? pending.set(k, []).get(k)!).push({ f, rd, doc, by, read, oneDigitApart: cmp.oneDigitApart });
+      continue;
+    }
+    conflictWith(f, rd, doc, cmp.oneDigitApart, null);
     put({ reading: rd, result: 'disagrees', oneDigitApart: cmp.oneDigitApart, effect: 'conflict', text: `${by} disagrees: ${read}` });
   }
+
+  for (const group of pending.values()) {
+    // the checks with the engine's values, and with the AI's values put in their place together
+    // (a band misread on both sides is substituted as a pair)
+    const asRead = periods ? runCrossChecks(structuredClone(fields), periods) : [];
+    const swapped = structuredClone(fields);
+    for (const x of group) {
+      const r = swapped[x.f.id];
+      r.value = x.rd.value;
+      if (r.primary) r.primary = { ...r.primary, value: x.rd.value, precision: printedPrecision(x.rd.printed, x.rd.scale) ?? r.primary.precision, atFloor: undefined };
+    }
+    const withAi = periods ? runCrossChecks(swapped, periods) : [];
+    for (const x of group) {
+      const uses = (rs: CrossCheckResult[]) => rs.filter((c) => c.fieldIds.includes(x.f.id) && c.status !== 'skipped');
+      const before = new Map(uses(asRead).map((c) => [c.id, c.status]));
+      const after = uses(withAi);
+      const forAi = after.filter((c) => c.confirms && c.status === 'pass' && before.get(c.id) === 'fail');
+      const forEngine = after.filter((c) => c.confirms && c.status === 'fail' && before.get(c.id) === 'pass');
+      const labels = (cs: CrossCheckResult[]) => cs.map((c) => c.label).join('; ');
+      const f = x.f;
+      const put = (r: SecondReadingResult) => {
+        f.secondReading = r;
+        (f.notes ??= []).push(r.text);
+      };
+      if (forAi.length && !after.some((c) => c.status === 'fail')) {
+        conflictWith(f, x.rd, x.doc, x.oneDigitApart, `The check "${labels(forAi)}" passes with the AI's value and fails with the engine's`);
+        put({ reading: x.rd, result: 'disagrees', oneDigitApart: x.oneDigitApart, effect: 'conflict', text: `${x.by} disagrees: ${x.read}, and the checks agree with it (${labels(forAi)})` });
+      } else if (forEngine.length) {
+        put({ reading: x.rd, result: 'disagrees', oneDigitApart: x.oneDigitApart, effect: 'backed', text: `${x.by} reads ${x.read}; not counted: the checks agree with the engine's value (${labels(forEngine)})` });
+      } else {
+        put({ reading: x.rd, result: 'disagrees', oneDigitApart: x.oneDigitApart, effect: 'unconfirmed', text: `${x.by} reads ${x.read}; no check could confirm either value` });
+      }
+    }
+  }
+}
+
+/**
+ * Make a field a conflict between the engine's value (proposed, with the readings that agree with
+ * it) and a second reading's value (no reading of the engine, so nothing a person did not accept
+ * is cited). The AI's page and quote are named in the explanation only.
+ */
+function conflictWith(f: FieldRecord, rd: SecondReading, doc: SourceDocument, apart: boolean, arithmetic: string | null): void {
+  const image = rd.mode === 'image';
+  const quote = rd.citation?.excerpt ?? rd.quote ?? null;
+  const what = `The engine read ${fmtValue(f.value, f.unit)} and a second AI reading of the same page${image ? ' (from the page image)' : ''} read ${fmtValue(rd.value, f.unit)}${rd.printed ? ` (printed "${rd.printed}")` : ''}${quote ? `, quoting "${clip(quote)}"` : ''}${apart ? '. The two are one digit apart' : ''}${arithmetic ? `. ${arithmetic}` : ''}`;
+  const def = FIELD_MAP[f.fieldKey];
+  const p = f.primary!;
+  const cluster = f.candidates.filter((c) => c.id === p.id || (def && valuesAgree(def, p, c).agree));
+  f.status = 'conflict';
+  delete f.agreement;
+  f.conflict = {
+    values: [
+      { value: f.value, candidateIds: cluster.map((c) => c.id), sources: [...new Set(cluster.map(src))] },
+      { value: rd.value, candidateIds: [], sources: [`${doc.fileName} p.${rd.page.page} (AI reading${image ? ' of the page image' : ''}, not accepted)`] },
+    ],
+    proposedCandidateId: p.id,
+    material: true,
+    explanation: `${what}. The engine's value is proposed and not applied until a person decides.`,
+  };
 }

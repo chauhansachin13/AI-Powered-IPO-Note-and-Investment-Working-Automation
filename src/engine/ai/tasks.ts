@@ -114,9 +114,14 @@ export class CaseCorpus {
    * the analyst who adds it, and nothing an analyst typed goes to a model (CLAUDE.md rule 5); the
    * model reads a document's date from its pages.
    */
+  /** How a page is named to the model: its source key, the kind of document and the page (no title, version or date). */
+  title(docId: string, page: number): string {
+    const d = this.doc(docId);
+    return `${this.key(docId)} ${d ? DOC_TYPE_LABELS[d.docType] : 'Document'}, page ${page}`;
+  }
   private about(p: CorpusPage): { title: string; context?: string } {
     const d = this.doc(p.docId);
-    const title = `${this.key(p.docId)} ${d ? DOC_TYPE_LABELS[d.docType] : 'Document'}, page ${p.page}`;
+    const title = this.title(p.docId, p.page);
     const context = d ? `rank ${d.hierarchyRank} in the source hierarchy (1 is the most authoritative)` : undefined;
     return context ? { title, context } : { title };
   }
@@ -170,7 +175,7 @@ interface ReplyMeta {
   pages: PageHit[];
 }
 
-const meta = (reply: AiReply, hits: PageHit[]): ReplyMeta => ({ at: new Date().toISOString(), model: reply.model, fallback: reply.fallback, usage: reply.usage, pages: hits });
+export const meta = (reply: AiReply, hits: PageHit[]): ReplyMeta => ({ at: new Date().toISOString(), model: reply.model, fallback: reply.fallback, usage: reply.usage, pages: hits });
 
 const READER =
   'You help an analyst on the debt capital markets desk of an Indian bank read the public offer documents of an IPO: the red herring prospectus, exchange notices, the anchor allocation filing and newspaper advertisements. The relevant pages are attached as documents; each title names the source key, the kind of document and the page.';
@@ -326,7 +331,7 @@ function valueText(line: AnswerLine): string {
 }
 
 /** "665 to Rs. 700": the first figure of the text followed by another, so the text gives a range, not one value. */
-function rangeAt(text: string, first: string): string | null {
+export function rangeAt(text: string, first: string): string | null {
   const t = text.normalize('NFKC');
   const at = t.indexOf(first);
   if (at < 0) return null;
@@ -334,10 +339,10 @@ function rangeAt(text: string, first: string): string | null {
   return m ? m[0].trim() : null;
 }
 
-const NOT_FOUND = /^(not\s*found|not\s*stated|not\s*available|n\/?a|none)\b/i;
+export const NOT_FOUND = /^(not\s*found|not\s*stated|not\s*available|n\/?a|none)\b/i;
 
 /** The first figure of an answer as a number; brackets or a minus sign make it negative. */
-function numberIn(text: string): { n: number; raw: string } | null {
+export function numberIn(text: string): { n: number; raw: string } | null {
   const f = figuresIn(text)[0];
   if (!f) return null;
   const at = text.indexOf(f.raw);
@@ -367,6 +372,8 @@ export interface FindResult extends ReplyMeta {
   checks: FindCheck[];
   /** found, cited, every quote on its page, value in a quote, scale stated on the page */
   verified: boolean;
+  /** for a value read from a page image (no citations): the words the model says are printed next to the figure */
+  quote?: string | null;
 }
 
 const SCALE_WORD: Record<number, RegExp> = { 1e7: /crore/i, 1e6: /million/i, 1e5: /lakh|lac/i, 1e9: /billion/i };

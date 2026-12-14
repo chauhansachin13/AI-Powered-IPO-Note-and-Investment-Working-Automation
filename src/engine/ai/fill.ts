@@ -67,6 +67,8 @@ export interface GapRequest {
   fields: Asked[];
   pages: CorpusPage[];
   hits: PageHit[];
+  /** the input tokens of the page images the request sends, as estimated (a second reading of a scanned page) */
+  imageTokens?: number;
 }
 
 export interface PlanOptions {
@@ -207,9 +209,9 @@ export function costUsd(usage: { inputTokens: number; outputTokens: number }, pr
  * a reply may think up to its full output limit. The cost limit counts a request in flight at
  * reservedTokens, and the spend reported comes from the token counts of the replies.
  */
-export function estimateTokens(r: Pick<GapRequest, 'fields' | 'pages'>): { inputTokens: number; outputTokens: number } {
+export function estimateTokens(r: Pick<GapRequest, 'fields' | 'pages' | 'imageTokens'>): { inputTokens: number; outputTokens: number } {
   const chars = r.pages.reduce((a, p) => a + p.text.length + 120, 0) + 900 + r.fields.length * 260;
-  return { inputTokens: Math.ceil(chars / 3), outputTokens: 2000 + 400 * r.fields.length };
+  return { inputTokens: Math.ceil(chars / 3) + (r.imageTokens ?? 0), outputTokens: 2000 + 400 * r.fields.length };
 }
 
 /**
@@ -217,7 +219,7 @@ export function estimateTokens(r: Pick<GapRequest, 'fields' | 'pages'>): { input
  * full output it is sent with (MAX_OUTPUT_TOKENS, the model's thinking included), since a reply
  * may use all of it.
  */
-export function reservedTokens(r: Pick<GapRequest, 'fields' | 'pages'>): { inputTokens: number; outputTokens: number } {
+export function reservedTokens(r: Pick<GapRequest, 'fields' | 'pages' | 'imageTokens'>): { inputTokens: number; outputTokens: number } {
   return { inputTokens: estimateTokens(r).inputTokens, outputTokens: MAX_OUTPUT_TOKENS };
 }
 

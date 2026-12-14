@@ -11,16 +11,21 @@
 //              before and after the cited one in the same chapter
 //   compare    a checked answer is compared with the engine's value strictly (secondReadingCompare):
 //              two readings of the same page must give the same printed figure
+//   images     a value the engine read by OCR is read from the page image (2 x 2 tiles, each sent
+//              with oversized_image 'error', so a tile is never shrunk unseen), with the words
+//              printed next to the figure; there is no passage to check it against, so the
+//              pipeline weighs a disagreement by the cross-checks (applySecondReadings)
 //
 // Nothing here changes the case. The readings are recorded in an event, and the pipeline applies
 // them on every run against the value in use then.
 
-import type { Citation, FieldRecord, ReviewEvent, ReviewEventType, SecondReading, SourceDocument } from '../types';
+import type { Citation, FieldRecord, FieldValue, ReviewEvent, ReviewEventType, SecondReading, SourceDocument } from '../types';
 import { citedPage, type SecondCase, type SecondSet, secondFields } from '../resolve/secondReading';
 import { aiReadable, type CorpusPage } from './corpus';
-import type { AiCall } from './claude';
+import type { AiCall, AiContent } from './claude';
 import { type Asked, type FillOptions, type FillReading, type FillRun, type GapRequest, runReadings } from './fill';
-import type { CaseCorpus, PageHit } from './tasks';
+import { type CaseCorpus, type FindCheck, type FindResult, type PageHit, NOT_FOUND, answerLines, findItem, findValues, meta, numberIn, rangeAt } from './tasks';
+import { canonicalFigure, datesIn, figuresIn, moneyScale, parseDate } from './text';
 
 export * from '../resolve/secondReading';
 
@@ -69,7 +74,7 @@ export function planSecond(corpus: CaseCorpus, fields: FieldRecord[], o: { maxFi
   for (const g of byPage.values())
     for (let i = 0; i < g.fields.length; i += max) {
       const pages = g.mode === 'text' && g.page ? [g.page] : [];
-      requests.push({ attempt: 1, mode: g.mode, cited: g.cited, fields: g.fields.slice(i, i + max), pages, hits: [{ docId: g.cited.docId, page: g.cited.page, score: 0 }] });
+      requests.push({ attempt: 1, mode: g.mode, cited: g.cited, fields: g.fields.slice(i, i + max), pages, hits: [{ docId: g.cited.docId, page: g.cited.page, score: 0 }], ...(g.mode === 'image' ? { imageTokens: TILES * TILE_TOKENS } : {}) });
     }
   return { requests, noPages };
 }
@@ -108,6 +113,8 @@ export function planSecondRetry(corpus: CaseCorpus, again: Asked[], cited: Map<s
 
 export interface SecondOptions extends FillOptions {
   set?: SecondSet;
+  /** the page images of a scanned page, as tiles (the platform renders them); without it, values on scanned pages are not asked */
+  pageImages?: PageImages;
 }
 
 export interface SecondRun extends FillRun {
@@ -124,16 +131,20 @@ export async function readAgain(corpus: CaseCorpus, c: SecondCase, call: AiCall,
   const plan = planSecond(corpus, chosen, o);
   const cited = new Map<string, { docId: string; page: number; mode: 'text' | 'image' }>();
   for (const r of plan.requests) for (const f of r.fields) cited.set(f.id, { ...r.cited, mode: r.mode });
-  const text = plan.requests.filter((r) => r.mode === 'text');
-  const asked = chosen.map(blind).filter((f) => !cited.has(f.id) || cited.get(f.id)!.mode === 'text');
+  const images = o.pageImages ?? null;
+  const sent = plan.requests.filter((r) => r.mode === 'text' || images);
+  const asked = chosen.map(blind).filter((f) => !cited.has(f.id) || cited.get(f.id)!.mode === 'text' || images);
   const run = await runReadings(corpus, asked, call, o, {
-    first: () => ({ requests: text, noPages: plan.noPages }),
+    first: () => ({ requests: sent, noPages: plan.noPages }),
     retry: (again) => planSecondRetry(corpus, again, cited, o),
+    send: (r, c, signal) => ((r as SecondRequest).mode === 'image' ? readImage(corpus, r as SecondRequest, images!, c, signal) : findValues(corpus, r.pages, r.hits, r.fields, c, { signal })),
   });
-  const images: FillReading[] = chosen
-    .filter((f) => cited.get(f.id)?.mode === 'image')
-    .map((f) => ({ fieldId: f.id, outcome: 'not-asked', result: null, attempts: 0, answered: 0, pages: [], note: 'Cited on a page read by OCR: its image is not read in this run' }));
-  return { ...run, readings: [...run.readings, ...images], cited: Object.fromEntries(cited) };
+  const unread: FillReading[] = images
+    ? []
+    : chosen
+        .filter((f) => cited.get(f.id)?.mode === 'image')
+        .map((f) => ({ fieldId: f.id, outcome: 'not-asked', result: null, attempts: 0, answered: 0, pages: [], note: 'Cited on a page read by OCR: no page images in this run' }));
+  return { ...run, readings: [...run.readings, ...unread], cited: Object.fromEntries(cited) };
 }
 
 /** A reading as the case record keeps it, with the engine's value at the time (for the audit; never sent). */
@@ -141,11 +152,19 @@ export function toSecondReading(corpus: CaseCorpus, f: FieldRecord, rd: FillRead
   const r = rd.result;
   if (!r || rd.outcome === 'not-asked' || rd.outcome === 'error') return null;
   const src = r.sources.find((s) => s.found) ?? null;
-  const doc = src ? corpus.doc(src.docId) : undefined;
+  const doc = corpus.doc(src?.docId ?? at.docId);
+  const quote = r.quote?.replace(/\s+/g, ' ').trim().slice(0, 500) || null;
+  // a text reading cites its passage; an image reading its page and the words it says are printed next to the figure
   const citation: Citation | null =
-    src && doc && rd.outcome !== 'not-found'
-      ? { docId: src.docId, fileName: doc.fileName, docType: doc.docType, page: src.page, section: corpus.page(src.docId, src.page)?.section ?? null, excerpt: src.quote.replace(/\s+/g, ' ').trim().slice(0, 500), bbox: src.bbox ?? null }
-      : null;
+    rd.outcome === 'not-found' || !doc
+      ? null
+      : at.mode === 'image'
+        ? quote
+          ? { docId: at.docId, fileName: doc.fileName, docType: doc.docType, page: at.page, section: corpus.page(at.docId, at.page)?.section ?? null, excerpt: quote, bbox: null, locator: 'read from the page image' }
+          : null
+        : src
+          ? { docId: src.docId, fileName: doc.fileName, docType: doc.docType, page: src.page, section: corpus.page(src.docId, src.page)?.section ?? null, excerpt: src.quote.replace(/\s+/g, ' ').trim().slice(0, 500), bbox: src.bbox ?? null }
+          : null;
   return {
     fieldId: f.id,
     model: r.model ?? null,
@@ -159,6 +178,7 @@ export function toSecondReading(corpus: CaseCorpus, f: FieldRecord, rd: FillRead
     scale: r.scale,
     checks: r.checks,
     citation,
+    ...(at.mode === 'image' ? { quote } : {}),
     attempts: rd.answered,
     engineAtReading: { value: f.value, candidateId: f.primary?.id ?? null },
   };
@@ -227,4 +247,148 @@ export function useSecondReadingEvent(f: FieldRecord, reason: string, sourceLabe
       payload: { unit: f.unit, ai: { model: rd.model, task: 'second-reading', readingEventId: rd.eventId, batch: null, value: rd.value, citation, checks: rd.checks.length } },
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Page images
+// ---------------------------------------------------------------------------------------------
+
+/** One tile of a page image, base64-encoded. */
+export interface PageTile {
+  mediaType: 'image/jpeg' | 'image/png';
+  data: string;
+}
+
+/** The tiles of a page image, in reading order (left to right, top to bottom); the platform renders them. */
+export type PageImages = (docId: string, page: number) => Promise<PageTile[]>;
+
+/** Tiles a page is cut into (2 x 2), and the input tokens one is estimated at (a 2,600-pixel-wide page). */
+export const TILES = 4;
+export const TILE_TOKENS = 3500;
+/** The page is rendered as for OCR: 2,600 pixels wide, at a scale between 1 and 4. */
+export const IMAGE_WIDTH = 2600;
+export const imageScale = (pageWidthPt: number): number => Math.max(1, Math.min(4, IMAGE_WIDTH / pageWidthPt));
+
+/** The 2 x 2 tiles of an image, each overlapping its neighbours by `overlap` pixels, so a line cut at a tile's edge is whole in the next. */
+export function tileBoxes(width: number, height: number, overlap = 48): { x: number; y: number; w: number; h: number }[] {
+  const half = (n: number) => Math.ceil(n / 2);
+  const cols = [
+    [0, Math.min(width, half(width) + overlap)],
+    [Math.max(0, half(width) - overlap), width],
+  ];
+  const rows = [
+    [0, Math.min(height, half(height) + overlap)],
+    [Math.max(0, half(height) - overlap), height],
+  ];
+  return rows.flatMap(([y0, y1]) => cols.map(([x0, x1]) => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 })));
+}
+
+export const IMAGE_SYSTEM = `You help an analyst on the debt capital markets desk of an Indian bank read the public offer documents of an IPO. You are shown one page of such a document as an image, in parts that overlap; each part is named before it.
+
+You look for several values on the page and answer each one on its own, in a fixed numbered form. Copy every figure exactly as printed. Never calculate a value from other figures, and never take a figure for another period, entity or class of shares: if the page does not state a value asked for, its answer is NOT FOUND.`;
+
+export function imagePrompt(fields: Asked[]): string {
+  return [
+    `Find each of these ${fields.length} value${fields.length === 1 ? '' : 's'} on the page shown in the images.`,
+    '',
+    ...fields.map((f, i) => `${i + 1}. ${findItem(f)}`),
+    '',
+    'Answer every number of the list with exactly these three lines, in the order of the list, and write nothing else:',
+    'N. value: the value exactly as printed, or NOT FOUND',
+    'N. unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
+    'N. quote: the words printed on the same line as the figure, the figure included, exactly as printed',
+    '',
+    'N is the number of the value in the list, so the first three lines begin "1. value:", "1. unit:" and "1. quote:". After "value:" write only the value as printed ("1. value: <the figure as printed>"). If the page prints a range, give only the end that is asked for.',
+  ].join('\n');
+}
+
+/** The content of an image request: each tile after a line naming it (the page's source key, kind and page, no date), then the question. */
+export function imageContent(corpus: CaseCorpus, at: { docId: string; page: number }, tiles: PageTile[], fields: Asked[]): AiContent[] {
+  const title = corpus.title(at.docId, at.page);
+  return [
+    ...tiles.flatMap((t, i): AiContent[] => [
+      { type: 'text', text: `${title} (image, part ${i + 1} of ${tiles.length})` },
+      { type: 'image', source: { type: 'base64', media_type: t.mediaType, data: t.data }, transformations: { oversized_image: 'error' } },
+    ]),
+    { type: 'text', text: imagePrompt(fields) },
+  ];
+}
+
+const IMAGE_LINE = /^(\d{1,2})\s*[.):]?\s*(value|unit|quote)\b/;
+
+/** Read the values of one scanned page from its image. */
+export async function readImage(corpus: CaseCorpus, r: SecondRequest, images: PageImages, call: AiCall, signal?: AbortSignal): Promise<FindResult[]> {
+  const tiles = await images(r.cited.docId, r.cited.page);
+  if (!tiles.length) throw new Error(`No image of ${corpus.title(r.cited.docId, r.cited.page)}`);
+  const reply = await call({ system: IMAGE_SYSTEM, content: imageContent(corpus, r.cited, tiles, r.fields), signal });
+  const answered: { value?: string; unit?: string; quote?: string }[] = r.fields.map(() => ({}));
+  let last: (typeof answered)[number] | undefined;
+  for (const l of answerLines(reply)) {
+    const m = IMAGE_LINE.exec(l.name);
+    const part = (m?.[2] ?? /^(value|unit|quote)\b/.exec(l.name)?.[1]) as 'value' | 'unit' | 'quote' | undefined;
+    if (m) last = answered[+m[1] - 1];
+    else if (r.fields.length === 1 && part) last = answered[0];
+    if (!last || !part) continue;
+    if (last[part] === undefined) last[part] = l.value;
+  }
+  const base = meta(reply, r.hits);
+  return r.fields.map((f, i) => ({ ...base, fieldId: f.id, ...checkImageAnswer(f, answered[i]) }));
+}
+
+/**
+ * The checks an image answer can go through: one value (not a range), readable in the field's
+ * unit, with the words printed next to it given and holding the figure, and for an amount a scale
+ * stated. Nothing can be checked against the page itself; the pipeline weighs a disagreement by
+ * the cross-checks.
+ */
+export function checkImageAnswer(f: Pick<Asked, 'unit'>, a: { value?: string; unit?: string; quote?: string }): Omit<FindResult, keyof ReturnType<typeof meta> | 'fieldId'> {
+  const answer = { value: a.value ?? null, unit: a.unit ?? null, where: a.quote ?? null };
+  const quote = a.quote?.trim() || null;
+  const none = { answer, found: false, value: null, printed: null, scale: null, sources: [], checks: [], verified: false, quote };
+  const v = a.value?.trim() ?? '';
+  if (!v || NOT_FOUND.test(v)) return none;
+  const checks: FindCheck[] = [];
+  checks.push(quote ? { ok: true, text: 'The answer quotes the words printed next to the figure (read from the page image)' } : { ok: false, text: 'The answer quotes no words printed next to the figure' });
+  let value: FieldValue = null;
+  let printed: string | null = null;
+  let scale: number | null = null;
+  if (f.unit === 'DATE') {
+    const dates = datesIn(v);
+    printed = dates[0]?.raw ?? v;
+    const iso = dates.length > 1 ? null : dates[0]?.iso ?? parseDate(v);
+    if (dates.length > 1) checks.push({ ok: false, text: `The value line gives more than one date (${dates.map((d) => d.raw).join(', ')}), not one value` });
+    else if (!iso) checks.push({ ok: false, text: `"${v}" is not a date VeriIPO can read` });
+    else {
+      value = iso;
+      const inQuote = !!quote && datesIn(quote).some((d) => d.iso === iso);
+      checks.push(inQuote ? { ok: true, text: `The date ${printed} is in the words quoted` } : { ok: false, text: `The date ${printed} is not in the words quoted` });
+    }
+  } else if (f.unit === 'TEXT') {
+    value = v;
+    printed = v;
+  } else {
+    const num = numberIn(v);
+    const range = num ? rangeAt(v, num.raw) : null;
+    if (!num) checks.push({ ok: false, text: `"${v}" contains no figure` });
+    else if (range) {
+      printed = range;
+      checks.push({ ok: false, text: `The value line gives a range (${range}), not one value` });
+    } else {
+      printed = num.raw;
+      const inQuote = !!quote && figuresIn(quote).some((x) => x.canon === canonicalFigure(num.raw));
+      checks.push(inQuote ? { ok: true, text: `The figure ${num.raw} is in the words quoted` } : { ok: false, text: `The figure ${num.raw} is not in the words quoted` });
+      const stated = [a.unit, v].map((x) => moneyScale(x)).find((x): x is number => x !== null && (f.unit === 'INR' || x > 1)) ?? null;
+      if (f.unit === 'INR') {
+        if (stated === null) checks.push({ ok: false, text: 'The answer gives no scale for the amount' });
+        else checks.push({ ok: true, text: `Scale: ${stated === 1 ? '₹' : `₹ ${{ 1e5: 'lakh', 1e6: 'million', 1e7: 'crore', 1e9: 'billion' }[stated] ?? stated}`}, as read from the page image` });
+        scale = stated ?? 1;
+        value = Math.round(num.n * scale * 100) / 100;
+      } else if (f.unit === 'SHARES' || f.unit === 'COUNT') {
+        if (stated !== null) scale = stated;
+        value = Math.round(num.n * (stated ?? 1));
+      } else value = num.n;
+    }
+  }
+  const verified = checks.every((c) => c.ok) && value !== null;
+  return { answer, found: true, value, printed, scale, sources: [], checks, verified, quote };
 }

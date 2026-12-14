@@ -20,6 +20,8 @@ export interface CrossCheckResult {
   actual: number | null;
   tolerance: number | null;
   detail: string;
+  /** an equality that may confirm its figures (not a bound, not a check that never confirms): the kind a second reading's arithmetic gate counts */
+  confirms?: boolean;
 }
 
 /** A field's value, the precision it is disclosed to, and its figure at the floor price (the value itself unless it depends on the price). */
@@ -438,10 +440,11 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
         continue;
       }
     }
-    results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail });
+    results.push({ id: c.id, label: c.label, status: ok ? 'pass' : 'fail', fieldIds: c.fields, expected, actual, tolerance: tol, detail, ...(c.relation !== 'lte' && c.promotes !== false ? { confirms: true } : {}) });
     // a pass confirms nothing when the check cannot, or when one of its figures is flagged as
-    // implausible: figures that fit a doubtful one are not shown to be right by it
-    if (ok && c.promotes !== false && !recs.some((r) => r.flags?.length)) confirming.add(c.id);
+    // implausible, or carries a second reading of its page image that no check could settle:
+    // figures that fit a doubtful one are not shown to be right by it
+    if (ok && c.promotes !== false && !recs.some((r) => r.flags?.length || r.secondReading?.effect === 'unconfirmed')) confirming.add(c.id);
     const blamed = new Set(c.blames ?? c.fields);
     const pointsAt = c.fields.filter((id) => blamed.has(id)).map((id) => fieldLabel(id)).join(' and ');
     c.fields.forEach((id, i) => {
@@ -461,8 +464,9 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
     } else if (
       results.some((x) => x.status === 'pass' && confirming.has(x.id) && x.fieldIds.includes(id)) &&
       (r.status === 'single-source' || r.status === 'low-confidence') &&
-      // a value flagged as implausible waits for a person, whatever adds up with it
+      // a value flagged as implausible, or one a second reading disputes unsettled, waits for a person, whatever adds up with it
       !r.flags?.length &&
+      r.secondReading?.effect !== 'unconfirmed' &&
       // figures that add up say nothing about where they were read: a value read without its
       // chapter stays one to check (the note above still records the passed check)
       !r.primary?.chapterNotFound

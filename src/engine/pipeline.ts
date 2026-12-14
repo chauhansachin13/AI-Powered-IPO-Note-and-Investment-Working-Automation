@@ -112,7 +112,7 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   }
   // the blind second readings of single-source critical values, compared with the values of this
   // run: an agreement may confirm a value, a disagreement is a conflict for a person (WP4)
-  applySecondReadings(fields, state.secondReadings, docs, state.excludedDocIds);
+  applySecondReadings(fields, state.secondReadings, docs, state.excludedDocIds, resolved.periods);
   // values that rest only on doubtful readings: kept, marked low-confidence and raised for a
   // person, before the checks (a check never confirms them) and before the exposure is linked
   flagDoubtful(fields);
