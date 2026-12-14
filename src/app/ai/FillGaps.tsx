@@ -1,0 +1,374 @@
+// "Fill gaps with AI" for the whole case. One run looks for every value the readers left empty
+// (the critical ones, then the others the note uses) in the public pages, a few requests at a
+// time, and records what it read as one event. Nothing in the case changes with that: a reading
+// that passed every check is offered here as a suggestion ("AI reading, checked"), and becomes a
+// value only when a person accepts it, one at a time or all together with one recorded reason.
+// A reading that failed a check stays with the field's exception, with the model's answer shown.
+//
+// The run belongs to the case screen, not to this view, so moving to another view while it runs
+// does not lose it; leaving the case stops it.
+
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { AiReading, FieldRecord } from '../../engine/types';
+import { AiError } from '../../engine/ai/claude';
+import { PRICES, type FillProgress, acceptanceEvents, costUsd, estimateTokens, fillGaps, gapFields, hasCheckedReading, planRequests, readingsEvent } from '../../engine/ai/fill';
+import { periodLabel } from '../../engine/catalog/periods';
+import { citeLabel } from '../../engine/output/noteModel';
+import { Chip, Cite, Row, showValue, useKeys } from '../ui';
+import { useWs } from '../workspace';
+import { loadCorpus } from './corpus';
+import { aiCall, aiReady, modelName, useAiPrefs } from './settings';
+import { AiConnectionModal } from './ui';
+
+interface FillState {
+  running: boolean;
+  progress: FillProgress | null;
+  error: string | null;
+  /** what the last run of this screen left, in one line */
+  done: string | null;
+}
+
+interface FillApi extends FillState {
+  start: (o: { costLimitUsd: number | null; parallel: number }) => Promise<void>;
+  stop: () => void;
+}
+
+const Ctx = createContext<FillApi | null>(null);
+
+export function FillGapsProvider({ children }: { children: ReactNode }) {
+  const ws = useWs();
+  const prefs = useAiPrefs();
+  // the run ends long after it starts: what it records goes through the workspace as it is then
+  const latest = useRef(ws);
+  latest.current = ws;
+  const [state, setState] = useState<FillState>({ running: false, progress: null, error: null, done: null });
+  const abort = useRef<AbortController | null>(null);
+  const caseId = ws.data.caseId;
+
+  useEffect(
+    () => () => {
+      abort.current?.abort();
+    },
+    [caseId],
+  );
+
+  const start = useCallback<FillApi['start']>(
+    async (o) => {
+      if (abort.current) return;
+      const ctl = new AbortController();
+      abort.current = ctl;
+      setState({ running: true, progress: null, error: null, done: null });
+      try {
+        const w = latest.current;
+        const corpus = await loadCorpus(w.data, w.latest.docs, w.latest.state.excludedDocIds);
+        const price = PRICES[prefs.model] ?? null;
+        const run = await fillGaps(corpus, w.latest, aiCall(prefs), {
+          // a value whose checked reading still waits for a person is not asked again
+          fields: gapFields(w.latest).filter((f) => !hasCheckedReading(f)),
+          parallel: o.parallel,
+          price,
+          costLimitUsd: price ? o.costLimitUsd : null,
+          signal: ctl.signal,
+          onProgress: (p) => setState((s) => ({ ...s, progress: p })),
+        });
+        // what was read is recorded even when the run was stopped: those requests were paid for
+        const now = latest.current;
+        const ev = readingsEvent(corpus, now.latest, run, now.data.caseId);
+        const n = (ev.fields.payload?.readings as unknown[] | undefined)?.length ?? 0;
+        if (n) await now.recordMany([ev]);
+        const p = run.progress;
+        const stopped = p.stopped === 'cost-limit' ? ' The cost limit was reached before every value was asked.' : p.stopped === 'stopped' ? ' The run was stopped before every value was asked.' : '';
+        setState({
+          running: false,
+          progress: p,
+          error: p.stopped === 'error' ? (p.message ?? 'The run stopped on an error.') : null,
+          done: `${p.checked} read and checked, ${p.failedCheck} failed a check, ${p.notFound} not found, of ${p.fields} values asked for.${stopped}`,
+        });
+      } catch (e) {
+        setState((s) => ({ ...s, running: false, error: e instanceof AiError || e instanceof Error ? e.message : String(e) }));
+      } finally {
+        abort.current = null;
+      }
+    },
+    [prefs],
+  );
+  const stop = useCallback(() => abort.current?.abort(), []);
+  const api = useMemo(() => ({ ...state, start, stop }), [state, start, stop]);
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+
+function useFill(): FillApi {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('No gap-filling run in this screen');
+  return v;
+}
+
+const usd = (x: number) => `US$${x.toFixed(2)}`;
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const name = (f: FieldRecord) => `${f.label}${f.period ? ` (${periodLabel(f.period)})` : ''}`;
+
+/** The panel above the list of fields: the run, its progress, and the checked readings that wait for a person. */
+export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void }) {
+  const { latest, result, can, recordMany, data, readOnly } = useWs();
+  const prefs = useAiPrefs();
+  const keys = useKeys();
+  const fill = useFill();
+  const [limit, setLimit] = useState('5');
+  const [parallel, setParallel] = useState('4');
+  const [setup, setSetup] = useState(false);
+  const [plan, setPlan] = useState<{ requests: number; pages: number; usd: number | null } | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(true);
+
+  const gaps = useMemo(() => gapFields(latest), [latest]);
+  const critical = gaps.filter((f) => f.mandatory === 'critical').length;
+  const waiting = useMemo(() => Object.values(result.fields).filter(hasCheckedReading), [result]);
+  const failed = useMemo(() => Object.values(result.fields).filter((f) => f.status === 'missing' && f.aiReading?.outcome === 'failed-check'), [result]);
+  const price = PRICES[prefs.model] ?? null;
+  const canRun = can('ai-readings-recorded');
+  const canAccept = can('analyst-input');
+  const limitUsd = Number(limit);
+  const limitOk = !price || (Number.isFinite(limitUsd) && limitUsd > 0);
+  const parallelN = Math.min(8, Math.max(1, Math.round(Number(parallel)) || 4));
+
+  // the plan is worked out from the page text, which is loaded only when someone asks for it
+  const showPlan = async () => {
+    setPlanning(true);
+    try {
+      const corpus = await loadCorpus(data, latest.docs, latest.state.excludedDocIds);
+      const first = planRequests(corpus, gaps, latest.fields).requests;
+      const est = price ? first.reduce((a, q) => a + (costUsd(estimateTokens(q), price) ?? 0), 0) : null;
+      setPlan({ requests: first.length, pages: first.reduce((a, q) => a + q.pages.length, 0), usd: est });
+    } catch {
+      setPlan(null);
+    } finally {
+      setPlanning(false);
+    }
+  };
+
+  const accept = async (fields: FieldRecord[]) => {
+    if (!fields.length || reason.trim().length < 5) return;
+    setBusy(true);
+    try {
+      const batch = fields.length > 1 ? `b-${Date.now().toString(36)}` : null;
+      const title = (docId: string, fileName: string) => result.docs.find((d) => d.docId === docId)?.title ?? fileName;
+      await recordMany(acceptanceEvents(fields, reason.trim(), (c) => `${citeLabel(c, keys)} (${title(c.docId, c.fileName)})`, batch));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const p = fill.progress;
+  if (!gaps.length && !waiting.length && !failed.length && !fill.running && !fill.done) return null;
+
+  return (
+    <section className="panel fill-gaps" aria-label="Fill gaps with AI">
+      <div className="fill-head">
+        <div>
+          <h3>Fill gaps with AI</h3>
+          <p className="muted small">
+            {gaps.length
+              ? `${gaps.length} value${gaps.length === 1 ? ' is' : 's are'} missing (${critical} critical, ${gaps.length - critical} other${gaps.length - critical === 1 ? '' : 's'} the note uses). The language model looks for them in the public pages only. Each answer is checked against the page, and nothing is used until a person accepts it.`
+              : 'No value the note uses is missing.'}
+          </p>
+        </div>
+        <button type="button" className="btn-plain" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {open && (
+        <>
+          {gaps.length > 0 && canRun && !readOnly && (
+            <div className="fill-run">
+              <label className="small">
+                Cost limit (US$)
+                <input className="num" inputMode="decimal" value={limit} disabled={fill.running || !price} onChange={(e) => setLimit(e.target.value)} aria-label="Cost limit in US dollars" />
+              </label>
+              <label className="small">
+                Requests at one time
+                <input className="num" inputMode="numeric" value={parallel} disabled={fill.running} onChange={(e) => setParallel(e.target.value)} aria-label="Requests at one time" />
+              </label>
+              {!fill.running ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!limitOk}
+                  onClick={() => {
+                    if (!aiReady(prefs)) setSetup(true);
+                    else void fill.start({ costLimitUsd: price ? limitUsd : null, parallel: parallelN });
+                  }}
+                >
+                  Fill gaps with AI
+                </button>
+              ) : (
+                <button type="button" className="btn" onClick={fill.stop}>
+                  Stop
+                </button>
+              )}
+              {!fill.running && (
+                <button type="button" className="btn-small" disabled={planning} onClick={showPlan}>
+                  {planning ? 'Working out the plan...' : 'Show the plan first'}
+                </button>
+              )}
+              <span className="muted small">
+                {modelName(prefs.model)}
+                {price ? '' : ': the price of this model is not known here, so the cost is not shown and no cost limit applies'}
+              </span>
+            </div>
+          )}
+          {plan && !fill.running && (
+            <p className="small">
+              Plan: {plan.requests} request{plan.requests === 1 ? '' : 's'} carrying {plan.pages} pages{plan.usd !== null ? `, about ${usd(plan.usd)} at list prices` : ''}. A value that is not found, or whose answer fails a check, is asked once more with the pages of its whole chapter, which can
+              about double this.
+            </p>
+          )}
+          {(fill.running || p) && (
+            <div className="fill-progress" role="status" aria-live="polite">
+              <div className="bar" aria-hidden="true">
+                <span style={{ width: `${p && p.requestsPlanned ? Math.round((p.requestsDone / p.requestsPlanned) * 100) : 0}%` }} />
+              </div>
+              <div className="small">
+                {fill.running ? (p ? `Request ${Math.min(p.requestsDone + 1, p.requestsPlanned)} of ${p.requestsPlanned}` : 'Reading the page text...') : 'Finished'}
+                {p && (
+                  <>
+                    {' '}
+                    · {p.checked} checked · {p.failedCheck} failed a check · {p.notFound} not found · {clock(p.elapsedMs)}
+                    {p.costUsd !== null ? ` · ${usd(p.costUsd)}${price && limitOk ? ` of ${usd(limitUsd)}` : ''}` : ` · ${(p.inputTokens + p.outputTokens).toLocaleString('en-IN')} tokens`}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          {fill.done && !fill.running && <p className="small">{fill.done}</p>}
+          {fill.error && <p className="error small">{fill.error}</p>}
+
+          {waiting.length > 0 && (
+            <div className="fill-waiting">
+              <h4>
+                AI readings, checked ({waiting.length}) <span className="muted small">suggestions: not used until accepted</span>
+              </h4>
+              {canAccept && !readOnly && (
+                <Row label="Reason" hint="Recorded with your name on every reading you accept here.">
+                  <div className="inline">
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Read against the cited page; the figure and the period match" />
+                    <button type="button" className="btn btn-primary" disabled={busy || reason.trim().length < 5} onClick={() => accept(waiting)}>
+                      Accept all {waiting.length}
+                    </button>
+                  </div>
+                </Row>
+              )}
+              <div className="table-scroll">
+                <table className="grid small">
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Value read</th>
+                      <th>Page</th>
+                      <th>Quoted passage</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {waiting.map((f) => {
+                      const rd = f.aiReading as AiReading;
+                      return (
+                        <tr key={f.id}>
+                          <td>
+                            <button type="button" className="link" onClick={() => onOpen(f.id)}>
+                              {name(f)}
+                            </button>
+                            {f.mandatory === 'critical' && (
+                              <>
+                                {' '}
+                                <Chip tone="bad">critical</Chip>
+                              </>
+                            )}
+                          </td>
+                          <td className="val">{showValue(rd.value, f.unit)}</td>
+                          <td>{rd.citation && <Cite c={rd.citation} />}</td>
+                          <td className="excerpt">{rd.citation?.excerpt}</td>
+                          <td>
+                            {canAccept && !readOnly && (
+                              <button type="button" className="btn-small" disabled={busy || reason.trim().length < 5} title={reason.trim().length < 5 ? 'Write the reason first' : undefined} onClick={() => accept([f])}>
+                                Accept
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {failed.length > 0 && (
+            <p className="small">
+              {failed.length} reading{failed.length === 1 ? '' : 's'} failed a check and {failed.length === 1 ? 'is' : 'are'} not offered:{' '}
+              {failed.slice(0, 8).map((f, i) => (
+                <span key={f.id}>
+                  {i > 0 && ', '}
+                  <button type="button" className="link" onClick={() => onOpen(f.id)}>
+                    {name(f)}
+                  </button>
+                </span>
+              ))}
+              {failed.length > 8 ? `, and ${failed.length - 8} more` : ''}. Each stays an exception with the model's answer shown.
+            </p>
+          )}
+        </>
+      )}
+      {setup && <AiConnectionModal onClose={() => setSetup(false)} />}
+    </section>
+  );
+}
+
+/** What the model read for one field, in the field's drawer. */
+export function AiReadingBox({ f, onRecord }: { f: FieldRecord; onRecord: (() => void) | null }) {
+  const rd = f.aiReading;
+  if (!rd || f.status !== 'missing') return null;
+  const failed = rd.checks.filter((c) => !c.ok);
+  return (
+    <div className={`box ${rd.outcome === 'checked' ? 'box-ok' : rd.outcome === 'failed-check' ? 'box-warn' : ''} small`}>
+      {rd.outcome === 'checked' ? (
+        <>
+          <strong>AI reading, checked: {showValue(rd.value, f.unit)}</strong> {rd.citation && <Cite c={rd.citation} />}
+          <div className="excerpt">{rd.citation?.excerpt}</div>
+          <ul className="checks">
+            {rd.checks.map((c, i) => (
+              <li key={i}>
+                <Chip tone="ok">pass</Chip> {c.text}
+              </li>
+            ))}
+          </ul>
+          <div className="muted">A suggestion by {modelName(rd.model ?? '')}: it is not used until a person accepts it.</div>
+          {onRecord && (
+            <button type="button" className="btn btn-primary" onClick={onRecord}>
+              Review and record
+            </button>
+          )}
+        </>
+      ) : rd.outcome === 'failed-check' ? (
+        <>
+          <strong>An AI reading failed a check and is not offered.</strong> The model's answer: {rd.answer.value ?? 'none'}
+          {rd.answer.unit && !/^none$/i.test(rd.answer.unit) ? ` ${rd.answer.unit}` : ''} {rd.citation && <Cite c={rd.citation} />}
+          {rd.answer.where && <div className="muted">{rd.answer.where}</div>}
+          <ul className="checks">
+            {failed.map((c, i) => (
+              <li key={i}>
+                <Chip tone="bad">fail</Chip> {c.text}
+              </li>
+            ))}
+          </ul>
+          <div>Read the page, and enter the value by hand if it is right.</div>
+        </>
+      ) : (
+        <>
+          <strong>Not found by the AI search</strong> in the {rd.pages.length} public page{rd.pages.length === 1 ? '' : 's'} it read{rd.attempts > 1 ? ', asked twice' : ''}. The documents may not state this value.
+        </>
+      )}
+    </div>
+  );
+}

@@ -30,6 +30,7 @@ const TYPE_LABEL: Record<ReviewEvent['type'], string> = {
   'outputs-generated': 'Outputs generated',
   export: 'Export',
   'narrative-edited': 'Narrative edited',
+  'ai-readings-recorded': 'AI readings recorded',
 };
 
 function short(v: unknown): string {

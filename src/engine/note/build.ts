@@ -75,7 +75,11 @@ function factItem(r: FieldRecord): NoteItem {
     label: isAnalyst ? 'analyst-input' : 'extracted-fact',
     text: `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}: ${value}${r.status === 'conflict' ? ' [proposed, not confirmed]' : ''}`,
     refs: [r.id],
-    citations: isAnalyst && r.override ? [{ docId: 'review', fileName: `Reviewer input by ${r.override.by}`, docType: 'OTHER', page: null, excerpt: `${r.override.reason}${r.override.source ? ` (source: ${r.override.source})` : ''}` }] : citationsOf(r),
+    // a value accepted from a checked AI reading cites the page it was read from, then the person who accepted it
+    citations:
+      isAnalyst && r.override
+        ? [...(r.override.citation ? [r.override.citation] : []), { docId: 'review', fileName: `Reviewer input by ${r.override.by}`, docType: 'OTHER', page: null, excerpt: `${r.override.reason}${r.override.source ? ` (source: ${r.override.source})` : ''}` }]
+        : citationsOf(r),
     status,
     parts: { name: `${r.label}${r.period ? ` (${periodLabel(r.period)})` : ''}`, value: `${value}${r.status === 'conflict' ? ' [proposed, not confirmed]' : ''}` },
   };

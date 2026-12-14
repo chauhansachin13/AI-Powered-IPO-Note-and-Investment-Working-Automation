@@ -1,18 +1,27 @@
 // The pages the language model may read: the parsed text of every page of the case's PUBLIC
 // documents. Internal, confidential and restricted files (the Investment Policy, the exposure
 // summary) are never part of it, so they are never sent to a model. Each line keeps its box in
-// PDF points, so a passage the model quotes can be outlined in the page viewer.
+// PDF points, so a passage the model quotes can be outlined in the page viewer, and the place of
+// each of its cells, so that the column a quoted figure stands in can be found again.
 
-import type { Confidentiality, ParsedDocument, SourceDocument } from '../types';
+import type { Confidentiality, Line, ParsedDocument, SourceDocument } from '../types';
 import type { Span } from './text';
 
 export const PAGES_FORMAT = 'veriipo-pages/1';
 
-/** One page: number, text (lines joined with newlines, as parsed) and per-line boxes [x0, baseline y, x1, height]. */
+/**
+ * One page: number, text (lines joined with newlines, as parsed) and per-line boxes [x0, baseline
+ * y, x1, height]. Page files written since the period check also keep, per line, the cells as
+ * [x0, x1, length of the cell's text] one after the other (a line's text is its cells joined by a
+ * single space), the page width and the chapter the page belongs to.
+ */
 export interface PageRecord {
   p: number;
   t: string;
   b: number[][] | null;
+  c?: number[][] | null;
+  w?: number;
+  s?: string | null;
 }
 
 /** The page file of a case (public/cases/<slug>/pages.json, or IndexedDB for cases made in the browser). */
@@ -26,6 +35,11 @@ export interface CorpusPage {
   page: number;
   text: string;
   boxes: number[][] | null;
+  /** per line, its cells as [x0, x1, text length] triples; absent in page files written before the period check */
+  cells?: number[][] | null;
+  width?: number;
+  /** the chapter of the document the page belongs to, by the document's chapter map */
+  section?: string | null;
 }
 
 /** Only these documents are ever sent to a language model. */
@@ -40,12 +54,22 @@ export function compactPages(parsed: ParsedDocument): PageRecord[] {
   const out: PageRecord[] = [];
   for (const pg of parsed.pages) {
     if (!pg.text.trim()) continue;
-    const aligned = pg.text.split('\n').length === pg.lines.length;
-    out.push({
+    const textLines = pg.text.split('\n');
+    const aligned = textLines.length === pg.lines.length;
+    // the cells are kept only where they give the line's text back exactly
+    const celled = aligned && pg.lines.every((l, i) => Array.isArray(l.cells) && l.cells.map((c) => c.text).join(' ') === textLines[i]);
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+    const rec: PageRecord = {
       p: pg.pageNo,
       t: pg.text,
-      b: aligned ? pg.lines.map((l) => [Math.floor(l.x0), Math.round(l.y * 10) / 10, Math.ceil(l.x1), Math.ceil(l.h * 10) / 10]) : null,
-    });
+      b: aligned ? pg.lines.map((l) => [Math.floor(l.x0), r1(l.y), Math.ceil(l.x1), Math.ceil(l.h * 10) / 10]) : null,
+    };
+    if (celled) {
+      rec.c = pg.lines.map((l) => l.cells.flatMap((c) => [r1(c.x0), r1(c.x1), c.text.length]));
+      rec.w = Math.round(pg.width);
+    }
+    if (pg.section) rec.s = pg.section;
+    out.push(rec);
   }
   return out;
 }
@@ -68,7 +92,33 @@ export function buildCorpus(file: PagesFile | null, docs: SourceDocument[], excl
   const out: CorpusPage[] = [];
   for (const d of docs) {
     if (!aiReadable(d) || excludedDocIds.includes(d.docId)) continue;
-    for (const r of file.docs[d.docId] ?? []) out.push({ docId: d.docId, page: r.p, text: r.t, boxes: r.b });
+    for (const r of file.docs[d.docId] ?? []) out.push({ docId: d.docId, page: r.p, text: r.t, boxes: r.b, cells: r.c ?? null, width: r.w, section: r.s ?? null });
+  }
+  return out;
+}
+
+/**
+ * The lines of a page with their cells, as the table reader takes them, rebuilt from the page
+ * record. Null where the record does not keep the cells (an older page file, or a page whose text
+ * is not its lines).
+ */
+export function linesOf(page: CorpusPage): Line[] | null {
+  if (!page.boxes || !page.cells) return null;
+  const texts = page.text.split('\n');
+  if (texts.length !== page.boxes.length || texts.length !== page.cells.length) return null;
+  const out: Line[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    const [x0, y, x1, h] = page.boxes[i];
+    const flat = page.cells[i];
+    const cells: Line['cells'] = [];
+    let at = 0;
+    for (let k = 0; k + 2 < flat.length; k += 3) {
+      const len = flat[k + 2];
+      cells.push({ text: texts[i].slice(at, at + len), x0: flat[k], x1: flat[k + 1], y, h });
+      at += len + 1;
+    }
+    if (at - 1 !== texts[i].length && !(cells.length === 0 && !texts[i].length)) return null;
+    out.push({ y, x0, x1, h, text: texts[i], cells });
   }
   return out;
 }

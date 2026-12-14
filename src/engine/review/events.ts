@@ -3,7 +3,7 @@
 // append-only event, and the state is rebuilt by replaying events. Sources are immutable and
 // identified by checksum, so regenerating outputs never overwrites a source.
 
-import type { CaseParameters, FieldValue, Override, ReviewEvent, ReviewEventType, Role, User } from '../types';
+import type { AiReading, CaseParameters, Citation, FieldValue, Override, ReviewEvent, ReviewEventType, Role, User } from '../types';
 
 export const DEMO_USERS: User[] = [
   { id: 'u-priya', name: 'Priya Sharma', role: 'analyst' },
@@ -15,8 +15,8 @@ export const DEMO_USERS: User[] = [
 
 /** What each role may do. Viewers and auditors are read-only. */
 export const PERMISSIONS: Record<Role, ReviewEventType[]> = {
-  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted'],
-  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run'],
+  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted'],
+  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run'],
   approver: ['note-approved', 'note-returned', 'comment-added', 'export', 'outputs-generated'],
   auditor: ['export'],
   viewer: [],
@@ -35,6 +35,23 @@ export function canAccept(role: Role | 'system', severity: string): boolean {
   return severity !== 'critical' || role === 'reviewer';
 }
 
+/**
+ * A checked AI reading whose value a person accepted and a reviewer then removed by reopening it.
+ * It is kept for the record and never offered again; a later checked reading of the same value is
+ * kept here too, with the same decision, and is not offered either.
+ */
+export interface DeclinedReading {
+  reading: AiReading;
+  /** who accepted the value, and when; null for a later reading of a value already turned down */
+  acceptedBy: string | null;
+  acceptedAt: string | null;
+  /** the reviewer who turned it down, when and why: the reopening event */
+  by: string;
+  at: string;
+  reason: string;
+  eventId: string;
+}
+
 export interface CaseState {
   params: CaseParameters;
   overrides: Record<string, Override>;
@@ -47,6 +64,10 @@ export interface CaseState {
   narrative: Record<string, { text: string; by: string; at: string; eventId: string; ai?: string | null }>;
   comments: { id: string; target: string | null; text: string; by: string; at: string }[];
   ruleNotes: Record<string, string>;
+  /** the latest reading of the language model per field ("Fill gaps with AI"): suggestions, never values in use; a later answer that is not checked does not replace a checked one */
+  aiReadings: Record<string, AiReading>;
+  /** per field, the readings turned down on reopening (DeclinedReading), oldest first */
+  declinedReadings: Record<string, DeclinedReading[]>;
   note: { status: 'draft' | 'submitted' | 'approved' | 'returned'; by?: string; at?: string; comment?: string | null; version?: number };
   /** case version at which each input last changed, so an approval given earlier can be shown as out of date */
   changes: { fields: Record<string, number>; params: number; docs: number; narrative: Record<string, number> };
@@ -65,6 +86,8 @@ export function initialState(params: CaseParameters): CaseState {
     narrative: {},
     comments: [],
     ruleNotes: {},
+    aiReadings: {},
+    declinedReadings: {},
     note: { status: 'draft' },
     changes: { fields: {}, params: 0, docs: 0, narrative: {} },
     version: 0,
@@ -76,6 +99,12 @@ export function replay(params: CaseParameters, events: ReviewEvent[]): CaseState
   const s = initialState(params);
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) apply(s, e);
   return s;
+}
+
+/** The same value: numbers to within rounding, anything else as written. */
+function sameValue(a: FieldValue, b: FieldValue): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 const CHANGES: ReviewEventType[] = ['field-corrected', 'conflict-resolved', 'analyst-input', 'exception-reopened', 'parameter-changed', 'document-removed', 'snapshot-approved', 'snapshot-rejected', 'narrative-edited'];
@@ -110,8 +139,38 @@ function apply(s: CaseState, e: ReviewEvent): void {
         at: e.at,
       };
       break;
-    case 'analyst-input':
-      s.overrides[tid] = { eventId: e.id, kind: 'analyst-input', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at };
+    case 'analyst-input': {
+      const ov: Override = { eventId: e.id, kind: 'analyst-input', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at };
+      const ai = e.payload?.ai as { model?: string | null; task?: string; readingEventId?: string | null; batch?: string | null; value?: FieldValue; citation?: Citation | null } | undefined;
+      // Only the acceptance of a reading recorded by "Fill gaps with AI" marks the value as an AI
+      // reading: it carries the value that was checked and its page. A value found with the
+      // one-field search carries neither, and stays the person's own input. So a marked value
+      // without a citation is always one the person changed before recording it.
+      if (ai && ai.task === 'fill-gaps' && ai.value !== undefined && ai.value !== null && ai.citation) {
+        ov.ai = { model: ai.model ?? null, readingEventId: ai.readingEventId ?? null, batch: ai.batch ?? null };
+        // the page is cited only for the value that was checked against it: a value changed before it was recorded is the person's own
+        if (ai.value === ov.value) ov.citation = ai.citation;
+      }
+      s.overrides[tid] = ov;
+      break;
+    }
+    case 'ai-readings-recorded':
+      for (const r of (e.payload?.readings as Omit<AiReading, 'eventId' | 'at'>[] | undefined) ?? []) {
+        if (!r || typeof r.fieldId !== 'string') continue;
+        const rd: AiReading = { ...r, eventId: e.id, at: e.at };
+        const prev = s.aiReadings[r.fieldId];
+        // a later answer that is not checked never replaces a checked reading, while the page it cites is still in the case
+        const prevDoc = prev?.citation?.docId;
+        if (prev?.outcome === 'checked' && rd.outcome !== 'checked' && !(prevDoc && (s.excludedDocIds.includes(prevDoc) || s.removedDocIds.includes(prevDoc)))) continue;
+        // a checked reading of a value a reviewer turned down is kept with that decision, and never offered
+        const down = rd.outcome === 'checked' ? (s.declinedReadings[r.fieldId] ?? []).find((d) => sameValue(d.reading.value, rd.value)) : undefined;
+        if (down) {
+          s.declinedReadings[r.fieldId].push({ ...down, reading: rd, acceptedBy: null, acceptedAt: null });
+          if (prev && prev.outcome !== 'checked') delete s.aiReadings[r.fieldId];
+          continue;
+        }
+        s.aiReadings[r.fieldId] = rd;
+      }
       break;
     case 'snapshot-approved':
       s.approvals[tid] = { status: 'approved', by, at: e.at, note: e.reason };
@@ -125,10 +184,21 @@ function apply(s: CaseState, e: ReviewEvent): void {
     case 'exception-accepted':
       s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id };
       break;
-    case 'exception-reopened':
+    case 'exception-reopened': {
       delete s.accepted[tid];
-      if (e.payload?.fieldId) delete s.overrides[e.payload.fieldId as string];
+      const fid = e.payload?.fieldId ? String(e.payload.fieldId) : null;
+      if (fid) {
+        // the reading the removed value came from is turned down with it: kept for the record, never offered again
+        const ov = s.overrides[fid];
+        const rd = s.aiReadings[fid];
+        if (ov?.ai?.readingEventId && rd && rd.eventId === ov.ai.readingEventId) {
+          (s.declinedReadings[fid] ??= []).push({ reading: rd, acceptedBy: ov.by, acceptedAt: ov.at, by, at: e.at, reason: e.reason ?? '', eventId: e.id });
+          delete s.aiReadings[fid];
+        }
+        delete s.overrides[fid];
+      }
       break;
+    }
     case 'parameter-changed': {
       const after = (e.after ?? {}) as Record<string, unknown>;
       s.params = { ...s.params, ...(after as Partial<CaseParameters>) };
@@ -167,8 +237,12 @@ export function newEventId(): string {
   return `ev-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-/** Events that record something about the case without changing it: they keep the case version. */
-const KEEPS_VERSION: ReviewEventType[] = ['outputs-generated', 'export'];
+/**
+ * Events that record something about the case without changing it: they keep the case version.
+ * The readings of the language model are among them: a reading is a suggestion, and no value of
+ * the case changes until a person accepts it (an analyst input, which does move the version).
+ */
+const KEEPS_VERSION: ReviewEventType[] = ['outputs-generated', 'export', 'ai-readings-recorded'];
 
 export function makeEvent(
   events: ReviewEvent[],

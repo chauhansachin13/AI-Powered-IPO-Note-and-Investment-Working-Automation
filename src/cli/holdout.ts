@@ -8,6 +8,9 @@
 //   wrong     - in use but different (split into "presented as reliable" and "flagged low-confidence")
 //   conflict  - sources disagree and the engine leaves the choice to a person
 //   missing   - no value (the engine reports the gap)
+// With --ai the values the engine left empty are then looked for by a language model, and each
+// case is scored a second time with the readings that passed the checks accepted (holdoutAi.ts:
+// the stand-in reader by default, the real model with --live).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,17 +24,7 @@ import { FIELD_MAP, splitFieldId } from '../engine/catalog/fields';
 import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 import type { FieldRecord } from '../engine/types';
 import { documentHealth, healthText } from '../engine/health';
-
-interface GoldField {
-  id: string;
-  value: number | string | string[];
-  file: string;
-  page?: number;
-  evidence: string;
-  accept?: (number | string)[];
-  image?: boolean;
-  derived?: string;
-}
+import { type AiOptions, type AiPlan, type AiScore, type GoldField, type Outcome, aiFindings, aiOptions, liveGate, planAi, readerText, scoreAi } from './holdoutAi';
 
 interface PriceDependent {
   id: string;
@@ -41,8 +34,6 @@ interface PriceDependent {
   page: number;
   evidence: string;
 }
-
-type Outcome = 'correct' | 'wrong' | 'wrong-flagged' | 'conflict' | 'missing';
 
 const IN_USE = new Set(['validated', 'single-source', 'reviewer-corrected', 'reviewer-resolved', 'analyst-input']);
 
@@ -129,9 +120,11 @@ interface CaseScore {
   /** values presented as reliable (in use and not flagged low-confidence) that match the gold value */
   reliableOk: number;
   lines: string[];
+  /** with --ai: the same gold values with the checked readings of the language model accepted */
+  ai?: AiScore;
 }
 
-async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
+async function scoreCase(name: string, cold: boolean, ai: AiOptions | null): Promise<CaseScore> {
   const manifest = `data/cases/${name}.case.json`;
   const gold = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, `data/gold/${name}.json`), 'utf8'));
   const t0 = performance.now();
@@ -228,7 +221,51 @@ async function scoreCase(name: string, cold: boolean): Promise<CaseScore> {
   L.push('');
   L.push(`Time: documents ${(tIngest / 1000).toFixed(1)} s${cold ? ' (cold: parse and OCR)' : ' (parse cache)'}, engine ${(tRun / 1000).toFixed(2)} s, six output files ${(tOut / 1000).toFixed(1)} s (${files.length} files, ${files.reduce((a, f) => a + f.bytes.length, 0).toLocaleString('en-IN')} bytes).`);
   L.push('');
-  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, lines: L };
+  let aiScore: AiScore | undefined;
+  if (ai) {
+    // scoreAi takes what a live case spent off what is left of the limit
+    aiScore = await scoreAi({ name, built, result: r, goldFields: gold.fields as GoldField[], outcome, matches, options: ai });
+    const c = aiScore.counts;
+    L.push(`### ${r.note.title}: gaps filled by checked AI readings`);
+    L.push('');
+    if (aiScore.sent) {
+      L.push('| | Correct | Wrong, presented as reliable | Wrong, flagged | Sources disagree | Missing |');
+      L.push('|---|---|---|---|---|---|');
+      L.push(`| Engine alone | ${counts.correct} of ${n} | ${counts.wrong} | ${counts['wrong-flagged']} | ${counts.conflict} | ${counts.missing} |`);
+      L.push(`| With the checked readings accepted | ${c.correct} of ${n} | ${c.wrong} | ${c['wrong-flagged']} | ${c.conflict} | ${c.missing} |`);
+      L.push('');
+    }
+    L.push(...aiScore.lines);
+    L.push('');
+  }
+  return { name, title: r.note.title, n, counts, byKind, pdWrong, pdN: pdRows.length, reliableOk, lines: L, ai: aiScore };
+}
+
+/** The second score of every case: the engine alone against the engine with the checked AI readings accepted. */
+function aiSummary(scores: CaseScore[], ai: AiOptions, n: number, tot: Record<Outcome, number>): string[] {
+  const L: string[] = [];
+  const all = scores.map((s) => s.ai!).filter(Boolean);
+  const sum = (f: (a: AiScore) => number) => all.reduce((a, x) => a + f(x), 0);
+  L.push('## With the gaps filled by checked AI readings');
+  L.push('');
+  if (ai.dry) {
+    L.push(`Dry run: nothing was sent. The plan of each case and its estimated cost on ${ai.model} are given with the case below; together about US$${sum((a) => a.estimateUsd ?? 0).toFixed(2)} if every value were asked twice (an estimate).`);
+    return L;
+  }
+  L.push(readerText(ai));
+  L.push('');
+  L.push('| Case | Gold values | Engine alone: correct | With checked readings accepted: correct | Wrong (reliable), before and after | Missing, before and after | Readings accepted | Right, wrong, no answer key |');
+  L.push('|---|---|---|---|---|---|---|---|');
+  for (const s of scores) {
+    const a = s.ai!;
+    const withAi = a.skipped ? `not sent: ${a.counts.correct} (engine alone)` : `${a.counts.correct} (${pct(a.counts.correct, s.n)}%)`;
+    L.push(`| ${s.name} | ${s.n} | ${s.counts.correct} (${pct(s.counts.correct, s.n)}%) | ${withAi} | ${s.counts.wrong} and ${a.counts.wrong} | ${s.counts.missing} and ${a.counts.missing} | ${a.checked} | ${a.acceptedRight}, ${a.acceptedWrong}, ${a.acceptedNoKey} |`);
+  }
+  const after = (k: Outcome) => sum((a) => a.counts[k]);
+  if (scores.length > 1) L.push(`| all | ${n} | ${tot.correct} (${pct(tot.correct, n)}%) | ${after('correct')} (${pct(after('correct'), n)}%) | ${tot.wrong} and ${after('wrong')} | ${tot.missing} and ${after('missing')} | ${sum((a) => a.checked)} | ${sum((a) => a.acceptedRight)}, ${sum((a) => a.acceptedWrong)}, ${sum((a) => a.acceptedNoKey)} |`);
+  L.push('');
+  L.push(...aiFindings(all, ai));
+  return L;
 }
 
 async function main() {
@@ -237,17 +274,35 @@ async function main() {
   useNodePlatform();
   const names = args('case');
   if (!names.length) {
-    console.error('usage: npm run holdout -- --case <name> [--case <name>] [--cold] [--out <file>]');
+    console.error('usage: npm run holdout -- --case <name> [--case <name>] [--cold] [--out <file>] [--ai [--live | --dry-run] [--ai-reader key|wrong-column] [--ai-limit <US$>] [--ai-parallel <n>]]');
     process.exitCode = 2;
     return;
   }
+  const ai = aiOptions(process.argv);
+  if (ai?.live && !ai.dry) {
+    // a live run costs money: every case is planned, and the plan of the whole run shown, before anything is sent
+    const plans: AiPlan[] = [];
+    for (const name of names) {
+      const built = await buildCaseData(`data/cases/${name}.case.json`, () => undefined, extractOptions());
+      plans.push(planAi({ name, built, result: runCase(built.data), options: ai }));
+    }
+    const gate = liveGate(plans, ai);
+    for (const l of gate.lines) console.error(l);
+    if (gate.refusal) {
+      console.error(gate.refusal);
+      process.exitCode = 1;
+      await terminateOcr();
+      return;
+    }
+  }
   const scores: CaseScore[] = [];
-  for (const name of names) scores.push(await scoreCase(name, cold));
+  for (const name of names) scores.push(await scoreCase(name, cold, ai));
   const fallback = extractOptions().statements === false;
   const L: string[] = [];
   L.push(fallback ? '# Fallback test: the summary-table readers alone' : '# Results on cases not used to build the engine');
   L.push('');
-  L.push(`Generated by \`${fallback ? 'VERIIPO_STATEMENTS=off ' : ''}npm run holdout -- ${names.map((n) => `--case ${n}`).join(' ')}${cold ? ' --cold' : ''}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`);
+  const aiArgs = ai ? ` --ai${ai.live ? ' --live' : ''}${ai.dry ? ' --dry-run' : ''}${ai.reader !== 'key' ? ` --ai-reader ${ai.reader}` : ''}` : '';
+  L.push(`Generated by \`${fallback ? 'VERIIPO_STATEMENTS=off ' : ''}npm run holdout -- ${names.map((n) => `--case ${n}`).join(' ')}${cold ? ' --cold' : ''}${aiArgs}\` on ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`);
   L.push('');
   if (fallback) {
     L.push('**The readers of the financial statements were switched off for this run.** Every figure below was read from the summary tables alone (the basis for the offer price, the accounting ratios, the capitalisation statement, the summary of the offer document and the abridged prospectus). This is a test of those second readers, not a result of the engine as it is used.');
@@ -287,6 +342,7 @@ async function main() {
   const reliable = reliableOk + tot.wrong;
   L.push(`Verified precision: ${reliableOk} of the ${reliable} values presented as reliable match the hand-checked value (${pct(reliableOk, reliable)}%). The other ${n - reliable} were flagged low-confidence (${tot.correct - reliableOk} of them right, ${tot['wrong-flagged']} wrong), left to a person as a disagreement (${tot.conflict}) or reported as a gap (${tot.missing}).`);
   L.push('');
+  if (ai) L.push(...aiSummary(scores, ai, n, tot), '');
   for (const s of scores) L.push(...s.lines);
   const report = L.join('\n') + '\n';
   process.stdout.write(report);
@@ -299,4 +355,8 @@ async function main() {
   await terminateOcr();
 }
 
-main();
+main().catch(async (e) => {
+  console.error(e instanceof Error ? (e.stack ?? e.message) : e);
+  process.exitCode = 1;
+  await terminateOcr().catch(() => undefined);
+});

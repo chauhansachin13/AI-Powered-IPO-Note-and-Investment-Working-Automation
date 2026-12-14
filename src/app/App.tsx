@@ -11,6 +11,7 @@ import { ROLE_LABELS, canSee } from '../engine/security/access';
 import { fmtDate } from '../engine/util/dates';
 import type { User } from '../engine/types';
 import { type CaseRef, WorkspaceProvider, useCurrentUser, useWorkspaceState } from './workspace';
+import { FillGapsProvider } from './ai/FillGaps';
 import { DocViewer } from './DocViewer';
 import { STORE_BLOCKED, STORE_READY } from './store';
 import { Home } from './views/Home';
@@ -143,67 +144,69 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
 
   return (
     <WorkspaceProvider value={ws}>
-      <div className="case">
-        <nav className="side">
-          <div className="side-case">
-            <div className="side-title">{issuer}</div>
-            <div className="muted small">As of {fmtDate(r.params.appraisalDate)}</div>
-            <div className="muted small">Version {r.version}</div>
-          </div>
-          <a href={`${base}/overview`} className={`side-link ${tab === 'overview' ? 'on' : ''}`}>
-            <span>Overview and next step</span>
-          </a>
-          <div className="side-group">Review steps</div>
-          {STEPS.map(([k, label], i) => (
-            <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`} title={badge[k] ? `${badge[k]} to look at` : undefined}>
-              <span>
-                <span className="side-num">{i + 1}</span>
-                {label}
-              </span>
-              {badge[k] ? <span className="badge">{badge[k]}</span> : k === 'note' ? <span className="side-state">{NOTE_STATE[r.state.note.status] ?? ''}</span> : null}
-            </a>
-          ))}
-          <div className="side-group">Tools</div>
-          {TOOLS.map(([k, label]) => (
-            <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`}>
-              <span>{label}</span>
-            </a>
-          ))}
-          <a href="#/" className="side-link side-back">
-            All cases
-          </a>
-        </nav>
-        <main className="main">
-          {ws.logBroken && (
-            <div className="banner banner-bad">
-              <strong>The review log of this case does not match its stored hashes.</strong> Event {ws.chain?.brokenAt} was changed, or an event before it was removed, after it was recorded. Nothing more can be recorded on this case, and only the audit files can be exported, until Internal Audit has checked the log.{' '}
-              <a href={`${base}/audit`}>Audit trail</a>
+      <FillGapsProvider>
+        <div className="case">
+          <nav className="side">
+            <div className="side-case">
+              <div className="side-title">{issuer}</div>
+              <div className="muted small">As of {fmtDate(r.params.appraisalDate)}</div>
+              <div className="muted small">Version {r.version}</div>
             </div>
-          )}
-          {ws.earlier.length > 0 && (
-            <div className="banner banner-warn">
-              <strong>This reference case has been updated since review actions were recorded on it in this browser.</strong> The {ws.earlier.length === 1 ? 'earlier action was' : `${ws.earlier.length} earlier actions were`} made on the old copy of the case, so {ws.earlier.length === 1 ? 'it is' : 'they are'} not applied here and the case is shown as published. Nothing new can be recorded until {ws.earlier.length === 1 ? 'it is' : 'they are'} cleared.{' '}
-              {user.role !== 'viewer' && user.role !== 'auditor' ? (
-                <button type="button" className="btn-small" onClick={() => void ws.reset()}>
-                  Clear the earlier {ws.earlier.length === 1 ? 'action' : 'actions'}
+            <a href={`${base}/overview`} className={`side-link ${tab === 'overview' ? 'on' : ''}`}>
+              <span>Overview and next step</span>
+            </a>
+            <div className="side-group">Review steps</div>
+            {STEPS.map(([k, label], i) => (
+              <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`} title={badge[k] ? `${badge[k]} to look at` : undefined}>
+                <span>
+                  <span className="side-num">{i + 1}</span>
+                  {label}
+                </span>
+                {badge[k] ? <span className="badge">{badge[k]}</span> : k === 'note' ? <span className="side-state">{NOTE_STATE[r.state.note.status] ?? ''}</span> : null}
+              </a>
+            ))}
+            <div className="side-group">Tools</div>
+            {TOOLS.map(([k, label]) => (
+              <a key={k} href={`${base}/${k}`} className={`side-link ${tab === k ? 'on' : ''}`}>
+                <span>{label}</span>
+              </a>
+            ))}
+            <a href="#/" className="side-link side-back">
+              All cases
+            </a>
+          </nav>
+          <main className="main">
+            {ws.logBroken && (
+              <div className="banner banner-bad">
+                <strong>The review log of this case does not match its stored hashes.</strong> Event {ws.chain?.brokenAt} was changed, or an event before it was removed, after it was recorded. Nothing more can be recorded on this case, and only the audit files can be exported, until Internal Audit has checked the log.{' '}
+                <a href={`${base}/audit`}>Audit trail</a>
+              </div>
+            )}
+            {ws.earlier.length > 0 && (
+              <div className="banner banner-warn">
+                <strong>This reference case has been updated since review actions were recorded on it in this browser.</strong> The {ws.earlier.length === 1 ? 'earlier action was' : `${ws.earlier.length} earlier actions were`} made on the old copy of the case, so {ws.earlier.length === 1 ? 'it is' : 'they are'} not applied here and the case is shown as published. Nothing new can be recorded until {ws.earlier.length === 1 ? 'it is' : 'they are'} cleared.{' '}
+                {user.role !== 'viewer' && user.role !== 'auditor' ? (
+                  <button type="button" className="btn-small" onClick={() => void ws.reset()}>
+                    Clear the earlier {ws.earlier.length === 1 ? 'action' : 'actions'}
+                  </button>
+                ) : (
+                  <span>An analyst, reviewer or approver can clear {ws.earlier.length === 1 ? 'it' : 'them'}.</span>
+                )}
+              </div>
+            )}
+            {ws.asOfVersion !== null && (
+              <div className="banner banner-info history">
+                Viewing case version {ws.asOfVersion} of {ws.latest.version} (read only). Values, checks and the note are recomputed from the events up to that version.{' '}
+                <button type="button" className="btn-small" onClick={() => ws.setAsOfVersion(null)}>
+                  Back to the latest version
                 </button>
-              ) : (
-                <span>An analyst, reviewer or approver can clear {ws.earlier.length === 1 ? 'it' : 'them'}.</span>
-              )}
-            </div>
-          )}
-          {ws.asOfVersion !== null && (
-            <div className="banner banner-info history">
-              Viewing case version {ws.asOfVersion} of {ws.latest.version} (read only). Values, checks and the note are recomputed from the events up to that version.{' '}
-              <button type="button" className="btn-small" onClick={() => ws.setAsOfVersion(null)}>
-                Back to the latest version
-              </button>
-            </div>
-          )}
-          {view}
-        </main>
-      </div>
-      <DocViewer />
+              </div>
+            )}
+            {view}
+          </main>
+        </div>
+        <DocViewer />
+      </FillGapsProvider>
     </WorkspaceProvider>
   );
 }

@@ -1360,6 +1360,67 @@ table.sheet th {
 .ai-find .box-warn {
   background: var(--warn-bg);
 }
+.fill-gaps h3 {
+  margin: 0 0 2px;
+}
+.fill-gaps p {
+  margin: 4px 0;
+}
+.fill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fill-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 8px 0;
+}
+.fill-run label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.fill-run input.num {
+  width: 84px;
+}
+.fill-progress {
+  margin: 8px 0;
+}
+.fill-progress .bar {
+  height: 6px;
+  background: var(--muted-bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.fill-progress .bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.fill-waiting h4 {
+  margin: 12px 0 4px;
+}
+.fill-waiting td.excerpt {
+  max-width: 420px;
+}
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+button.link:hover {
+  text-decoration: underline;
+}
 .ai-draft {
   flex-wrap: wrap;
   margin: 8px 0;

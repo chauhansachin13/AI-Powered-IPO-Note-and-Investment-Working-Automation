@@ -320,6 +320,8 @@ export interface ColumnsUnread {
   unread: string;
   /** nothing over the columns names a year or heads them in words, and no sentence above names a period: the table may carry on another one */
   headless: boolean;
+  /** set when the table is introduced as the figures of other companies: no period of its columns is the issuer's */
+  peers?: boolean;
   scale: MoneyScale | null;
   lead: string;
 }
@@ -336,7 +338,7 @@ export function columnPeriods(page: ParsedPage, t: Table): ColumnPeriods | Colum
   const n = t.columns.length;
   const { sentences, headings, scale, lead } = above(page, t);
   const said = `${sentences.join(' ')} ${headings.map((h) => h.text).join(' ')}`;
-  if (PEERS.test(said)) return { unread: 'it is introduced as a comparison with other companies, whose figures are not the issuer\'s', headless: false, scale, lead };
+  if (PEERS.test(said)) return { unread: 'it is introduced as a comparison with other companies, whose figures are not the issuer\'s', headless: false, peers: true, scale, lead };
   const seen = over(t, headings);
   const fits = (p: Period | null, i: number) =>
     !!p && seen[i].years.length > 0 && seen[i].years.every((y) => y === yearOf(p)) && (seen[i].kind === null || seen[i].kind === p.kind) && (seen[i].own === null || seen[i].own!.key === p.key);

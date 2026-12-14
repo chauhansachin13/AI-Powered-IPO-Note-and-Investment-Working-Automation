@@ -120,6 +120,17 @@ const STATUS_TEXT: Record<string, string> = {
   ok: 'Computed',
 };
 
+/**
+ * The source of a value a person entered: their reason and source, then the page the value was
+ * read from when it was accepted from a checked AI reading (the reviewer entry is found by its
+ * document id, never by its place among the citations).
+ */
+export function reviewerSource(it: Pick<NoteItem, 'citations'>, keys: Map<string, string>): string {
+  const review = it.citations.find((c) => c.docId === 'review');
+  const pages = citeList(it.citations.filter((c) => c.docId !== 'review'), keys, 2);
+  return [`Reviewer input: ${review?.excerpt ?? ''}`, pages ? `read on ${pages}` : null].filter(Boolean).join('; ');
+}
+
 function narrativeRuns(it: NoteItem, keys: Map<string, string>): Run[] {
   const tag = it.label === 'analyst-input' ? 'Analyst text' : 'Drafted narrative';
   const runs: Run[] = [
@@ -247,7 +258,7 @@ export function buildNoteDoc(result: CaseResult, user: ExportUser, generatedAt: 
           cells: [
             [{ text: it.parts?.name ?? it.text, tone: LABEL_TONE[it.label] }],
             it.parts?.value ?? '',
-            it.label === 'analyst-input' ? `Reviewer input: ${it.citations[0]?.excerpt ?? ''}` : citeList(it.citations, keys, 2),
+            it.label === 'analyst-input' ? reviewerSource(it, keys) : citeList(it.citations, keys, 2),
             STATUS_TEXT[it.status ?? ''] ?? it.status ?? '',
           ],
           emphasis: it.status === 'conflict - unresolved' || it.status === 'low-confidence',

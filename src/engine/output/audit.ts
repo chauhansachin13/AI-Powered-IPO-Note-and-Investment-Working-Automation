@@ -142,7 +142,19 @@ export async function buildAuditExport(result: CaseResult, user: ExportUser, gen
       confidence: f.confidence,
       confidentiality: lvl,
       source: f.primary && visible ? { key: keys.get(f.primary.citation.docId), docId: f.primary.citation.docId, page: f.primary.citation.page, locator: f.primary.citation.locator ?? null, method: f.primary.method } : null,
-      override: f.override ? { kind: f.override.kind, by: f.override.by, at: f.override.at, reason: f.override.reason, source: f.override.source ?? null, eventId: f.override.eventId } : null,
+      override: f.override
+        ? {
+            kind: f.override.kind,
+            by: f.override.by,
+            at: f.override.at,
+            reason: f.override.reason,
+            source: f.override.source ?? null,
+            eventId: f.override.eventId,
+            // a value accepted from a checked AI reading: the model, the reading's event, and the page and passage it was read from
+            ...(f.override.ai ? { ai: f.override.ai } : {}),
+            ...(f.override.citation && visible ? { citation: { key: keys.get(f.override.citation.docId), docId: f.override.citation.docId, page: f.override.citation.page, excerpt: f.override.citation.excerpt } } : {}),
+          }
+        : null,
     };
   });
   return {

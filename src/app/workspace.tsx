@@ -48,6 +48,8 @@ export interface Workspace {
   earlier: ReviewEvent[];
   can: (t: ReviewEventType) => boolean;
   record: (type: ReviewEventType, fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>>) => Promise<ReviewEvent | null>;
+  /** several events recorded together, in the order given (all of them or none): accepting a set of AI readings with one reason */
+  recordMany: (items: { type: ReviewEventType; fields: Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>> }[]) => Promise<ReviewEvent[] | null>;
   reset: () => Promise<void>;
   fileUrl: (docId: string) => Promise<string | null>;
   openSource: (docId: string, page: number | null, opts?: { bbox?: [number, number, number, number] | null; excerpt?: string; locator?: string; rawText?: string }) => void;
@@ -145,19 +147,28 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     return runCase(data, events.filter((e) => e.version <= asOfVersion));
   }, [data, latest, events, asOfVersion]);
 
-  const record = useCallback<Workspace['record']>(
-    async (type, fields) => {
-      if (!data) return null;
+  const recordMany = useCallback<Workspace['recordMany']>(
+    async (items) => {
+      if (!data || !items.length) return null;
       // saving now would overwrite the set-aside events in storage without anyone deciding to
-      if (!can(user.role, type) || logBroken || earlier.length) return null;
-      const [e] = await sealEvents(events, [makeEvent(events, type, user, { at: new Date().toISOString(), ...fields })]);
-      const next = [...localEvents, e];
+      if (items.some((it) => !can(user.role, it.type)) || logBroken || earlier.length) return null;
+      const all = [...events];
+      const fresh: ReviewEvent[] = [];
+      const at = new Date().toISOString();
+      for (const it of items) {
+        const e = makeEvent(all, it.type, user, { at, ...it.fields });
+        all.push(e);
+        fresh.push(e);
+      }
+      const sealed = await sealEvents(events, fresh);
+      const next = [...localEvents, ...sealed];
       setLocalEvents(next);
       await saveEvents(data.caseId, next);
-      return e;
+      return sealed;
     },
     [data, events, localEvents, user, logBroken, earlier],
   );
+  const record = useCallback<Workspace['record']>(async (type, fields) => (await recordMany([{ type, fields }]))?.[0] ?? null, [recordMany]);
 
   const reset = useCallback(async () => {
     if (!data) return;
@@ -197,6 +208,7 @@ export function useWorkspaceState(ref: CaseRef, user: User): { ws: Workspace | n
     earlier,
     can: (t) => asOfVersion === null && !logBroken && !earlier.length && can(user.role, t),
     record,
+    recordMany,
     reset,
     fileUrl,
     openSource: (docId, page, opts) => setViewer({ docId, page, ...opts }),

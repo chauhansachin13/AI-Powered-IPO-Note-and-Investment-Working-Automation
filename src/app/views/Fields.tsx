@@ -8,7 +8,8 @@ import { maskText } from '../../engine/security/access';
 import { citeLabel, sourceKeys } from '../../engine/output/noteModel';
 import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../../engine/types';
 import { findable } from '../../engine/ai/tasks';
-import { type EditorInit, FindWithAi } from '../ai/FindValue';
+import { type EditorInit, FindWithAi, readingInit } from '../ai/FindValue';
+import { AiReadingBox, FillGapsPanel } from '../ai/FillGaps';
 import { METHOD_WORDS, SET_ASIDE_WORDS } from '../../engine/catalog/words';
 
 const METHOD: Record<string, string> = METHOD_WORDS;
@@ -137,9 +138,37 @@ function ConflictValues({ f }: { f: FieldRecord }) {
   return <span className="bad">{f.conflict!.values.map((v) => showValue(v.value, f.unit)).join(' vs ')}</span>;
 }
 
+/** AI readings of this field that a person accepted and a reviewer then turned down by reopening the value: never offered again. */
+function DeclinedReadings({ f }: { f: FieldRecord }) {
+  const { result } = useWs();
+  const all = result.state.declinedReadings[f.id] ?? [];
+  const decisions = all.filter((d) => d.acceptedBy);
+  if (!decisions.length) return null;
+  return (
+    <>
+      {decisions.map((d) => {
+        const again = all.filter((x) => x.eventId === d.eventId && !x.acceptedBy).length;
+        return (
+          <div key={d.eventId} className="box box-warn small">
+            <strong>An AI reading was accepted and then turned down: {showValue(d.reading.value, f.unit)}</strong> {d.reading.citation && <Cite c={d.reading.citation} />}
+            <div>
+              Accepted by {d.acceptedBy}
+              {d.acceptedAt ? ` on ${fmtDateTime(d.acceptedAt)}` : ''}; turned down by {d.by} on {fmtDateTime(d.at)}: {d.reason}
+            </div>
+            <div className="muted">
+              It is not offered again{again ? `, although a later AI search read the same value ${again === 1 ? 'again' : `${again} more times`}` : ''}. Read the page, and enter the value by hand if it is right.
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function FieldPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const { result, can } = useWs();
   const { idx, see } = useAccess();
+  const keys = useMemo(() => sourceKeys(result.docs), [result.docs]);
   const f = result.fields[id];
   const [edit, setEdit] = useState<'correct' | 'input' | null>(null);
   const [init, setInit] = useState<EditorInit | null>(null);
@@ -185,8 +214,28 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
             <strong>{f.override.kind === 'selection' ? 'Selected' : f.override.kind === 'correction' ? 'Corrected' : 'Entered'} by {f.override.by}</strong> on {fmtDateTime(f.override.at)}
             <div>Reason: {f.override.reason}</div>
             {f.override.source && <div>Source: {f.override.source}</div>}
+            {f.override.citation && (
+              <div>
+                Read from <Cite c={f.override.citation} />: <span className="excerpt">{f.override.citation.excerpt}</span>
+              </div>
+            )}
+            {f.override.ai && !f.override.citation && <div className="muted">Started from an AI reading; the value was changed before it was recorded, so no page is cited for it.</div>}
           </div>
         )}
+        {visible && (
+          <AiReadingBox
+            f={f}
+            onRecord={
+              canInput && f.aiReading
+                ? () => {
+                    setInit(readingInit(f.aiReading!, f, `${citeLabel(f.aiReading!.citation!, keys)} (${result.docs.find((d) => d.docId === f.aiReading!.citation!.docId)?.title ?? f.aiReading!.citation!.fileName})`));
+                    setEdit('input');
+                  }
+                : null
+            }
+          />
+        )}
+        {visible && f.status === 'missing' && <DeclinedReadings f={f} />}
         {f.conflict && f.status === 'conflict' && (
           <div className="box box-bad">
             <strong>Sources disagree.</strong> {f.conflict.explanation ?? 'The source hierarchy would propose one value, but it is not applied until a reviewer selects it.'}
@@ -334,6 +383,7 @@ const FILTERS: [string, string][] = [
   ['conflict', 'Conflicts'],
   ['missing', 'Missing'],
   ['low-confidence', 'Low confidence'],
+  ['ai-reading', 'AI readings to accept'],
   ['reviewed', 'Reviewer values'],
   ['validated', 'Validated'],
   ['single-source', 'Single source'],
@@ -351,6 +401,7 @@ function inFilter(f: FieldRecord, k: string): boolean {
   if (k === 'attention') return f.status === 'conflict' || f.status === 'low-confidence' || missing;
   if (k === 'reviewed') return ['reviewer-corrected', 'reviewer-resolved', 'analyst-input'].includes(f.status);
   if (k === 'missing') return missing;
+  if (k === 'ai-reading') return f.status === 'missing' && f.aiReading?.outcome === 'checked';
   return f.status === k;
 }
 
@@ -382,6 +433,7 @@ export function Fields({ initial }: { initial?: string }) {
           </p>
         </div>
       </div>
+      <FillGapsPanel onOpen={setSel} />
       <div className="filters">
         <div className="seg" role="group" aria-label="Show fields">
           {FILTERS.filter(([k]) => QUICK.includes(k)).map(([k, l]) => (
@@ -438,7 +490,13 @@ export function Fields({ initial }: { initial?: string }) {
                   <td>{f.period ? periodLabel(f.period) : ''}</td>
                   <td className="val">
                     <div className="clamp">
-                      {f.status === 'missing' ? <span className="muted">not found</span> : f.status === 'not-applicable' ? <span className="muted">n/a</span> : f.status === 'conflict' && f.conflict ? <ConflictValues f={f} /> : <FieldValueText f={f} />}
+                      {f.status === 'missing' ? (
+                        f.aiReading?.outcome === 'checked' ? (
+                          <span className="muted">not found · AI reading to accept: {showValue(f.aiReading.value, f.unit)}</span>
+                        ) : (
+                          <span className="muted">not found</span>
+                        )
+                      ) : f.status === 'not-applicable' ? <span className="muted">n/a</span> : f.status === 'conflict' && f.conflict ? <ConflictValues f={f} /> : <FieldValueText f={f} />}
                     </div>
                   </td>
                   <td>

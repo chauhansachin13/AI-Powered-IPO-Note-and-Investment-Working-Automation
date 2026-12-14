@@ -4,7 +4,7 @@
 // analyst still records the value; it is never filled in automatically.
 
 import { useRef, useState } from 'react';
-import type { FieldRecord } from '../../engine/types';
+import type { AiReading, FieldRecord } from '../../engine/types';
 import { type FindResult, findFieldValue } from '../../engine/ai/tasks';
 import { AiError } from '../../engine/ai/claude';
 import { useWs } from '../workspace';
@@ -40,6 +40,29 @@ export function editorInit(r: FindResult, f: FieldRecord, sourceLabel: string): 
     source: `${sourceLabel} (found by AI page search; the quoted passage was checked on the page)`,
     reason: `Found by AI page search (${modelName(r.model)}) and checked against the page: "${quote.replace(/\s+/g, ' ').slice(0, 220)}"`,
     payload: { ai: { model: r.model, task: 'find-value', docId: r.sources[0]?.docId ?? null, page: r.sources[0]?.page ?? null, quote: quote.slice(0, 500), checks: r.checks.length } },
+  };
+}
+
+/**
+ * The same for a reading recorded by "Fill gaps with AI". The page citation is kept with the value
+ * only when the value is recorded as it was read (review/events.ts).
+ */
+export function readingInit(rd: AiReading, f: FieldRecord, sourceLabel: string): EditorInit {
+  const quote = rd.citation?.excerpt ?? '';
+  let raw = typeof rd.value === 'number' ? String(rd.value) : String(rd.value ?? '');
+  let scale: number | undefined;
+  if (f.unit === 'INR' && typeof rd.value === 'number') {
+    if (rd.scale && [1e7, 1e6, 1e5, 1].includes(rd.scale) && rd.printed) {
+      raw = `${rd.value < 0 ? '-' : ''}${rd.printed}`;
+      scale = rd.scale;
+    } else scale = 1;
+  }
+  return {
+    raw,
+    scale,
+    source: `${sourceLabel} (AI reading, checked against the page)`,
+    reason: `AI reading (${modelName(rd.model ?? '')}), checked against the page: "${quote.replace(/\s+/g, ' ').slice(0, 220)}"`,
+    payload: { ai: { model: rd.model, task: 'fill-gaps', readingEventId: rd.eventId, batch: null, value: rd.value, citation: rd.citation, checks: rd.checks.length } },
   };
 }
 

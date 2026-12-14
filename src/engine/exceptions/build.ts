@@ -3,17 +3,66 @@
 // low-confidence values, validation failures and policy breaches. Each exception has a stable
 // id so reviewer decisions (resolve, accept with rationale, reopen) survive re-runs.
 
-import type { Candidate, Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, Severity, SourceDocument } from '../types';
+import type { AiReading, Candidate, Citation, ComplianceRecord, ComplianceSummary, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, Severity, SourceDocument, Unit } from '../types';
 import type { CrossCheckResult } from '../resolve/crossChecks';
 import type { ResolveOutput } from '../resolve/reconcile';
 import { fmtValue } from '../resolve/reconcile';
-import type { CaseState } from '../review/events';
+import type { CaseState, DeclinedReading } from '../review/events';
 import { canAccept } from '../review/events';
 import { FIELD_MAP } from '../catalog/fields';
 import { periodName } from '../catalog/periods';
 import { METHOD_WORDS, SET_ASIDE_WORDS } from '../catalog/words';
 import { fmtDate, fmtDateTime } from '../util/dates';
 import { lcFirst, plural, sentences } from '../util/text';
+
+/**
+ * The detail of a missing value, with what the language model read for it. A reading that passed
+ * every check is named as a suggestion that waits for a person; one that failed is shown with the
+ * model's answer and the check it failed, so that the person reading the page knows what to look at.
+ * A reading a person accepted and a reviewer then turned down is named with both decisions.
+ */
+export function withReading(detail: string, rd: AiReading | null, unit: Unit, declined: readonly DeclinedReading[] = []): string {
+  const text = readingText(detail, rd, unit);
+  if (!declined.length) return text;
+  const byDecision = new Map<string, DeclinedReading[]>();
+  for (const d of declined) byDecision.set(d.eventId, [...(byDecision.get(d.eventId) ?? []), d]);
+  return sentences([
+    text,
+    ...[...byDecision.values()].flatMap(([d, ...again]) => {
+      const c = d.reading.citation;
+      const at = c ? ` (${c.fileName}${c.page ? `, page ${c.page}` : ''})` : '';
+      return [
+        `An AI reading of ${fmtValue(d.reading.value, unit)}${at} was ${d.acceptedBy ? `accepted by ${d.acceptedBy} and then ` : ''}turned down by ${d.by}: ${d.reason}`,
+        again.length === 1 ? 'A later AI search read the same value again' : again.length > 1 ? `Later AI searches read the same value ${again.length} more times` : null,
+        'It is not offered again',
+      ];
+    }),
+  ]);
+}
+
+function readingText(detail: string, rd: AiReading | null, unit: Unit): string {
+  if (!rd) return detail;
+  const at = rd.citation ? `${rd.citation.fileName}${rd.citation.page ? `, page ${rd.citation.page}` : ''}` : '';
+  if (rd.outcome === 'checked') {
+    const quote = (rd.citation?.excerpt ?? '').replace(/\s+/g, ' ').trim();
+    return sentences([
+      detail,
+      `AI reading, checked: ${fmtValue(rd.value, unit)}${at ? ` (${at}${quote ? `: "${quote.length > 160 ? `${quote.slice(0, 157)}...` : quote}"` : ''})` : ''}`,
+      'It is a suggestion and is not used until a person accepts it',
+    ]);
+  }
+  if (rd.outcome === 'failed-check') {
+    const failed = rd.checks.filter((c) => !c.ok).map((c) => c.text);
+    const said = [rd.answer.value, rd.answer.unit && !/^none$/i.test(rd.answer.unit) ? rd.answer.unit : null].filter(Boolean).join(' ');
+    return sentences([
+      detail,
+      `An AI reading was made and is not offered, because it failed a check. The model's answer: ${said || 'none'}${at ? ` (${at})` : ''}`,
+      failed.length ? `Failed: ${failed.join('; ')}` : null,
+      'Read the page, and enter the value by hand if it is right',
+    ]);
+  }
+  return sentences([detail, `An AI search of ${plural(rd.pages.length, 'public page')} did not find it either`]);
+}
 
 /** Metric that can stand in for a field the sources do not state. */
 /** fields that the system can compute when no source states them: field key -> metric id */
@@ -119,20 +168,31 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
       // a ratio on a negative base (a P/E on a loss per share): nothing to find, nothing to work out
       const meaningless = fbm && fbm.status === 'negative-denominator' ? fbm.messages.find((m) => /is negative/.test(m)) ?? null : null;
       const unread = notesFor(f.fieldKey);
+      // what the language model read for the gap: a checked reading waits for a person, a failed one is shown with its answer
+      const reading = f.status === 'missing' ? f.aiReading ?? null : null;
+      // and what a reviewer turned down: a reading accepted, then reopened
+      const declined = f.status === 'missing' ? state.declinedReadings[f.id] ?? [] : [];
       push({
         id: `missing:${f.id}`,
         type: 'missing-field',
         severity: computed || meaningless ? 'low' : def.mandatory === 'critical' ? 'critical' : 'medium',
         title: `${def.mandatory === 'critical' ? 'Critical' : 'Non-critical'} field missing: ${label}`,
-        detail: computed
+        detail: withReading(
+          computed
           ? `Not stated in any ingested source. A system calculation is available: ${fbm!.label} = ${fmtValue(fbm!.value, fbm!.unit)} (${fbm!.formula}). Not filled in automatically.`
           : meaningless
             ? `Not stated in any ingested source, and not worked out (${fbm!.formula}): ${meaningless}.`
             : unread.length
             ? sentences(['A reading was seen but not used', ...unread, 'Check the page, then enter an analyst value with its source'])
             : `Not found in any ingested source${f.setAside?.length ? `; ${plural(f.setAside.length, 'reading')} set aside (${[...new Set(f.setAside.map((s) => lcFirst(SET_ASIDE_WORDS[s.reason])))].join(', ')})` : ''}. Add a source or enter an analyst value with its source.`,
+          reading,
+          f.unit,
+          declined,
+        ),
         fieldId: f.id,
-        citations: [],
+        // a page is cited only for a value a person accepted: a reading's page is named in the detail
+        // text alone, so recording readings leaves the note and its exceptions table as they were
+        citations: f.status === 'analyst-input' && ov?.citation ? [ov.citation] : [],
         status: f.status === 'analyst-input' ? 'resolved' : 'open',
         resolution: f.status === 'analyst-input' ? resolution : null,
       });

@@ -98,6 +98,16 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   const candidates = data.candidates.filter((c) => live.has(c.citation.docId));
   const resolved = resolveFields({ docs, candidates, params, overrides: state.overrides, excludedDocIds: state.excludedDocIds, fieldNotes: data.fieldNotes });
   const fields = resolved.fields;
+  // What the language model read for values the readers left empty: kept beside the field as a
+  // suggestion, never used as its value. A reading stands only while the page it cites is a
+  // public page of the case that is in use.
+  for (const rd of Object.values(state.aiReadings)) {
+    const f = fields[rd.fieldId];
+    if (!f) continue;
+    const cited = rd.citation ? docs.find((d) => d.docId === rd.citation!.docId) : null;
+    if (rd.citation && (!cited || cited.confidentiality !== 'PUBLIC' || state.excludedDocIds.includes(cited.docId))) continue;
+    f.aiReading = rd;
+  }
   linkExposure(fields);
   const checks = runCrossChecks(fields, resolved.periods);
   const { metrics } = computeMetrics(fields, resolved.periods, params);

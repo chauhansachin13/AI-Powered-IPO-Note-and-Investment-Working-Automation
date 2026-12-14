@@ -397,25 +397,31 @@ describe('language model tasks on the reference case', () => {
     expect(r2.verified).toBe(false);
   });
 
-  it('ask: a document date the model was given with the pages counts as support for a figure', async () => {
+  it('ask: a document date is never sent with the pages (an analyst may have typed it), so it supports no figure', async () => {
     const q = 'What is the price band of the offer?';
     let day = '';
+    let date = '';
+    let sent = '';
     let unsupportedWithoutIt: string[] = [];
     api.handle((req) => {
       const band = cite(req, 'Price Range Rs. 665 to Rs. 700 per Equity Share');
       if (!band) return { kind: 'reply', blocks: [{ text: 'The attached pages do not state this.' }] };
-      // the exchange notice's date is sent in its context line, not in the page text
+      // the exchange notice's version date is given when the file is added, not printed on the page: it is not sent
       const notice = result.docs.find((d) => d.docType === 'EXCHANGE_ISSUE_INFO' && d.versionDate)!;
-      day = String(Number(notice.versionDate!.slice(8, 10)));
+      date = notice.versionDate!;
+      day = String(Number(date.slice(8, 10)));
+      sent = JSON.stringify(req.body);
       const text = `The exchange notice of ${day} October 2026 gives the price band as `;
       const labels = requestDocuments(req).map((d) => d.title.replace(/^(S\d+) .*(page \d+)$/, '$1 $2'));
       unsupportedWithoutIt = checkFigures(text, [q, band.cited_text, ...labels]).filter((f) => !f.found).map((f) => f.figure);
       return { kind: 'reply', blocks: [{ text }, { text: '₹665 to ₹700 per equity share', citations: [band] }, { text: '.' }] };
     });
     const r = await askDocuments(corpus, q, call);
-    expect(unsupportedWithoutIt).toContain(day); // nothing but the date line supports it
-    expect(r.figures.find((f) => f.figure === day)?.found).toBe(true);
-    expect(r.verified).toBe(true);
+    expect(date).not.toBe('');
+    expect(sent).not.toContain(date);
+    expect(unsupportedWithoutIt).toContain(day); // nothing on the pages or in the question supports it
+    expect(r.figures.find((f) => f.figure === day)?.found).toBe(false);
+    expect(r.verified).toBe(false);
   });
 
   it('find: a value named after a copied passage is read, and a range is never taken for one value', async () => {

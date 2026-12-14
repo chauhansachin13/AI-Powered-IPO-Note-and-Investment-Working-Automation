@@ -293,7 +293,16 @@ function Section({ s, onEdit, onSign }: { s: NoteSection; onEdit: () => void; on
                 <tr key={i}>
                   <td>{it.parts?.name ?? it.text.split(': ')[0]}</td>
                   <td>{it.parts?.value ?? it.text.split(': ').slice(1).join(': ')}</td>
-                  <td>{it.label === 'analyst-input' ? <span className="muted">reviewer value</span> : <Cites it={it} />}</td>
+                  <td>
+                    {it.label === 'analyst-input' ? (
+                      <>
+                        {/* a value accepted from a checked AI reading also cites the page it was read from */}
+                        <span className="muted">reviewer value</span> <Cites it={{ citations: it.citations.filter((c) => c.docId !== 'review') }} />
+                      </>
+                    ) : (
+                      <Cites it={it} />
+                    )}
+                  </td>
                   <td className="small">{it.status ? <StatusChip status={it.status} /> : null}</td>
                 </tr>
               ))}

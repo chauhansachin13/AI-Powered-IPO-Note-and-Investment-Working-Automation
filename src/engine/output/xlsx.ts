@@ -171,9 +171,17 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
       row.getCell(13).value = (c.excerpt ?? '').slice(0, 300);
       row.getCell(14).value = f.primary?.method ?? '';
     } else if (f.override) {
-      row.getCell(9).value = 'Reviewer';
+      // a value accepted from a checked AI reading keeps the page it was read from
+      const oc = visible ? f.override.citation ?? null : null;
+      row.getCell(9).value = oc ? citeLabel(oc, keys) : 'Reviewer';
       row.getCell(10).value = `${f.override.kind} by ${f.override.by}, ${fmtDateTime(f.override.at)}`;
+      if (oc) {
+        row.getCell(11).value = oc.page ?? null;
+        row.getCell(12).value = oc.locator ?? oc.section ?? '';
+      }
       row.getCell(13).value = `${f.override.reason}${f.override.source ? ` (source: ${f.override.source})` : ''}`;
+      // only a value accepted from a recorded reading is marked (review/events.ts); without a citation it was changed before it was recorded
+      if (f.override.ai) row.getCell(14).value = `AI reading, checked${f.override.citation ? '' : ' (value changed by the person)'} and accepted`;
     }
     if (visible) {
       const others = f.candidates.filter((x) => x.id !== f.primary?.id).slice(0, 4);

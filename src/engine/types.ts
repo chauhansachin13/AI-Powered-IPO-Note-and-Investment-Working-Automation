@@ -345,6 +345,41 @@ export interface FieldRecord {
    * industry. A section using this value also depends on them (maker-checker, stale approvals).
    */
   dependsOn?: string[];
+  /**
+   * What the language model read for this field when the gaps of the case were searched ("Fill
+   * gaps with AI"). A suggestion for a person, never the value in use.
+   */
+  aiReading?: AiReading | null;
+}
+
+/**
+ * A value the language model read from the public pages for a field the readers left empty. It is
+ * never a value in use. A reading that passed every check is offered to a person, who accepts it
+ * (the value is then an analyst input that keeps the reading's page and quote) or leaves it; one
+ * that failed a check stays with the field's exception, with the model's answer shown.
+ */
+export interface AiReading {
+  fieldId: string;
+  /** the event that recorded the reading, and when */
+  eventId: string;
+  at: string;
+  model: string | null;
+  outcome: 'checked' | 'failed-check' | 'not-found';
+  /** the value read, in the field's unit (an amount in rupees); null when none could be read */
+  value: FieldValue;
+  unit: Unit;
+  /** the model's answer as it wrote it */
+  answer: { value: string | null; unit: string | null; where: string | null };
+  /** for a figure: as printed, and for an amount the scale stated on the page */
+  printed?: string | null;
+  scale?: number | null;
+  checks: { ok: boolean; text: string }[];
+  /** the passage the value was traced to: document, page, the quoted words and their place on the page */
+  citation: Citation | null;
+  /** the pages sent to the model for this field (public pages only) */
+  pages: { docId: string; page: number }[];
+  /** requests the field was part of: 2 when it was asked again with the pages of its whole chapter */
+  attempts: number;
 }
 
 export interface SetAsideCandidate {
@@ -378,6 +413,13 @@ export interface Override {
   candidateId?: string | null;
   by: string;
   at: string;
+  /**
+   * Where the value stands in a document of the case. Set when the value was accepted from a
+   * checked AI reading as it was read: the note then cites the page and the quoted passage.
+   */
+  citation?: Citation | null;
+  /** Set when the value came from an AI reading: the model, the event that recorded the reading, and the batch it was accepted in. */
+  ai?: { model: string | null; readingEventId: string | null; batch: string | null } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -527,7 +569,8 @@ export type ReviewEventType =
   | 'note-returned'
   | 'outputs-generated'
   | 'export'
-  | 'narrative-edited';
+  | 'narrative-edited'
+  | 'ai-readings-recorded';
 
 export interface ReviewEvent {
   id: string;
