@@ -4,15 +4,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { add, doubt, newContext } from '../src/engine/extract/common';
+import { extractRhp } from '../src/engine/extract/rhp';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
-import { flagDoubtful } from '../src/engine/resolve/plausibility';
+import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
 import { EXCEPTION_TYPE_LABELS } from '../src/engine/exceptions/build';
 import { exceptionsCsv } from '../src/engine/output/audit';
 import { DEMO_USERS } from '../src/engine/review/events';
 import { SUMMARY_HEAD, summaryRow } from '../src/cli/holdoutRows';
 import { compareHoldout, parseHoldout } from '../scripts/accuracy-gate.mjs';
-import type { Candidate, Doubt, FieldRecord, ParsedDocument, ReviewEvent, SourceDocument } from '../src/engine/types';
+import type { Candidate, Doubt, FieldRecord, Line, ParsedDocument, ParsedPage, ReviewEvent, SourceDocument } from '../src/engine/types';
 
 function documentOf(docId: string, docType: SourceDocument['docType'] = 'PRICE_BAND_AD', rank = 2): SourceDocument {
   return {
@@ -164,5 +165,136 @@ describe('plausibility flags', () => {
     const none = { problems: [] as string[], lowered: [] as string[] };
     compareHoldout(parseHoldout(row.replace(/ 1 right, 1 wrong \|$/, '')), { madeup: { gold: 70, correct: 69, wrongReliable: 0 } }, false, none);
     expect(none.problems.some((p) => /column is missing/.test(p))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rule (a): a share count of 0, or a figure read from a placeholder
+// ---------------------------------------------------------------------------
+
+/** A line of text cells: [x, text] pairs; a cell is five points wide per character. */
+function line(y: number, ...cells: [number, string][]): Line {
+  const cs = cells.map(([x0, text]) => ({ text, x0, x1: x0 + text.length * 5, y, h: 9 }));
+  return { y, x0: cs[0].x0, x1: cs[cs.length - 1].x1, h: 9, text: cs.map((c) => c.text).join(' '), cells: cs };
+}
+
+/** A cell centred on x, as the cells of a table column are under their heading. */
+const at = (cx: number, text: string): [number, string] => [cx - text.length * 2.5, text];
+
+function coverOf(lines: Line[]) {
+  const doc = documentOf('rhp', 'RHP', 1);
+  const page: ParsedPage = { pageNo: 1, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null };
+  const parsed: ParsedDocument = { docId: 'rhp', pages: [page], printedPageIndex: {}, sections: [], warnings: [] };
+  const ctx = newContext(doc, parsed);
+  extractRhp(ctx);
+  return ctx;
+}
+
+const freshReadings = (ctx: ReturnType<typeof coverOf>) => ctx.out.filter((c) => c.fieldKey === 'issue.freshIssueShares');
+const freshNotes = (ctx: ReturnType<typeof coverOf>) => (ctx.fieldNotes ?? []).filter((x) => x.keys.includes('issue.freshIssueShares')).map((x) => x.text);
+const COVER_UNREAD = 'Cover page 1: the offer type is read but the fresh-issue cell does not print Nil or Not applicable, and no fresh-issue count could be read; no count is taken from the cover.';
+
+describe('rule (a): no 0 the page does not print, and no figure from a placeholder', () => {
+  it('takes no fresh-issue count of 0 from a cover whose fresh-issue cell prints a placeholder', () => {
+    const ctx = coverOf([
+      line(704, [40, 'DETAILS OF THE OFFER TO PUBLIC']),
+      line(680, [40, 'Type'], at(190, 'Fresh Issue Size'), at(340, 'Offer for Sale Size'), at(490, 'Total Offer Size')),
+      line(668, [40, 'Offer for'], at(190, '[●] Equity Shares of'), at(340, 'Up to 1,280,000'), at(490, '[●] Equity Shares')),
+      line(656, [40, 'Sale'], at(190, 'face value of ₹10 each'), at(340, 'Equity Shares')),
+      line(644, at(190, 'aggregating up to ₹[●]')),
+      line(632, at(190, 'million')),
+    ]);
+    expect(freshReadings(ctx)).toEqual([]);
+    expect(freshNotes(ctx)).toContain(COVER_UNREAD);
+  });
+
+  it('takes no 0 when the fresh issue is stated in a form no count pattern reads', () => {
+    const ctx = coverOf([
+      line(704, [40, 'DETAILS OF THE OFFER TO PUBLIC']),
+      line(680, [40, 'Fresh Issue: Up to 1,500,000 Equity Shares of face value of ₹10 each']),
+      line(668, [40, 'Offer for Sale: Up to 1,280,000 Equity Shares of face value of ₹10 each']),
+    ]);
+    expect(freshReadings(ctx).map((c) => c.value)).not.toContain(0);
+    expect(freshNotes(ctx)).toContain(COVER_UNREAD);
+  });
+
+  it('reads 0 from a fresh-issue cell that prints Not applicable, cited on that cell', () => {
+    const ctx = coverOf([
+      line(704, [40, 'DETAILS OF THE OFFER TO PUBLIC']),
+      line(680, [40, 'Type'], at(190, 'Fresh Issue Size'), at(340, 'Offer for Sale Size'), at(490, 'Total Offer Size')),
+      line(668, [40, 'Offer for Sale'], at(190, 'Not applicable'), at(340, 'Up to 1,280,000 Equity'), at(490, 'Up to 1,280,000 Equity')),
+    ]);
+    const [c] = freshReadings(ctx);
+    expect(c.value).toBe(0);
+    expect(c.rawText).toBe('Not applicable');
+    expect(c.citation.excerpt).toBe('Details of the offer to public: fresh issue size - Not applicable');
+    expect(c.citation.bbox).toEqual([155, 666, 225, 677]);
+    expect(c.doubts).toBeUndefined();
+  });
+
+  it('reads the nil under a heading stacked over three lines, wrapped over two', () => {
+    const heads = [
+      line(704, [40, 'DETAILS OF THE OFFER TO PUBLIC']),
+      line(690, [40, 'Type of offer: Offer for Sale']),
+      line(680, at(160, 'FRESH'), at(340, 'OFFER FOR'), at(490, 'TOTAL OFFER')),
+      line(670, at(160, 'ISSUE'), at(340, 'SALE SIZE'), at(490, 'SIZE')),
+      line(660, at(160, 'SIZE')),
+    ];
+    const nil = coverOf([...heads, line(645, at(160, 'Not'), at(340, 'Up to 1,280,000'), at(490, 'Up to 1,280,000')), line(635, at(160, 'applicable'), at(340, 'Equity Shares'), at(490, 'Equity Shares'))]);
+    const [c] = freshReadings(nil);
+    expect(c.value).toBe(0);
+    expect(c.rawText).toBe('Not applicable');
+    // the box covers both lines of the cell
+    expect(c.citation.bbox).toEqual([135, 633, 185, 654]);
+    // the same heading over a count that no pattern reads: no 0
+    const count = coverOf([...heads, line(645, at(160, 'Up to'), at(340, 'Up to 1,280,000')), line(635, at(160, '1,500,000 Equity'), at(340, 'Equity Shares')), line(625, at(160, 'Shares'))]);
+    expect(freshReadings(count).map((x) => x.value)).not.toContain(0);
+    expect(freshNotes(count)).toContain(COVER_UNREAD);
+  });
+
+  it('flags a zero share count that no cited line prints, and a check it adds up with confirms nothing', () => {
+    const r = runCase(
+      caseOf([
+        reading(RHP, 'issue.freshIssueShares', 0, undefined, { unit: 'SHARES', rawText: 'Equity Shares' }),
+        reading(RHP, 'issue.ofsShares', 1_280_000, undefined, { unit: 'SHARES', rawText: 'Up to 1,280,000 Equity Shares' }),
+        reading(RHP, 'issue.totalOfferShares', 1_280_000, undefined, { unit: 'SHARES', rawText: 'Up to 1,280,000 Equity Shares' }),
+      ]),
+    );
+    const f = r.fields['issue.freshIssueShares'];
+    expect(f.status).toBe('low-confidence');
+    expect(f.flags?.map((x) => x.rule)).toEqual(['zero-without-print']);
+    expect(of(r, 'implausible-value', 'issue.freshIssueShares')).toHaveLength(1);
+    expect(r.checks.find((c) => c.id === 'offer-split')?.status).toBe('pass');
+    expect(r.fields['issue.totalOfferShares'].status).toBe('single-source');
+    expect(r.fields['issue.ofsShares'].status).toBe('single-source');
+  });
+
+  it('reads no figure from a placeholder, and keeps the words that say there is none', () => {
+    const doc = documentOf('rhp3', 'RHP', 1);
+    const ctx = newContext(doc, { docId: 'rhp3', pages: [], printedPageIndex: {}, sections: [], warnings: [] });
+    for (const raw of ['₹[●]', '[●] Equity Shares', '[*]', '[]', '[#] million'])
+      expect(add(ctx, 'issue.freshIssueShares', 0, { raw, page: null, confidence: 0.9, method: 'table' })).toBeNull();
+    expect((ctx.fieldNotes ?? []).filter((x) => /prints a placeholder/.test(x.text))).toHaveLength(5);
+    for (const raw of ['-', 'Nil', 'Not applicable', '[●] Equity Shares aggregating up to ₹1,860.00 million'])
+      expect(add(ctx, 'issue.ofsShares', 0, { raw, page: null, confidence: 0.9, method: 'table' })?.doubts).toBeUndefined();
+  });
+
+  it('does not flag a zero that a line prints in words, and never looks at exposure figures or other documents', () => {
+    const SECRET = { ...documentOf('summary', 'RHP', 1), confidentiality: 'CONFIDENTIAL' as const };
+    const rec = (fieldKey: string, raw: string, doc: SourceDocument = RHP): FieldRecord => {
+      const c = reading(doc, fieldKey, 0, undefined, { unit: 'SHARES', rawText: raw });
+      return { id: `${fieldKey}#${n++}`, fieldKey, unit: 'SHARES', value: 0, status: 'single-source', primary: c, candidates: [c], setAside: [] } as unknown as FieldRecord;
+    };
+    const quiet = ['Nil', '0', '–', '0 (zero) (i.e. 0% of the anchor book)', 'There is no promoter selling shareholder in the Offer', 'The Company does not have an identifiable promoter'].map((raw) => rec('anchor.mfShares', raw));
+    const loud = rec('issue.freshIssueShares', 'Equity Shares');
+    const exposure = rec('exp.issuerShares', 'Equity Shares');
+    const other = rec('issue.freshIssueShares', 'Equity Shares', SECRET);
+    const all = [...quiet, loud, exposure, other];
+    zeroWithoutPrint(Object.fromEntries(all.map((f) => [f.id, f])), [RHP, SECRET]);
+    expect(quiet.map((f) => f.flags ?? [])).toEqual(quiet.map(() => []));
+    expect(loud.flags?.[0].rule).toBe('zero-without-print');
+    expect(loud.status).toBe('low-confidence');
+    expect(exposure.flags).toBeUndefined();
+    expect(other.flags).toBeUndefined();
   });
 });

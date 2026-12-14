@@ -6,7 +6,7 @@
 // "implausible value" exception until a person confirms or corrects it. One undoubted reading of the
 // same value, from any source, stands behind it, and then nothing is flagged.
 
-import type { Candidate, FieldFlag, FieldRecord } from '../types';
+import type { Candidate, FieldFlag, FieldRecord, SourceDocument } from '../types';
 import { FIELD_MAP } from '../catalog/fields';
 import { valuesAgree } from './reconcile';
 
@@ -63,5 +63,31 @@ export function flagDoubtful(fields: Record<string, FieldRecord>): void {
     const behind = supportingReadings(f);
     if (!behind.length || !behind.every((c) => c.doubts?.length)) continue;
     addFlags(f, flagsOf(behind));
+  }
+}
+
+/** A line that states there is none: a printed 0, a dash, "Nil", "Not applicable", "0 (zero)", "no ...", "does not have". */
+const STATES_NONE = /^\s*(?:0+|[-–—])\s*$|\b0\s*\(zero\)|\b(?:nil|none|not\s+applicable|n\.a\.|no\s+[a-z]+|does\s+not\s+have|is\s+not)\b/i;
+
+/**
+ * A share count of the offer, the capital or the anchor book that is 0 while no cited line of a
+ * public document prints 0, Nil, Not applicable or a sentence saying there is none: it may be a
+ * figure that could not be read. Flagged, not dropped. Exposure and policy figures are never
+ * looked at, and readings of other documents are not counted either way.
+ */
+export function zeroWithoutPrint(fields: Record<string, FieldRecord>, docs: SourceDocument[]): void {
+  const pub = new Set(docs.filter((d) => d.confidentiality === 'PUBLIC').map((d) => d.docId));
+  for (const f of Object.values(fields)) {
+    if (f.override || !FLAGGABLE.has(f.status) || f.unit !== 'SHARES' || f.value !== 0) continue;
+    if (!/^(?:issue|cap|anchor)\./.test(f.fieldKey)) continue;
+    const behind = supportingReadings(f).filter((c) => pub.has(c.citation.docId));
+    if (!behind.length || behind.some((c) => STATES_NONE.test(c.rawText))) continue;
+    addFlags(f, [
+      {
+        rule: 'zero-without-print',
+        text: 'It is 0, but no cited line prints 0, Nil, Not applicable or a sentence saying there is none. It may be a figure that could not be read',
+        candidateIds: behind.map((c) => c.id),
+      },
+    ]);
   }
 }

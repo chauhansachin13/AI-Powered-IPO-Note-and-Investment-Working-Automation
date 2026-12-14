@@ -126,6 +126,11 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
     noteUnread(ctx, [key], `${def.label}: "${o.raw.replace(/\s+/g, ' ').slice(0, 80)}"${o.page ? ` on page ${o.page.pageNo}` : ''} did not give a valid number; not used`);
     return null;
   }
+  if (typeof value === 'number' && placeholderOnly(o.raw)) {
+    // an offer document prints "[●]" until the figure is known: no figure is read from it
+    noteUnread(ctx, [key], `${def.label}: the page prints a placeholder ("${o.raw.replace(/\s+/g, ' ').slice(0, 80)}")${o.page ? ` on page ${o.page.pageNo}` : ''} where the figure would be; no figure is read`);
+    return null;
+  }
   const id = `${ctx.doc.docId}/${fieldId(key, o.period ?? null)}/${ctx.out.filter((c) => c.fieldKey === key && (c.period ?? null) === (o.period ?? null)).length}`;
   // read outside its chapter, which the document's chapter map does not have: a weaker reading
   const inherited = o.basedOn?.find((b) => b?.chapterNotFound)?.chapterNotFound;
@@ -457,9 +462,20 @@ export function money(raw: string, scale: MoneyScale): { value: number; precisio
   return { value: shiftDecimal(p.value, SCALE_EXP[scale]), precision: shiftDecimal(Math.pow(10, -p.decimals), SCALE_EXP[scale]) };
 }
 
-/** True when a figure is an unfilled placeholder ([●]) in an RHP. */
+/**
+ * An unfilled placeholder of an offer document: a bracket pair holding at most three characters,
+ * none of them a digit ("[●]", "[•]", "[#]", "[*]", "[]", and the forms OCR gives them).
+ */
+const PLACEHOLDER = /\[[^\]\d]{0,3}\]/g;
+
+/** True when the text holds a placeholder ([●]) where a figure would be. */
 export function isPlaceholder(s: string): boolean {
-  return /\[\s*[●•·]?\s*\]/.test(s);
+  return new RegExp(PLACEHOLDER.source).test(s);
+}
+
+/** True when the text gives no figure but a placeholder: no digit is left once placeholders are taken out. */
+export function placeholderOnly(s: string): boolean {
+  return isPlaceholder(s) && !/\d/.test(s.replace(PLACEHOLDER, ''));
 }
 
 export function confidenceForPage(page: ParsedPage, base = 0.97): number {

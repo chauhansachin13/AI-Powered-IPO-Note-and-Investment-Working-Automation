@@ -140,6 +140,51 @@ function coverCellUnder(ctx: ExtractContext, heading: RegExp): { text: string; p
   return null;
 }
 
+const NIL_CELL = /^(?:Nil|None|NA|N\.A\.|Not\s+applicable|-|–|—)$/i;
+const FRESH_HEADING_WORDS = /^(?:FRESH|ISSUE|SIZE|ISSUE\s+SIZE|SIZE\s*\(\d\)|\(.*(?:LAKH|CRORE|MILLION|NUMBER).*\))$/i;
+
+/**
+ * The cell under the cover table's fresh-issue heading, when it prints that there is none ("Nil",
+ * "Not applicable", "-"). The heading may be stacked over several lines ("FRESH" / "ISSUE" / "SIZE")
+ * and the cell may wrap ("Not" / "applicable"). A cell belongs to the column when its centre lies
+ * within the heading's width and 15 points either side. Null when the heading is not found, or the
+ * cell prints anything else (a count, a placeholder, other words).
+ */
+function coverNilUnder(ctx: ExtractContext): { text: string; page: ParsedPage; bbox: [number, number, number, number] } | null {
+  for (const page of pagesIn(ctx.parsed, COVER)) {
+    const L = page.lines;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i].cells.find((x) => /^Fresh(?:\s+Issue(?:\s+Size)?)?$/i.test(x.text.trim()));
+      if (!c) continue;
+      const inColumn = (x: { x0: number; x1: number }) => {
+        const mid = (x.x0 + x.x1) / 2;
+        return mid > c.x0 - 15 && mid < c.x1 + 15;
+      };
+      const parts: string[] = [];
+      const cells: Line['cells'] = [];
+      for (let j = i + 1; j < Math.min(L.length, i + 9); j++) {
+        const mine = L[j].cells.filter(inColumn);
+        const t = mine.map((x) => x.text).join(' ').trim();
+        if (!t) {
+          if (parts.length) break;
+          continue;
+        }
+        // the rest of a stacked heading, and a unit line, before the cell itself
+        if (!parts.length && FRESH_HEADING_WORDS.test(t)) continue;
+        parts.push(t);
+        cells.push(...mine);
+        if (parts.length >= 3) break;
+      }
+      const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+      const firstTwo = text.split(' ').slice(0, 2).join(' ');
+      if (!text || !(NIL_CELL.test(text) || NIL_CELL.test(firstTwo))) return null;
+      const bbox: [number, number, number, number] = [Math.min(...cells.map((x) => x.x0)), Math.min(...cells.map((x) => x.y - 2)), Math.max(...cells.map((x) => x.x1)), Math.max(...cells.map((x) => x.y + x.h))];
+      return { text, page, bbox };
+    }
+  }
+  return null;
+}
+
 /**
  * The whole text of a cover-table cell that runs over several lines ("Fresh Issue of up to" /
  * "49,02,000 Equity Shares" / "of face value of ₹ 10 each"), read down the column under its heading
@@ -423,15 +468,25 @@ function cover(ctx: ExtractContext) {
         `Fresh issue of up to [●] equity shares on the cover (page ${freshUnpriced.page.pageNo}); the number of new shares depends on the final price and is taken from the price band advertisement.`,
       );
     } else {
-      const na = firstFlat(P, /Offer for\s+Not\s+Sale\s+applicable|FRESH ISSUE SIZE.{0,80}?Not\s+applicable/i, COVER) ?? typeHit;
-      add(ctx, 'issue.freshIssueShares', 0, {
-        raw: 'Not applicable',
-        page: na.page,
-        excerpt: 'Details of the offer to public: fresh issue size - Not applicable (offer for sale only)',
-        bbox: hitBox(na),
-        confidence: 0.93,
-        method: 'derived-in-source',
-      });
+      // no fresh issue is read: 0 only where the cover table's fresh-issue cell prints that there is
+      // none, cited on that cell. Anything else may be a count no pattern reads, and is left unread.
+      const nil = coverNilUnder(ctx);
+      if (nil)
+        add(ctx, 'issue.freshIssueShares', 0, {
+          raw: nil.text,
+          page: nil.page,
+          excerpt: `Details of the offer to public: fresh issue size - ${nil.text}`,
+          bbox: nil.bbox,
+          locator: 'Cover page: details of the issue',
+          confidence: confidenceForPage(nil.page, 0.93),
+          method: 'derived-in-source',
+        });
+      else
+        noteUnread(
+          ctx,
+          ['issue.freshIssueShares'],
+          `Cover page ${typeHit.page.pageNo}: the offer type is read but the fresh-issue cell does not print Nil or Not applicable, and no fresh-issue count could be read; no count is taken from the cover.`,
+        );
     }
   }
 
