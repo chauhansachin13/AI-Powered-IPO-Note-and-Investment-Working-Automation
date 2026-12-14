@@ -347,5 +347,34 @@ describe('a figure a person corrected, in a section a model may draft', () => {
     expect(after.tables.flatMap((t) => t.rows).some((x) => x.fromPerson && !(x.refs ?? []).includes(id))).toBe(true);
     const lines = (d: typeof sentBefore) => d.tables.join('\n').split('\n');
     expect(lines(sentAfter).length).toBeLessThan(lines(sentBefore).length);
+    // and the template draft sent with them leaves out its sentences that rest on the typed figure
+    expect(after.narrative.some((i) => i.fromPerson)).toBe(true);
+    const paras = (d: typeof sentBefore) => d.current.split('\n\n').filter(Boolean);
+    for (const p of paras(sentAfter)) expect(paras(sentBefore)).toContain(p);
+    expect(paras(sentAfter).length).toBeLessThan(paras(sentBefore).length);
+  });
+
+  it('in a table of its own (the peers), accepted from a checked AI reading: cites the page read, then the person, and nothing else', () => {
+    const [analyst] = DEMO_USERS;
+    const v = r.fields['val.peers'].value;
+    const read = { ...r.fields['val.peers'].primary!.citation, page: 413, excerpt: 'made-up passage' };
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'analyst-input', analyst, { target: { kind: 'field', id: 'val.peers' }, after: v, reason: 'Accepted the checked reading', payload: { unit: 'TABLE', ai: { task: 'fill-gaps', model: 'stand-in', readingEventId: null, batch: null, value: v, citation: read } } }));
+    const t = section(runCase(data, ev), 'valuation').tables.find((x) => x.id === 'peers')!;
+    expect(t.rows.length).toBeGreaterThan(0);
+    for (const row of t.rows) {
+      expect(row.label).toBe('analyst-input');
+      expect(row.citations!.map((c) => [c.docId, c.page])).toEqual([[read.docId, 413], ['review', null]]);
+    }
+  });
+
+  it('typed into the description of the business is not in the template draft sent to the model', async () => {
+    const { draftInput } = await import('../src/engine/ai/tasks');
+    const [analyst] = DEMO_USERS;
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'field-corrected', analyst, { target: { kind: 'field', id: 'issuer.business' }, before: r.fields['issuer.business'].value, after: 'We make Zorvantic thermal cameras.', reason: 'Typed correction', payload: { unit: 'TEXT' } }));
+    const s = section(runCase(data, ev), 'issuer');
+    expect(s.narrative.some((i) => i.text.includes('Zorvantic'))).toBe(true);
+    expect(JSON.stringify(draftInput(s))).not.toContain('Zorvantic');
   });
 });

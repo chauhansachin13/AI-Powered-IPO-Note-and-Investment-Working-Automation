@@ -50,10 +50,15 @@ export function isContingentHeading(l: Line): boolean {
   if (!m || /\.{4,}/.test(t)) return false;
   // what may follow the words: a unit ("(Rs. in million)", "₹ in lakhs"), a date or dates ("as at
   // March 31, 2026"), a colon. Anything else (", if they materialise, ...") is a sentence.
-  let rest = m[1].replace(/\([^()]{0,40}\)/g, ' ').replace(/(?:₹|rs\.?|inr)?\s*in\s+(?:lakhs?|millions?|crores?|thousands?)/gi, ' ');
-  const dates = findDates(rest);
-  for (const d of dates) rest = rest.replace(d.raw, ' ');
-  rest = rest.replace(/\bas\s+(?:at|on|of)\b|\band\b|[:,–—-]/gi, ' ');
+  let rest = m[1]
+    .replace(/\([^()]{0,40}\)/g, ' ')
+    .replace(/(?:(?:₹|rs\.?|inr)\s*)?in\s+(?:(?:₹|rs\.?|inr)\s*)?(?:lakhs?|millions?|crores?|thousands?)/gi, ' ')
+    // words that go with such a heading: "not provided for (in respect of)", "and capital commitments",
+    // "as restated", "are as follows", "are given below"
+    .replace(/\bnot\s+provided\s+for(?:\s+in\s+respect\s+of)?|\b(?:and|&)\s+(?:capital\s+|other\s+)?commitments|\bas\s+restated|\b(?:is|are)\s+(?:as\s+follows|given\s+below|set\s+out\s+below)/gi, ' ');
+  const dates = [...findDates(rest).map((d) => d.raw), ...(rest.match(/\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b/g) ?? [])];
+  for (const d of dates) rest = rest.replace(d, ' ');
+  rest = rest.replace(/\bas\s+(?:at|on|of)\b|\band\b|[:,;–—-]/gi, ' ');
   // years left after a date ("March 31, 2026, 2025 and 2024")
   if (dates.length) rest = rest.replace(/\b(?:19|20)\d{2}\b/g, ' ');
   return rest.trim() === '';

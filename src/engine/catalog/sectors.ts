@@ -13,7 +13,7 @@ export interface Sector {
 const w = (body: string) => new RegExp(`\\b(?:${body})\\b`, 'gi');
 
 export const SECTORS: Sector[] = [
-  { id: 'defence', name: 'Aerospace and defence', words: w('defen[cs]e|aerospace|military|armed forces|avionics|ammunition|missiles?|naval|warships?|shipbuilding') },
+  { id: 'defence', name: 'Aerospace and defence', words: w('defen[cs]e (?:equipment|systems|electronics|products)|aerospace (?:equipment|components|parts|systems)|defen[cs]e|aerospace|military|armed forces|avionics|ammunition|missiles?|naval|warships?|shipbuilding') },
   {
     id: 'financial',
     name: 'Financial services',
@@ -61,11 +61,12 @@ export interface SectorHit {
 }
 
 /**
- * Head words so general that the sector word before them names the thing: "aerospace engineering"
- * is aerospace, "defence equipment manufacturing" is defence, "software engineering services" is
- * software.
+ * A head word so general that the sector word before it names the thing: "aerospace engineering" is
+ * aerospace, "software engineering services" is software. ("Construction equipment" is capital
+ * goods, as equipment makers are; defence and aerospace equipment are named as such in the defence
+ * sector's own words.)
  */
-const GENERIC_HEAD = /^(?:engineering|equipment manufactur\w*)$/i;
+const GENERIC_HEAD = /^engineering$/i;
 
 /**
  * The sectors a text names, in the order it first names them, and apart from them the sectors whose

@@ -848,7 +848,8 @@ export function draftInput(s: NoteSection): DraftInput {
       .filter(({ rows }) => rows.length)
       .map(({ t, rows }) => [`${t.title}: ${t.columns.join(' | ')}`, ...rows.slice(0, 20).map((r) => r.cells.join(' | '))].join('\n')),
     missing: s.missing,
-    current: narrative.some(personal) ? '' : narrative.map((i) => i.text).join('\n\n'),
+    // the template draft, without its sentences that show a value a person entered or corrected
+    current: narrative.some(personal) ? '' : narrative.filter((i) => !i.fromPerson).map((i) => i.text).join('\n\n'),
   };
 }
 

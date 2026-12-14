@@ -264,6 +264,10 @@ describe('a rating rationale, in the wordings that once misled the reader', () =
     expect(lt(r).notes).toEqual(['Left out as not the current rating: [ICRA]BBB+ (Stable) on page 1 (a previous rating)']);
     const e = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, '[ICRA]A- (Stable); earlier at [ICRA]BBB+ (Stable)']]);
     expect(lt(e).notes).toEqual(['Left out as not the current rating: [ICRA]BBB+ (Stable) on page 1 (a previous rating)']);
+    // never across a comma or a semicolon: there the words speak of another rating
+    const s = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, 'In supersession of the previous rating, the rating is [ICRA]A- (Stable)']]);
+    expect(read(s)['rating.longTerm']).toBe('A-');
+    expect(lt(s).notes).toEqual([]);
   });
 
   it('"from" in the name of the instrument is not a previous rating', () => {

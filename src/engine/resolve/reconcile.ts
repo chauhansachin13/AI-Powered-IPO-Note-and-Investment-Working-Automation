@@ -469,9 +469,14 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
       // person selects again. A table is compared by the fingerprint kept with the selection; a
       // selection of a table recorded without one holds while its reading is there.
       const what = ov.value !== null ? fmtValue(ov.value, def.unit) : 'a reading';
+      // a reading whose document is no longer in use (removed, a snapshot rejected, dated after the
+      // appraisal) is gone for the selection too
+      const asideSel = sel ? setAside.find((a) => a.candidateId === sel.id && (a.reason === 'excluded' || a.reason === 'not-approved' || a.reason === 'post-dated')) : undefined;
       const changed = sel && (ov.value !== null ? !sameSelected(def, sel.value, ov.value) : !!ov.valueKey && valueKey(sel.value) !== ov.valueKey);
       if (selection && !sel) {
         rec.notes!.push(`${ov.by} selected ${what} on ${fmtDateTime(ov.at)}; that reading is no longer among the readings of this value, so the selection no longer applies. Select a value again.`);
+      } else if (asideSel) {
+        rec.notes!.push(`${ov.by} selected ${what} on ${fmtDateTime(ov.at)}; that reading is now set aside (${asideSel.detail ?? asideSel.reason}), so the selection no longer applies. Select a value again.`);
       } else if (changed) {
         rec.notes!.push(`${ov.by} selected ${what} on ${fmtDateTime(ov.at)}; the reading selected now gives ${ov.value !== null ? fmtValue(sel!.value, def.unit) : 'another table'}, so the selection no longer applies. Select a value again.`);
       } else if (selection && sel) {

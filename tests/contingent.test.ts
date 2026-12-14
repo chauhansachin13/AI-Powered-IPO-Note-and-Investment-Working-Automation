@@ -135,9 +135,12 @@ describe('the summary of contingent liabilities', () => {
 
   it('knows its heading with a date or a unit after it, and not a sentence or a line of the contents', () => {
     const one = (text: string) => line(700, [72, text]);
-    for (const t of ['Summary of Contingent Liabilities as at March 31, 2026', 'Contingent Liabilities (Rs. in million)', 'Contingent liabilities as at June 30, 2026 and March 31, 2026, 2025 and 2024', 'Contingent liabilities:'])
+    for (const t of [
+      'Summary of Contingent Liabilities as at March 31, 2026', 'Contingent Liabilities (Rs. in million)', 'Contingent liabilities as at June 30, 2026 and March 31, 2026, 2025 and 2024', 'Contingent liabilities:',
+      'Contingent liabilities not provided for in respect of:', 'Contingent liabilities and capital commitments', 'Contingent liabilities as at 31-03-2026', 'Contingent liabilities, as restated', 'Contingent liabilities in ₹ million', 'Contingent liabilities as at March 31, 2026 are as follows:',
+    ])
       expect([t, isContingentHeading(one(t))]).toEqual([t, true]);
-    for (const t of ['Contingent liabilities could affect us.', 'Summary of Contingent Liabilities ........ 61', 'Summary of Contingent Liabilities 61'])
+    for (const t of ['Contingent liabilities could affect us.', 'Contingent liabilities not provided for could affect our results.', 'Summary of Contingent Liabilities ........ 61', 'Summary of Contingent Liabilities 61'])
       expect([t, isContingentHeading(one(t))]).toEqual([t, false]);
     const p = page(58, null, [line(760, [195, 'Summary of Contingent Liabilities as at September 30, 2026']), line(745, [90, 'Particulars'], [450, 'Amount']), line(730, [76, 'Disputed excise demands'], [500, '17.36']), line(715, [76, 'Total'], [500, '17.36'])]);
     expect(readContingentTable(p)!.rows).toEqual([['Disputed excise demands', '17.36'], ['Total', '17.36']]);

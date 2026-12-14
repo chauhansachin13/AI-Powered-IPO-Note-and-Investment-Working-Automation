@@ -190,7 +190,13 @@ export function buildNote(input: NoteInput): IcNote {
         const theirs = refs.filter((x) => personSet.has(x));
         if (theirs.length && row.label === 'extracted-fact') {
           row.label = 'analyst-input';
-          row.citations = [...theirs.flatMap((x) => (fields[x].override ? [personCitation(fields[x].override!)] : [])), ...(row.citations ?? [])];
+          const own = theirs.flatMap((x) => {
+            const ov = fields[x].override!;
+            return [...(ov.citation ? [ov.citation] : []), personCitation(ov)];
+          });
+          // a row of the person's values alone cites them alone; a row with other values keeps their pages
+          const fieldRefs = refs.filter((x) => !!fields[x]);
+          row.citations = theirs.length === fieldRefs.length ? own : [...own, ...(row.citations ?? [])];
         }
       }
   };

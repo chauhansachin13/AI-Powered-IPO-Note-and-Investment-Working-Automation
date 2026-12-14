@@ -49,7 +49,7 @@ const shortTerm = (a: Agency) => new RegExp(`${a.prefix}(A[1-4]\\+?)(?![0-9])`, 
  * word, then only such linking words. In "from [ICRA]BBB to [ICRA]BBB+" the second is current, and
  * in "Term loan (enhanced from 100 crore) [ICRA]A" the rating is.
  */
-const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)(?:\W+(?:a|an|the|its|rating|ratings|rated|grade|level|levels|assigned|at|of|was|were|is))*\W{0,4}$/i;
+const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)(?:[\s'‘’"“”]+(?:a|an|the|its|rating|ratings|rated|grade|level|levels|assigned|at|of|was|were|is))*[\s'‘’"“”:([]{0,4}$/i;
 const NOT_CURRENT_AFTER = /^\W{0,4}(?:\(\s*)?withdrawn\b/i;
 
 interface Reading {

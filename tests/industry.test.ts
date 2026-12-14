@@ -86,10 +86,13 @@ describe('sectors named in a text', () => {
     expect(sectorsIn('Kitchen Appliances & Electric Motors').map((h) => h.sector.id)).toEqual(['consumer', 'capitalGoods']);
   });
 
-  it('takes the sector word before a generic head word ("engineering", "equipment manufacturing") as naming the thing', () => {
+  it('takes the sector word before the generic head word "engineering" as naming the thing; equipment makers are capital goods, defence equipment is defence', () => {
     const ids = (hs: { sector: { id: string } }[]) => hs.map((h) => h.sector.id);
     const m = sectorMentions('Indian Defence Equipment Manufacturing Industry');
-    expect([ids(m.main), ids(m.minor)]).toEqual([['defence'], ['capitalGoods']]);
+    expect([ids(m.main), ids(m.minor)]).toEqual([['defence', 'capitalGoods'], []]);
+    // equipment makers are capital goods: the sector word before "equipment" only qualifies it
+    const c = sectorMentions('Construction Equipment Manufacturing in India');
+    expect([ids(c.main), ids(c.minor)]).toEqual([['capitalGoods'], ['construction']]);
     expect(ids(sectorsIn('Aerospace engineering'))).toEqual(['defence']);
     expect(ids(sectorsIn('software engineering services'))).toEqual(['it']);
     // a word that only qualifies another is kept apart, not lost
@@ -177,7 +180,7 @@ describe('matching the documents\' industry to the bank\'s industry book', () =>
     expect(both[0].notes![0]).toContain('More than one industry of the book fits: a person chooses.');
   });
 
-  it('proposes the sector before a generic head word, and names the book industry of a word that only qualifies', () => {
+  it('proposes defence for defence equipment, and names the book industry of another sector the words name or qualify', () => {
     const [c] = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Defence Equipment Manufacturing'), book()]));
     expect(c.value).toBe('Defence Systems');
     expect(c.notes![0]).toContain(`The book's "Industrial Machinery" (for "Equipment Manufacturing") may also apply.`);
@@ -234,6 +237,13 @@ describe("a person's confirmation of the proposed industry", () => {
     expect(f.override).toBeFalsy();
     expect(f.value).not.toBe('Industrial Machinery');
     expect(f.notes).toContain('Asha Rao selected Industrial Machinery on 14 Oct 2026, 11:00 IST; that reading is no longer among the readings of this value, so the selection no longer applies. Select a value again.');
+  });
+
+  it('does not hold once the document of the reading selected is removed', () => {
+    const f = resolveFields({ docs, candidates: deriveIndustry([report, book()]), params: DEFAULT_PARAMS, overrides: { 'issuer.industry': confirmation }, excludedDocIds: ['rhp'] }).fields['issuer.industry'];
+    expect(f.status).not.toBe('reviewer-resolved');
+    expect(f.override).toBeFalsy();
+    expect(f.notes!.some((n) => n.startsWith('Asha Rao selected Industrial Machinery on 14 Oct 2026, 11:00 IST; that reading is now set aside ('))).toBe(true);
   });
 
   it('of a table: holds while the table is the one selected, by its fingerprint, and not once it changes', () => {
