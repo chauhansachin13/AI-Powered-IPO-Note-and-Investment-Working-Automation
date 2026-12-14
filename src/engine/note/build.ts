@@ -96,6 +96,24 @@ function calcItem(m: MetricRecord): NoteItem {
   };
 }
 
+/**
+ * A fact the documents do not print but the engine works out from printed figures (FIELD_FALLBACK):
+ * shown as present, and said to be calculated, with its formula and inputs. The field itself stays
+ * missing, and its exception says the calculation is not filled in as the field's value.
+ */
+function fallbackItem(r: FieldRecord, m: MetricRecord): NoteItem {
+  const value = formatValue(m.value, m.unit);
+  const inputs = m.inputs.map((i) => `${i.label}${i.period ? ` (${periodLabel(i.period)})` : ''} ${i.value === null ? 'not available' : formatValue(i.value, i.unit)}`).join('; ');
+  return {
+    label: 'system-calculation',
+    text: `${r.label}: ${value}, calculated, not stated in the documents. Formula: ${m.formula}. Inputs: ${inputs}`,
+    refs: [r.id, `metric:${m.id}`],
+    citations: m.inputs.flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 4),
+    status: 'calculated, not stated in the documents',
+    parts: { name: r.label, value: `${value} (calculated, not stated in the documents)`, formula: m.formula },
+  };
+}
+
 export function buildNote(input: NoteInput): IcNote {
   const { fields, metrics, policy, periods, params, state, docs, exceptions } = input;
   const template: NoteTemplate = templateFor(params.board);
@@ -262,6 +280,18 @@ export function buildNote(input: NoteInput): IcNote {
         note: exceptions.length > 40 ? `${exceptions.length - 40} more in the exception report.` : undefined,
       };
     },
+    // what the analyst's decision must deal with: breaches and their approval, checks still open, open critical exceptions
+    'decision-points': () => {
+      const rows: NoteTable['rows'] = [];
+      for (const r of policy.records.filter((x) => x.mandatory && x.status === 'fail'))
+        rows.push({ cells: ['Policy breach', `${r.rule} (${r.clause})`, 'IC exception approval, or a change in the amount'], label: 'policy-check', emphasis: true, refs: [`rule:${r.ruleId}`] });
+      for (const r of policy.records.filter((x) => x.mandatory && x.status !== 'pass' && x.status !== 'fail' && x.status !== 'not-applicable'))
+        rows.push({ cells: ['Policy check not settled', `${r.rule} (${r.clause}): ${r.status.replace(/-/g, ' ')}`, 'A person settles it before approval'], label: 'policy-check', refs: [`rule:${r.ruleId}`] });
+      for (const e of exceptions.filter((x) => x.status === 'open' && x.severity === 'critical'))
+        rows.push({ cells: ['Open critical exception', e.title, 'Resolved, or accepted by a reviewer with a rationale'], emphasis: true, refs: [e.fieldId, e.metricId ? `metric:${e.metricId}` : null, e.ruleId ? `rule:${e.ruleId}` : null].filter((x): x is string => !!x), citations: e.citations.slice(0, 2) });
+      if (!rows.length) rows.push({ cells: ['None', 'No policy breach, no open policy check and no open critical exception', ''], refs: [] });
+      return { title: 'Before a decision', columns: ['Item', 'Detail', 'Needs'], rows };
+    },
     sources: () => ({
       title: 'Documents used (source hierarchy rank: 1 is highest)',
       columns: ['Document', 'Type', 'Version / data as of', 'Rank', 'Pages (OCR)', 'Confidentiality', 'SHA-256'],
@@ -315,6 +345,8 @@ export function buildNote(input: NoteInput): IcNote {
     const calculatedFacts: NoteItem[] = [];
     const missing: string[] = [];
     const statedAbsent: Record<string, string[]> = {};
+    // calculations already shown as a fact the documents do not print
+    const shownAsFact = new Set<string>();
     for (const key of spec.facts) {
       const r = f(key);
       if (!r) continue;
@@ -328,8 +360,10 @@ export function buildNote(input: NoteInput): IcNote {
         const fb = FIELD_FALLBACK[key] ? metrics[FIELD_FALLBACK[key]] : null;
         // a ratio on a negative base (a P/E on a loss per share) is not a gap in the sources
         const meaningless = fb && fb.status === 'negative-denominator' ? fb.messages.find((m) => /is negative/.test(m)) : null;
-        if (fb && fb.status === 'ok' && fb.value !== null) missing.push(`${r.label}: not stated in the sources; shown as a system calculation`);
-        else if (meaningless) missing.push(`${r.label}: not stated in the sources, and not worked out: ${meaningless}`);
+        if (fb && fb.status === 'ok' && fb.value !== null) {
+          calculatedFacts.push(fallbackItem(r, fb));
+          shownAsFact.add(fb.id);
+        } else if (meaningless) missing.push(`${r.label}: not stated in the sources, and not worked out: ${meaningless}`);
         else missing.push(`${r.label} (${FIELD_MAP[key].mandatory}): not available in the sources`);
         continue;
       }
@@ -337,7 +371,7 @@ export function buildNote(input: NoteInput): IcNote {
     }
     for (const id of spec.metrics) {
       const m = metrics[id];
-      if (!m || m.status === 'not-applicable') continue;
+      if (!m || m.status === 'not-applicable' || shownAsFact.has(m.id)) continue;
       calculatedFacts.push(calcItem(m));
     }
     const tbls: NoteTable[] = [];
@@ -354,8 +388,11 @@ export function buildNote(input: NoteInput): IcNote {
           : { label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `edited by ${edited.by}`, freeText: true },
       ];
     if (spec.id === 'recommendation') {
+      // the section carries the proposal's figures; the recommendation and its rationale are the
+      // analyst's alone, and the note cannot be submitted until they are written
       if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}`, freeText: true }];
-      else missing.push('Analyst recommendation (critical): to be written by the analyst; the system does not make investment decisions');
+      else missing.push('Analyst recommendation and rationale: to be written by the analyst; the system does not make investment decisions');
+      verifiedFacts.push({ label: 'analyst-input', text: `Application category: ${params.bidCategory}`, refs: [], citations: [], status: 'case parameter', parts: { name: 'Application category', value: params.bidCategory } });
       calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
     }
     const sources: Citation[] = [];
