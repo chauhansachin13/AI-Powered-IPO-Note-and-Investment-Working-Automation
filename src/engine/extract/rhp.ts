@@ -13,6 +13,7 @@ import {
   ExtractContext,
   first,
   firstFlat,
+  isSelfDescription,
   intOf,
   isWholeGroupedNumber,
   lineBox,
@@ -562,16 +563,31 @@ function cover(ctx: ExtractContext) {
 
 const SELLER_COLUMNS = ['Selling shareholder', 'Category', 'Shares offered', 'Weighted average cost of acquisition (₹ per share)'];
 
-/** Selling shareholders named one by one in the cover paragraph ("... UP TO 580,000 EQUITY SHARES ... BY ANKIT KUMAR, ..."). */
-function paragraphSellers(ctx: ExtractContext): { rows: { name: string; cat: string; shares: number }[]; hit: TextHit } | null {
-  const h = firstFlat(ctx.parsed, /THROUGH AN OFFER FOR SALE(.{50,4000}?)\(?["“]?OFFERED SHARES["”]?\)/i, COVER);
-  if (!h) return null;
-  const body = h.match[1];
+/**
+ * Selling shareholders named one by one in the cover paragraph: "... THROUGH AN OFFER FOR SALE OF
+ * UP TO 580,000 EQUITY SHARES ... BY ANKIT KUMAR, ... (“OFFERED SHARES”)", or "... (THE “OFFER FOR
+ * SALE”), COMPRISING UP TO 580,000 EQUITY SHARES ... BY ANKIT KUMAR, ...". A group the paragraph
+ * names only together ("... BY THE INVESTOR SELLING SHAREHOLDERS (AS DEFINED BELOW)") is one row.
+ */
+function paragraphSellers(ctx: ExtractContext): { rows: { name: string; cat: string; shares: number }[]; hit: TextHit; total: number | null } | null {
+  let total: number | null = null;
+  let body: string;
+  let h = firstFlat(ctx.parsed, /THROUGH AN OFFER FOR SALE(.{50,4000}?)\(?["“]?OFFERED SHARES["”]?\)/i, COVER);
+  if (h) body = h.match[1];
+  else {
+    // "AN OFFER FOR SALE OF UP TO 300,000 EQUITY SHARES ... (THE “OFFER FOR SALE”), COMPRISING ...":
+    // the total comes first, in the same sentence, and the rows read must add up to it
+    h = firstFlat(ctx.parsed, /OFFER FOR SALE OF UP ?TO ([\d,]{5,}) EQUITY SHARES[^.]{0,400}?["“]OFFER FOR SALE["”]\)?,?\s*COMPRISING(.{50,4000}?)\.\s+(?:THE|OUR)\b/i, COVER);
+    if (!h) return null;
+    total = intOf(h.match[1]);
+    body = h.match[2];
+  }
   // split into categories by the collective-name brackets
+  const together = String.raw`(?:\)|\s*\(AS DEFINED[^)]*\)|\s*$)`;
   const cats: { cat: string; re: RegExp }[] = [
-    { cat: 'Promoter', re: /PROMOTER SELLING SHAREHOLDERS?["”]?\)/i },
-    { cat: 'Promoter group', re: /PROMOTER GROUP SELLING SHAREHOLDERS?["”]?\)/i },
-    { cat: 'Investor', re: /INVESTOR SELLING SHAREHOLDERS?["”]?\)/i },
+    { cat: 'Promoter', re: new RegExp(String.raw`PROMOTER SELLING SHAREHOLDERS?["”]?${together}`, 'i') },
+    { cat: 'Promoter group', re: new RegExp(String.raw`PROMOTER GROUP SELLING SHAREHOLDERS?["”]?${together}`, 'i') },
+    { cat: 'Investor', re: new RegExp(String.raw`INVESTOR SELLING SHAREHOLDERS?["”]?${together}`, 'i') },
     { cat: 'Other', re: /OTHER SELLING SHAREHOLDERS?["”]?/i },
   ];
   const segments: { cat: string; text: string }[] = [];
@@ -587,11 +603,16 @@ function paragraphSellers(ctx: ExtractContext): { rows: { name: string; cat: str
     for (const m of s.text.matchAll(/UP TO ([\d,]+) EQUITY SHARES OF FACE VALUE OF ₹\s?\d+ EACH(?: AGGREGATING TO ₹\s?\[[^\]]*\] MILLION)? BY ([A-Z][A-Za-z0-9 .’'&-]+?)(?=\*|,|\s+\(|\s+AND\s+UP|\s+AND\s*$|$)/gi)) {
       let name = m[2].replace(/\s+AND\s*$/i, '').trim();
       name = name.replace(/\s+/g, ' ');
+      // "... BY THE INVESTOR SELLING SHAREHOLDERS": the group, named together
+      if (/^THE$/i.test(name)) {
+        rows.push({ name: `${s.cat} selling shareholders (named together)`, cat: s.cat, shares: intOf(m[1]) ?? 0 });
+        continue;
+      }
       // the paragraph is in capitals; where a table prints the name, that spelling is used instead
       rows.push({ name: titleCase(name).replace(/\bLlp\b/, 'LLP').replace(/\bLlc\b/, 'LLC').replace(/\bL\.p\./i, 'L.P.').replace(/\bPte\b/, 'Pte'), cat: s.cat, shares: intOf(m[1]) ?? 0 });
     }
   }
-  return rows.length ? { rows, hit: h } : null;
+  return rows.length ? { rows, hit: h, total } : null;
 }
 
 /**
@@ -670,6 +691,14 @@ function sellingShareholders(ctx: ExtractContext) {
   const promoters = rows.filter((r) => r.cat === 'Promoter' || r.cat === 'Promoter group');
   if (para) {
     const h = para.hit;
+    // where the paragraph states the total first, totals only if the rows read add up to it
+    const paraSum = rows.reduce((s, r) => s + r.shares!, 0);
+    if (para.total !== null && para.total !== paraSum) {
+      doubts.push(`The ${rows.length} selling shareholders read from the cover paragraph add up to ${paraSum.toLocaleString('en-IN')} shares against an offer for sale of up to ${para.total.toLocaleString('en-IN')} shares stated in the same sentence`);
+      addHit(ctx, 'issue.sellingShareholders', table, h, 0.7, { basedOn: costPages, raw: `${rows.length} selling shareholders`, notes: [...notes, ...doubts] });
+      noteUnread(ctx, ['issue.ofsShares', 'cap.promoterOfsShares'], `Cover paragraph of selling shareholders on page ${h.page.pageNo}: the ${rows.length} rows read add up to ${paraSum.toLocaleString('en-IN')} shares, not the ${para.total.toLocaleString('en-IN')} offered for sale; no total is taken from it.`);
+      return;
+    }
     addHit(ctx, 'issue.sellingShareholders', table, h, doubts.length ? 0.7 : 0.9, {
       basedOn: costPages,
       raw: `${rows.length} selling shareholders`,
@@ -750,6 +779,32 @@ function statedOfsShares(ctx: ExtractContext): { shares: number; page: number } 
 // The Offer, capital structure, objects
 // ---------------------------------------------------------------------------
 
+/**
+ * An issue the chapter splits into the market maker reservation portion and the net issue to the
+ * public, the two adding up to the whole issue, keeps no shares for employees: the employee
+ * reservation is zero, as the document's own split shows. Nothing is recorded where the parts do
+ * not add up, or where any of the three counts is not read.
+ */
+function noEmployeePortion(ctx: ExtractContext) {
+  const P = ctx.parsed;
+  const S = CH.theOffer;
+  const MARK = String.raw`\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,3}`;
+  const whole = firstFlat(P, /\b(?:Issue|Offer) of up ?to ([\d,]{5,}) Equity Shares/i, S);
+  const mm = firstFlat(P, new RegExp(String.raw`(?:Market Maker Reservation Portion|Reserved for (?:the )?Market Makers?)${MARK}(?:Up ?to )?([\d,]{4,})${MARK}Equity Shares`, 'i'), S);
+  const net = firstFlat(P, new RegExp(String.raw`Net (?:Issue|Offer) to the Public${MARK}(?:Up ?to )?([\d,]{5,})${MARK}Equity Shares`, 'i'), S);
+  if (!whole || !mm || !net) return;
+  const [w, m, n] = [intOf(whole.match[1]), intOf(mm.match[1]), intOf(net.match[1])];
+  if (w === null || m === null || n === null || m + n !== w) return;
+  const fmt = (x: number) => x.toLocaleString('en-IN');
+  addHit(ctx, 'issue.employeeReservationShares', 0, whole, 0.9, {
+    method: 'derived-in-source',
+    raw: `${fmt(w)} = ${fmt(m)} + ${fmt(n)}`,
+    excerpt: `The issue of up to ${fmt(w)} equity shares is the market maker reservation portion of ${fmt(m)} and the net issue to the public of ${fmt(n)}`,
+    basedOn: [mm.page, net.page].filter((p) => p !== whole.page),
+    notes: [`The chapter splits the issue into the market maker reservation portion and the net issue to the public, which add up to the whole issue; no shares are reserved for employees`],
+  });
+}
+
 function theOffer(ctx: ExtractContext) {
   const P = ctx.parsed;
   const S = CH.theOffer;
@@ -762,6 +817,7 @@ function theOffer(ctx: ExtractContext) {
   if (h) addHit(ctx, 'issue.freshIssueShares', intOf(h.match[1]), h, 0.97);
   h = firstFlat(P, /Employee Reservation Portion\s*(?:\(\d\))*\s*Up to ([\d,]+) Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.employeeReservationShares', intOf(h.match[1]), h, 0.97);
+  else noEmployeePortion(ctx);
   h = firstFlat(P, /Equity Shares outstanding prior to and after the (?:Offer|Issue)[^0-9]{0,80}?([\d,]{7,}) Equity Shares/i, S);
   if (h) {
     addHit(ctx, 'cap.preIssueShares', intOf(h.match[1]), h, 0.97);
@@ -1058,6 +1114,21 @@ function objects(ctx: ExtractContext) {
   // fresh issue: the table of objects and amounts under "Utilisation of Net Proceeds"
   const t = readProceedsTable(pagesIn(P, S));
   if (!t) return;
+  // a chapter that names its objects only in that table ("... in the following manner:"): the
+  // summary lists them, as the table names them
+  if (!h && t.rows.length && !t.doubts.length) {
+    const names = t.rows.map((r) => cleanProse(r.object).replace(/^(?:\(?\d{1,2}[.)]|\(?[ivx]{1,4}\)|[a-h]\))\s*/i, '').replace(/[.;,\s]+$/, ''));
+    add(ctx, 'objects.summary', `The net proceeds are to be used for: ${names.join('; ')}.`, {
+      raw: `${t.rows.length} objects`,
+      page: t.page,
+      excerpt: names.join('; '),
+      bbox: lineBox(t.lines),
+      locator: 'Objects of the Issue: utilisation of net proceeds (objects named in the table)',
+      confidence: confidenceForPage(t.page, 0.88),
+      method: 'derived-in-source',
+      notes: ['The chapter has no sentence that sums up the objects; this lists the objects named in its table of utilisation of net proceeds'],
+    });
+  }
   const unit = t.unit ?? documentScale(ctx).toLowerCase();
   const stated = t.rows.filter((r) => r.amount !== null);
   const blank = t.rows.length - stated.length;
@@ -1277,9 +1348,14 @@ function agencyHit(ctx: ExtractContext, short: string, h: TextHit, conf: number)
 
 function business(ctx: ExtractContext) {
   const P = ctx.parsed;
+  const first = (re: RegExp) => searchFlat(P, re, CH.business).find(isSelfDescription);
+  const at = (x: TextHit) => x.page.pageNo * 1e6 + x.match.index;
+  // what the company says it is; else the first sentence that says what it is engaged in or what it is
+  const engaged = first(/((?:Our Company is|We are) (?:primarily |principally |mainly )?engaged in (?:the business of )?[^.]{15,400}\.)/gi);
+  const loose = first(/((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,400}\.)/gi);
   const h =
-    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,320}(?:manufacturer|company|provider|player|OEM)[^.]{0,200}\.)/i, CH.business) ??
-    firstFlat(P, /((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,400}\.)/i, CH.business);
+    first(/((?:Our Company is|We are) (?:an?|one of|the) [^.]{20,320}(?:manufacturer|company|provider|player|OEM)[^.]{0,200}\.)/gi) ??
+    (engaged && loose ? (at(engaged) <= at(loose) ? engaged : loose) : engaged ?? loose);
   if (h) addHit(ctx, 'issuer.business', cleanProse(h.match[1]), h, 0.9);
 }
 

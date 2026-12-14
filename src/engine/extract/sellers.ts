@@ -84,7 +84,9 @@ const SHARES_START = /(?:Up ?to\s+(?:\d[\d,]*|\[\s*[●•]?\s*\])|\[\s*[●•]
 /** a cell that ends in words of the "type" column after other text: "Northlight Capital Private Promoter" */
 const TYPE_TAIL = /^(.*?\S)\s+((?:(?:Promoter|Group|Investor|Other|Corporate|Individual|Institutional|Selling|Shareholders?)\s*)+)$/i;
 /** a cell made only of the words of the table's column headings */
-const COVER_HEADING_CELL = /^[\s/().,*#^@&$†‡₹\d]*(?:(?:name|of|the|selling|shareholders?|type|category|maximum|number|no|sr|equity|shares?|offered|amount|aggregate|weighted|average|cost|acquisition|per|in|face|value|each|million|crores?|lakhs?|rs|and)[\s/().,*#^@&$†‡₹\d]*)*$/i;
+const COVER_HEADING_CELL = /^[\s/().,*#^@&$†‡₹\d]*(?:(?:name|of|the|selling|shareholders?|type|category|maximum|number|no|sr|equity|shares?|offered|amount|aggregate|weighted|average|cost|acquisition|per|in|on|fully|diluted|basis|face|value|each|million|crores?|lakhs?|rs|and)[\s/().,*#^@&$†‡₹\d]*)*$/i;
+/** column headings that name a count of shares offered and no amount: a bare figure in that column is the count */
+const COUNT_HEADING = /\b(?:no\.?|number)\s+of\s+(?:the\s+)?(?:offered\s+)?equity\s+shares\b/i;
 
 function categoryOf(type: string): string {
   if (/Promoter\s+Group/i.test(type)) return 'Promoter group';
@@ -201,6 +203,9 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
     // where every figure line starts its own "Up to N Equity Shares" text, a line that carries that
     // text on can only belong to the row above it
     const startsOwn = values.every((v) => mid(v).some((c) => SHARES_START.test(c.text)));
+    // the column headings name the number of equity shares offered (and no amount): a bare figure there is that number
+    const headings = L.slice(h + 1, top).map((l) => l.text).join(' ');
+    const countColumn = COUNT_HEADING.test(headings) && !/\b(?:amount|aggregat\w*)\b/i.test(headings);
     const run: Run = {
       values,
       frag: values.map((v) => L[v].cells.some(isName)),
@@ -234,7 +239,7 @@ export function readCoverSellers(pages: ParsedPage[]): CoverSellers | null {
         }
       const type = typeParts.join(' ').replace(/\s+/g, ' ').trim();
       const sharesText = shareParts.join(' ').replace(/\s+/g, ' ');
-      const sm = /(?:Up ?to\s+)?(\d[\d,]*)\s+Equity\s+Shares/i.exec(sharesText);
+      const sm = /(?:Up ?to\s+)?(\d[\d,]*)\s+Equity\s+Shares/i.exec(sharesText) ?? (countColumn ? /^(?:Up ?to\s+)?(\d{1,3}(?:,\d{2,3})+|\d+)$/i.exec(sharesText.trim()) : null);
       const am = /aggregating\s+(?:up\s*)?to\s+(₹\s?\d[\d,]*(?:\.\d+)?\s*(?:million|crores?|lakhs?))/i.exec(sharesText);
       const cost = stripMarks(last(L[v].cells).text);
       return {

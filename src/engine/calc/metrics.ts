@@ -389,8 +389,29 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
   }
   run({ key: 'pePremiumToPeers', label: 'P/E at cap relative to peer average', category: 'valuation', unit: 'PCT', period: null, formula: '(P/E at cap / Peer average P/E - 1) x 100', inputs: [mi('peAtCap'), fi('val.peerPeAvg')], den: [1], negDenMeaningless: true, fn: ([a, b]) => (a / b - 1) * 100, xl: '({0}/{1}-1)*100' });
 
-  run({ key: 'offerSizeAtCap', label: 'Offer size at cap', category: 'issue', unit: 'INR', period: null, formula: 'Offer shares x Cap price - Employee reservation shares x Employee discount', inputs: [fi('issue.totalOfferShares'), fi('issue.priceBandHigh'), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')], fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported: 'issue.sizeAtCap' });
-  run({ key: 'offerSizeAtFloor', label: 'Offer size at floor', category: 'issue', unit: 'INR', period: null, formula: 'Offer shares x Floor price - Employee reservation shares x Employee discount', inputs: [fi('issue.totalOfferShares'), fi('issue.priceBandLow'), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')], fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported: 'issue.sizeAtFloor' });
+  // Where the document shows that no shares are reserved for employees, no employee discount
+  // applies, and the size is the offer shares at the price.
+  const empRes = fields['issue.employeeReservationShares'];
+  const noEmployees = !!empRes && OK_FIELD.has(empRes.status) && empRes.value === 0;
+  for (const [key, label, band, priceLabel, reported] of [
+    ['offerSizeAtCap', 'Offer size at cap', 'issue.priceBandHigh', 'Cap price', 'issue.sizeAtCap'],
+    ['offerSizeAtFloor', 'Offer size at floor', 'issue.priceBandLow', 'Floor price', 'issue.sizeAtFloor'],
+  ] as const)
+    run(
+      noEmployees
+        ? {
+            key, label, category: 'issue', unit: 'INR', period: null,
+            formula: `Offer shares x ${priceLabel} (no employee reservation, so no employee discount)`,
+            inputs: [fi('issue.totalOfferShares'), fi(band), fi('issue.employeeReservationShares')],
+            fn: ([a, b]) => a * b, xl: '{0}*{1}', reported,
+          }
+        : {
+            key, label, category: 'issue', unit: 'INR', period: null,
+            formula: `Offer shares x ${priceLabel} - Employee reservation shares x Employee discount`,
+            inputs: [fi('issue.totalOfferShares'), fi(band), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')],
+            fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported,
+          },
+    );
   run({ key: 'offerToPostIssue', label: 'Offer as % of post-issue shares', category: 'issue', unit: 'PCT', period: null, formula: 'Offer shares / Post-issue equity shares x 100', inputs: [fi('issue.totalOfferShares'), fi('cap.postIssueShares')], den: [1], fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100' });
   // Shares sold by the promoter group. Where the offer document leaves that count blank (an offer
   // for sale stated as an amount) and every selling shareholder it names is a promoter or a

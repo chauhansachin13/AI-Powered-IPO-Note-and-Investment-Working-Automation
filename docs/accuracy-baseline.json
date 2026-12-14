@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T14:26:30.870Z",
+  "updatedAt": "2026-12-14T14:42:36.841Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -132,8 +132,8 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 93.8,
-        "calcsComputed": 87,
+        "sectionsPct": 100,
+        "calcsComputed": 90,
         "criticalMissing": 1
       },
       "lalbaba": {
@@ -171,8 +171,8 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 87.5,
-        "calcsComputed": 80,
+        "sectionsPct": 93.8,
+        "calcsComputed": 82,
         "criticalMissing": 4
       },
       "maxwell": {
@@ -184,8 +184,8 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 93.3,
-        "calcsComputed": 119,
+        "sectionsPct": 100,
+        "calcsComputed": 121,
         "criticalMissing": 5
       },
       "swara": {
@@ -210,9 +210,9 @@
         "missing": 1,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 86.7,
-        "calcsComputed": 83,
-        "criticalMissing": 6
+        "sectionsPct": 100,
+        "calcsComputed": 85,
+        "criticalMissing": 5
       }
     }
   },
@@ -243,6 +243,10 @@
     },
     {
       "at": "2026-12-14T14:26:30.871Z",
+      "event": "raised"
+    },
+    {
+      "at": "2026-12-14T14:42:36.841Z",
       "event": "raised"
     }
   ]

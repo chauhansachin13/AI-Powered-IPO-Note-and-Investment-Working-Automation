@@ -8,7 +8,7 @@ import { checkWeekdayDate, fmtDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { BAND_MULTIPLES, repairBandByMultiples, repairPriceBand } from '../util/priceBand';
 import { cleanProse } from '../util/text';
-import { add, confidenceForPage, doubt, ExtractContext, lineBox, mergeDoubts, money, noteUnread, searchFlat, TextHit } from './common';
+import { add, confidenceForPage, doubt, ExtractContext, isSelfDescription, lineBox, mergeDoubts, money, noteUnread, searchFlat, TextHit } from './common';
 
 const R = '(?:[₹XTZ%¥]\\s?)?'; // optional (mis-read) rupee glyph
 const DAY = '((?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY),?\\s+[A-Z]+\\s+\\d{1,2},?\\s+\\d{4})';
@@ -185,7 +185,7 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
   dated('issue.anchorBidDate', 'Anchor investor bidding date', new RegExp(`ANCHOR (?:INVESTOR )?(?:BIDDING DATE|PORTION (?:ISSUE |OFFER )?OPENS\\/CLOSES ON)\\s*:?\\s*(?:${DAY}|${DAY_AFTER})`, 'i'));
   dated('issue.openDate', 'Bid/offer opening date', new RegExp(`OPENS ON\\s*:?\\s*${DAY}`, 'i'));
   dated('issue.closeDate', 'Bid/offer closing date', new RegExp(`CLOSES ON\\s*:?\\s*${DAY}`, 'i'));
-  h = one(/(Our Company is an? [^.]{20,300}\.)/i);
+  h = searchFlat(P, /(Our Company is an? [^.]{20,300}\.)/gi).find(isSelfDescription) ?? null;
   if (h) put('issuer.business', cleanProse(h.match[1]), h, ocrConf(h, 0.8));
   // OCR may cut the first such sentence short ("LISTED ON THE MAIN BOARD OF BE"); a later one names the exchanges
   const listed = searchFlat(P, /LISTED ON THE (MAIN BOARDS?|SME PLATFORM|EMERGE)[^.]{0,30}?OF ((?:[^.]|\.(?=\S)){0,160})/i, { maxHits: 5 });

@@ -374,6 +374,18 @@ export function searchFlat(parsed: ParsedDocument, re: RegExp, scope: SearchScop
   return hits;
 }
 
+/**
+ * A sentence in which the issuer describes itself ("We are a ...", "Our Company is engaged in ...")
+ * as a reader may take it: the company is its subject, so not "... of our Company is a material
+ * document for inspection" or "... believe that we are well placed", and it is about the
+ * business, not about the offer documents.
+ */
+export function isSelfDescription(h: TextHit): boolean {
+  const before = /(\S+)\s*$/.exec(h.match.input.slice(Math.max(0, h.match.index - 30), h.match.index))?.[1] ?? '';
+  if (/^(?:of|in|by|to|for|with|from|on|at|as|than|that|which|whom|whose|and|or|the)$/i.test(before)) return false;
+  return !/\b(?:material documents?|for inspection|(?:draft )?red herring prospectus|prospectus|offer document)\b/i.test(h.match[0]);
+}
+
 export function firstFlat(parsed: ParsedDocument, re: RegExp, scope: SearchScope = {}): TextHit | null {
   return searchFlat(parsed, re, { ...scope, maxHits: 1 })[0] ?? null;
 }
