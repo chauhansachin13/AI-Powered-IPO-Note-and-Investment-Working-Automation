@@ -3,13 +3,16 @@
 // ./site by scripts/deploy-appservice.sh) with the same security headers, file types and caching
 // as the Static Web App, read from the same file (infra/azure/staticwebapp.config.json), and it
 // answers /api/ocr with the same handler as the Static Web App's function (api/src/ocrHandler.js).
+// It also holds the sites' connection to Claude, under /api/claude (claudeRelay.mjs): the three
+// VeriIPO sites call it, so a person needs no API key of their own.
 //
 // Node's own modules only: nothing is installed on the server.
 //
 // What it will and will not do:
 //  - It serves files under ./site only. A path that leaves that folder, names a hidden file or
 //    asks for a precompressed copy directly is refused.
-//  - GET and HEAD for files; GET and POST for /api/ocr; anything else is refused.
+//  - GET and HEAD for files; GET and POST for /api/ocr; /api/claude as claudeRelay.mjs allows;
+//    anything else is refused.
 //  - A file with a brotli copy beside it (name.br, made at deploy time) is sent compressed to a
 //    browser that accepts it. One byte range is served on request (PDF.js asks for them).
 //  - It logs nothing of a request's content.
@@ -19,6 +22,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { RELAY_PATH, createRelay } from './claudeRelay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,7 +81,7 @@ export function fileFor(root, urlPath) {
  * The request handler. `ocr` is the cloud OCR handler ({handleOcr, createLimiter}); `env` holds
  * its settings; `fetch` is passed on to it.
  */
-export function createHandler({ root, config, ocr, env = process.env, fetch = globalThis.fetch }) {
+export function createHandler({ root, config, ocr, relay = null, env = process.env, fetch = globalThis.fetch }) {
   const base = path.resolve(root);
   const types = { ...TYPES };
   for (const [ext, type] of Object.entries(config.mimeTypes ?? {})) types[ext.toLowerCase()] = type;
@@ -193,6 +197,10 @@ export function createHandler({ root, config, ocr, env = process.env, fetch = gl
       });
       return;
     }
+    if (relay && (urlPath === RELAY_PATH || urlPath.startsWith(`${RELAY_PATH}/`))) {
+      relay(req, res, urlPath);
+      return;
+    }
     if (urlPath.startsWith('/api/')) return plain(res, 404, 'Not found');
     file(req, res, urlPath);
   };
@@ -206,5 +214,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const ocr = require(besides('ocrHandler.js', '../../api/src/ocrHandler.js'));
   const root = process.env.SITE_ROOT ?? besides('site', '../../dist');
   const port = Number(process.env.PORT ?? 8080);
-  http.createServer(createHandler({ root, config, ocr })).listen(port, () => console.log(`VeriIPO site on port ${port}`));
+  const prompts = JSON.parse(fs.readFileSync(besides('claude-prompts.json', 'claude-prompts.json'), 'utf8')).sha256;
+  const relay = createRelay({ prompts });
+  http.createServer(createHandler({ root, config, ocr, relay })).listen(port, () => console.log(`VeriIPO site on port ${port}`));
 }

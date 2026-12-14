@@ -15,6 +15,23 @@ export interface AiSettings {
   apiKey: string;
   /** how much the model thinks before it answers (models that take it); medium when not set */
   effort?: AiEffort;
+  /**
+   * The address of a relay that holds an API key on a server (the VeriIPO sites' own connection,
+   * infra/appservice/claudeRelay.mjs). Used when no key is set and the API address is Anthropic's:
+   * the browser then sends the request there, with no key of its own.
+   */
+  relay?: string | null;
+}
+
+/** The system prompt of the connection test in the AI settings (the relay passes it on too). */
+export const CONNECTION_TEST_SYSTEM = 'This is a connection test. Reply with the single word OK.';
+
+/** What the browser sends as its key to a relay, which replaces it with its own. */
+export const RELAY_KEY_PLACEHOLDER = 'held-by-the-site';
+
+/** The relay a request goes through: when no key is set, the address is Anthropic's and a relay is known. */
+export function viaRelay(s: AiSettings): string | null {
+  return !s.apiKey.trim() && s.relay && isAnthropicEndpoint(s.baseUrl || AI_DEFAULTS.baseUrl) ? s.relay : null;
 }
 
 export const AI_DEFAULTS = { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' } as const;
@@ -126,11 +143,12 @@ function toReply(msg: Anthropic.Beta.Messages.BetaMessage, requestedModel: strin
 
 function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
   if (e instanceof AiError) return e;
+  const relay = viaRelay(s);
   const host = (() => {
     try {
-      return new URL(s.baseUrl).host;
+      return new URL(relay ?? s.baseUrl).host;
     } catch {
-      return s.baseUrl;
+      return relay ?? s.baseUrl;
     }
   })();
   const apiMessage = (x: unknown) => {
@@ -140,7 +158,8 @@ function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
   if (e instanceof A.APIUserAbortError) return new AiError('aborted', 'Stopped.');
   if (e instanceof A.APIConnectionTimeoutError) return new AiError('timeout', `The request to ${host} timed out. Try again, or ask about fewer pages.`);
   if (e instanceof A.APIConnectionError) return new AiError('connection', `Could not reach ${host}. Check the base URL and the network. A bank gateway must allow requests from this site.`);
-  if (e instanceof A.AuthenticationError) return new AiError('auth', 'The API key was not accepted. Check it in the AI connection settings.', 401);
+  if (e instanceof A.AuthenticationError) return new AiError('auth', relay ? "The site's own key was not accepted by Anthropic. Add your own API key in the AI connection settings." : 'The API key was not accepted. Check it in the AI connection settings.', 401);
+  if (relay && e instanceof A.APIError && [403, 413, 429, 503].includes((e as { status?: number }).status ?? 0)) return new AiError((e as { status?: number }).status === 429 ? 'rate-limit' : 'permission', apiMessage(e), (e as { status?: number }).status);
   if (e instanceof A.PermissionDeniedError) return new AiError('permission', `This key may not use ${s.model} at ${host}: ${apiMessage(e)}`, 403);
   if (e instanceof A.NotFoundError) return new AiError('not-found', `${host} did not recognise the model "${s.model}" or the address. Check both in the settings.`, 404);
   if (e instanceof A.RateLimitError) return new AiError('rate-limit', 'The rate limit for this key was reached. Wait a minute and try again.', 429);
@@ -153,12 +172,15 @@ function describe(e: unknown, A: typeof Anthropic, s: AiSettings): AiError {
 
 /** Send one request to Claude. Throws AiError with a message an analyst can act on. */
 export async function callClaude(s: AiSettings, req: AiRequest): Promise<AiReply> {
-  if (!s.apiKey.trim()) throw new AiError('no-key', 'No API key is set. Add one in the AI connection settings.');
+  const relay = viaRelay(s);
+  if (!s.apiKey.trim() && !relay) throw new AiError('no-key', 'No API key is set. Add one in the AI connection settings.');
   const { default: A } = await loadSdk();
-  const client = new A({ apiKey: s.apiKey.trim(), baseURL: s.baseUrl.trim().replace(/\/+$/, '') || AI_DEFAULTS.baseUrl, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const client = relay
+    ? new A({ apiKey: RELAY_KEY_PLACEHOLDER, baseURL: relay.replace(/\/+$/, ''), dangerouslyAllowBrowser: true, maxRetries: 2 })
+    : new A({ apiKey: s.apiKey.trim(), baseURL: s.baseUrl.trim().replace(/\/+$/, '') || AI_DEFAULTS.baseUrl, dangerouslyAllowBrowser: true, maxRetries: 2 });
   // Server-side fallback: on Anthropic's own API, a request the requested model declines for policy
   // reasons is retried on the model's default fallback; a bank gateway may not offer this.
-  const fallback = isAnthropicEndpoint(s.baseUrl) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {};
+  const fallback = relay || isAnthropicEndpoint(s.baseUrl) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {};
   // the reply as far as it came, for a stream that breaks off
   let sofar: () => Anthropic.Beta.Messages.BetaMessage | undefined = () => undefined;
   try {

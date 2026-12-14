@@ -7,6 +7,10 @@
 #   scripts/deploy-appservice.sh             build and deploy
 #   scripts/deploy-appservice.sh --no-build  deploy the dist folder as it is
 #   scripts/deploy-appservice.sh --settings  store the cloud OCR settings on the app (once)
+#   scripts/deploy-appservice.sh --claude-key FILE
+#                                            store the Anthropic API key of the sites' AI connection
+#                                            (claudeRelay.mjs) from a file; the key is never printed
+#                                            and never on a command line
 #
 # Needs the Azure CLI signed in to the subscription that holds the app, Node and zip. The app and
 # its resource group are named by VERIIPO_APP_NAME and VERIIPO_SWA_GROUP.
@@ -29,6 +33,18 @@ cd "$(dirname "$0")/.."
 NAME="${VERIIPO_APP_NAME:-aureka-veriipo}"
 GROUP="${VERIIPO_SWA_GROUP:-veriipo-rg}"
 az() { command az "$@" 2> >(grep -v -E 'SyntaxWarning|HKEY_LOCAL_MACHINE' >&2); }
+
+if [ "${1:-}" = "--claude-key" ]; then
+  KEY_FILE="${2:-}"
+  [ -f "$KEY_FILE" ] || { echo "Usage: scripts/deploy-appservice.sh --claude-key <file holding the key>" >&2; exit 1; }
+  SETTINGS="$(mktemp)"
+  chmod 600 "$SETTINGS"
+  trap 'rm -f "$SETTINGS"' EXIT
+  node -e 'const fs = require("fs"); const k = fs.readFileSync(process.argv[1], "utf8").trim(); if (!/^sk-ant-[A-Za-z0-9_-]+$/.test(k)) { console.error("The file does not hold an Anthropic API key."); process.exit(1); } fs.writeFileSync(process.argv[2], JSON.stringify([{ name: "ANTHROPIC_API_KEY", value: k, slotSetting: false }]));' "$KEY_FILE" "$SETTINGS"
+  az webapp config appsettings set -n "$NAME" -g "$GROUP" --settings "@$SETTINGS" -o none
+  echo "The AI connection's key is stored on $NAME (value not shown). The app restarts with it."
+  exit 0
+fi
 
 if [ "${1:-}" = "--settings" ]; then
   ENV_FILE="${VERIIPO_AZURE_ENV:-$HOME/.veriipo/azure.env}"
@@ -63,6 +79,8 @@ mkdir -p "$PKG"
 cp -R dist "$PKG/site"
 rm -f "$PKG/site/staticwebapp.config.json"
 cp infra/appservice/server.mjs "$PKG/server.mjs"
+cp infra/appservice/claudeRelay.mjs "$PKG/claudeRelay.mjs"
+cp infra/appservice/claude-prompts.json "$PKG/claude-prompts.json"
 cp infra/azure/staticwebapp.config.json "$PKG/staticwebapp.config.json"
 cp api/src/ocrHandler.js "$PKG/ocrHandler.js"
 printf '{\n  "name": "veriipo-site",\n  "private": true,\n  "engines": { "node": ">=20" },\n  "scripts": { "start": "node server.mjs" }\n}\n' > "$PKG/package.json"

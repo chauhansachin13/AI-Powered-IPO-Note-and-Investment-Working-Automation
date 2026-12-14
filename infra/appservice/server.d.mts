@@ -14,4 +14,7 @@ export interface SiteOcr {
 }
 
 export function fileFor(root: string, urlPath: string): string | null;
-export function createHandler(opts: { root: string; config: SiteConfig; ocr: SiteOcr; env?: Record<string, string | undefined>; fetch?: unknown }): (req: IncomingMessage, res: ServerResponse) => void;
+/** The relay of claudeRelay.mjs, served under /api/claude. */
+export type SiteRelay = (req: IncomingMessage, res: ServerResponse, urlPath: string) => void | Promise<void>;
+
+export function createHandler(opts: { root: string; config: SiteConfig; ocr: SiteOcr; relay?: SiteRelay | null; env?: Record<string, string | undefined>; fetch?: unknown }): (req: IncomingMessage, res: ServerResponse) => void;
