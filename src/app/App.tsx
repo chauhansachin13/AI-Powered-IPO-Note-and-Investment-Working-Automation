@@ -26,6 +26,8 @@ import { Policy } from './views/Policy';
 import { Exceptions } from './views/Exceptions';
 import { Note } from './views/Note';
 import { Audit } from './views/Audit';
+import { Queue } from './views/Queue';
+import { reviewQueue } from '../engine/review/queue';
 
 function useHash(): [string, (h: string) => void] {
   const [hash, setHash] = useState(() => window.location.hash || '#/');
@@ -56,6 +58,7 @@ function parse(hash: string): Route {
 const TABS: [string, string][] = [
   ['overview', 'Overview'],
   ['documents', 'Documents'],
+  ['queue', 'Review queue'],
   ['ask', 'Ask the documents'],
   ['fields', 'Extracted fields'],
   ['calculations', 'Calculations'],
@@ -68,6 +71,7 @@ const TABS: [string, string][] = [
 /** The side menu in the order the work is done: the summary, the review steps, then the tools. */
 const STEPS: [string, string][] = [
   ['documents', 'Documents'],
+  ['queue', 'Review queue'],
   ['fields', 'Extracted fields'],
   ['exceptions', 'Exceptions'],
   ['calculations', 'Calculations'],
@@ -129,11 +133,15 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
     exceptions: String(r.stats.exceptionsOpen || '') || null,
     policy: canSee(user.role, 'CONFIDENTIAL') ? String(r.policy.records.filter((x) => x.status === 'fail' || x.status === 'manual-review').length || '') || null : null,
     documents: String(r.docs.filter((d) => d.docType === 'PUBLIC_SNAPSHOT' && d.approvalStatus === 'pending').length || '') || null,
+    // the rows the person signed in can decide
+    queue: String(reviewQueue(r, user.role).open.length || '') || null,
   };
   const tab = TABS.some(([k]) => k === route.tab) ? route.tab : 'overview';
   const view = {
     overview: <Overview go={go} />,
     documents: <Documents />,
+    // a new person signed in gets their own clock, reason and count
+    queue: <Queue key={`${r.data.caseId}.${user.id}`} go={go} />,
     ask: <Ask />,
     fields: <Fields key={route.q ?? ''} initial={route.q} />,
     calculations: <Calculations key={route.q ?? ''} initial={route.q} />,

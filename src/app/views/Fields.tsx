@@ -22,7 +22,7 @@ const POLICY_THRESHOLDS = new Set(RULES.flatMap((r) => r.params));
 const METHOD: Record<string, string> = METHOD_WORDS;
 const SET_ASIDE: Record<string, string> = SET_ASIDE_WORDS;
 
-function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefined {
+export function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefined {
   const t = raw.trim();
   if (!t) return undefined;
   if (unit === 'TEXT' || unit === 'DATE') return t;
@@ -32,7 +32,7 @@ function parseInput(raw: string, unit: Unit, scale: number): FieldValue | undefi
 }
 
 /** How the value box names its unit. */
-const UNIT_WORDS: Partial<Record<Unit, string>> = { INR_PER_SHARE: '₹ per share', SHARES: 'number of shares', PCT: '%', TIMES: 'times', DAYS: 'days', COUNT: 'count', DATE: 'date', TEXT: 'text' };
+export const UNIT_WORDS: Partial<Record<Unit, string>> = { INR_PER_SHARE: '₹ per share', SHARES: 'number of shares', PCT: '%', TIMES: 'times', DAYS: 'days', COUNT: 'count', DATE: 'date', TEXT: 'text' };
 
 function ValueEditor({ f, mode, init, onClose }: { f: FieldRecord; mode: 'correct' | 'input'; init?: EditorInit | null; onClose: () => void }) {
   const { record } = useWs();
@@ -192,22 +192,28 @@ function NotDisclosedModal({ f, withdraw, onClose }: { f: FieldRecord; withdraw:
   );
 }
 
-/** AI readings of this field that a person accepted and a reviewer then turned down by reopening the value: never offered again. */
+/**
+ * AI readings of this field a person turned down: rejected before anyone accepted them, or accepted
+ * and then removed by a reviewer reopening the value. Never offered again.
+ */
 function DeclinedReadings({ f }: { f: FieldRecord }) {
   const { result } = useWs();
   const all = result.state.declinedReadings[f.id] ?? [];
-  const decisions = all.filter((d) => d.acceptedBy);
+  // the first entry of each decision is the decision; later ones are the same value read again
+  const decisions = all.filter((d, i) => all.findIndex((x) => x.eventId === d.eventId) === i);
   if (!decisions.length) return null;
   return (
     <>
       {decisions.map((d) => {
-        const again = all.filter((x) => x.eventId === d.eventId && !x.acceptedBy).length;
+        const again = all.filter((x) => x.eventId === d.eventId).length - 1;
         return (
           <div key={d.eventId} className="box box-warn small">
-            <strong>An AI reading was accepted and then turned down: {showValue(d.reading.value, f.unit)}</strong> {d.reading.citation && <Cite c={d.reading.citation} />}
+            <strong>
+              An AI reading was {d.acceptedBy ? 'accepted and then turned down' : 'rejected'}: {showValue(d.reading.value, f.unit)}
+            </strong>{' '}
+            {d.reading.citation && <Cite c={d.reading.citation} />}
             <div>
-              Accepted by {d.acceptedBy}
-              {d.acceptedAt ? ` on ${fmtDateTime(d.acceptedAt)}` : ''}; turned down by {d.by} on {fmtDateTime(d.at)}: {d.reason}
+              {d.acceptedBy ? `Accepted by ${d.acceptedBy}${d.acceptedAt ? ` on ${fmtDateTime(d.acceptedAt)}` : ''}; turned down` : 'Rejected'} by {d.by} on {fmtDateTime(d.at)}: {d.reason}
             </div>
             <div className="muted">
               It is not offered again{again ? `, although a later AI search read the same value ${again === 1 ? 'again' : `${again} more times`}` : ''}. Read the page, and enter the value by hand if it is right.

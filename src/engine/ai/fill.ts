@@ -33,6 +33,13 @@ import { type CaseCorpus, type FindResult, type PageHit, type SectionRef, findPa
 /** What a gap-filling run needs of the case: its fields, the note that uses them, and what levels them. */
 export type FillCase = AccessSource & { params: { board: Parameters<typeof templateFor>[0] }; note: { sections: { fieldRefs?: string[] }[] } };
 
+/** The fields the IC note shows: as a fact of a section, a row of one of its tables or an input of one of its calculations. */
+export function noteUses(c: Pick<FillCase, 'params' | 'note'>): Set<string> {
+  const used = new Set<string>(c.note.sections.flatMap((s) => s.fieldRefs ?? []));
+  for (const spec of templateFor(c.params.board).sections) for (const key of spec.facts) used.add(key);
+  return used;
+}
+
 /**
  * The values to look for: every missing critical field, then the missing non-critical fields the
  * IC note shows (as a fact of a section, a row of one of its tables or an input of one of its
@@ -41,8 +48,7 @@ export type FillCase = AccessSource & { params: { board: Parameters<typeof templ
  */
 export function gapFields(c: FillCase): FieldRecord[] {
   const idx = new AccessIndex(c);
-  const used = new Set<string>(c.note.sections.flatMap((s) => s.fieldRefs ?? []));
-  for (const spec of templateFor(c.params.board).sections) for (const key of spec.facts) used.add(key);
+  const used = noteUses(c);
   const open = Object.values(c.fields).filter((f) => f.status === 'missing' && findable(f) && idx.field(f.id) === 'PUBLIC');
   return [...open.filter((f) => f.mandatory === 'critical'), ...open.filter((f) => f.mandatory === 'non-critical' && used.has(f.id))];
 }

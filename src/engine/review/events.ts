@@ -15,7 +15,7 @@ export const DEMO_USERS: User[] = [
 
 /** What each role may do. Viewers and auditors are read-only. */
 export const PERMISSIONS: Record<Role, ReviewEventType[]> = {
-  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted', 'field-not-disclosed', 'exposure-confirmed'],
+  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted', 'field-not-disclosed', 'exposure-confirmed', 'ai-reading-rejected'],
   reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run', 'field-not-disclosed', 'exposure-confirmed'],
   approver: ['note-approved', 'note-returned', 'comment-added', 'export', 'outputs-generated'],
   auditor: ['export'],
@@ -36,9 +36,10 @@ export function canAccept(role: Role | 'system', severity: string): boolean {
 }
 
 /**
- * A checked AI reading whose value a person accepted and a reviewer then removed by reopening it.
- * It is kept for the record and never offered again; a later checked reading of the same value is
- * kept here too, with the same decision, and is not offered either.
+ * A checked AI reading a person turned down: one whose value was accepted and then removed by a
+ * reviewer reopening it, or one rejected before it was accepted ("ai-reading-rejected"). It is kept
+ * for the record and never offered again; a later checked reading of the same value is kept here
+ * too, with the same decision, and is not offered either.
  */
 export interface DeclinedReading {
   reading: AiReading;
@@ -58,7 +59,8 @@ export interface CaseState {
   approvals: Record<string, { status: 'approved' | 'rejected'; by: string; at: string; note?: string | null }>;
   excludedDocIds: string[];
   removedDocIds: string[];
-  accepted: Record<string, { by: string; role: Role | 'system'; at: string; rationale: string; eventId: string }>;
+  /** `record`: for a gap, the "not disclosed" record that stood when it was accepted, if one did */
+  accepted: Record<string, { by: string; role: Role | 'system'; at: string; rationale: string; eventId: string; record?: string }>;
   sections: Record<string, { status: 'approved' | 'returned'; by: string; at: string; note?: string | null; version: number }>;
   /** saved narrative per section; `ai` names the model when the text started as an AI draft */
   narrative: Record<string, { text: string; by: string; at: string; eventId: string; ai?: string | null }>;
@@ -210,15 +212,30 @@ function apply(s: CaseState, e: ReviewEvent): void {
     case 'document-removed':
       if (!s.excludedDocIds.includes(tid)) s.excludedDocIds.push(tid);
       break;
-    case 'exception-accepted':
-      s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id };
+    case 'exception-accepted': {
+      const nd = tid.startsWith('missing:') ? s.notDisclosed[tid.slice('missing:'.length)] : undefined;
+      s.accepted[tid] = { by, role: e.actor.role, at: e.at, rationale: e.reason ?? '', eventId: e.id, ...(nd ? { record: nd.eventId } : {}) };
       break;
+    }
     case 'field-not-disclosed':
       // recorded, or withdrawn, only with a reason (the screens ask for one; a replayed event must have it too)
       if ((e.reason ?? '').trim().length < 5) break;
       if (e.payload?.withdraw) delete s.notDisclosed[tid];
       else s.notDisclosed[tid] = { by, role: e.actor.role, at: e.at, reason: e.reason ?? '', pages: String(e.payload?.pages ?? ''), eventId: e.id };
+      // a confirmation was of the record as it then stood: a new record, or none, is confirmed afresh.
+      // A gap accepted as it was, with no record standing, stays accepted.
+      if (s.accepted[`missing:${tid}`]?.record) delete s.accepted[`missing:${tid}`];
       break;
+    case 'ai-reading-rejected': {
+      // a checked reading still waiting for a person, turned down with a reason before anyone accepted
+      // it (a value accepted from it is removed by reopening instead): kept, never offered again
+      const rd = s.aiReadings[tid];
+      if ((e.reason ?? '').trim().length < 5 || !rd || rd.outcome !== 'checked' || rd.eventId !== e.payload?.readingEventId) break;
+      if (s.overrides[tid]?.ai?.readingEventId === rd.eventId) break;
+      (s.declinedReadings[tid] ??= []).push({ reading: rd, acceptedBy: null, acceptedAt: null, by, at: e.at, reason: (e.reason ?? '').trim(), eventId: e.id });
+      delete s.aiReadings[tid];
+      break;
+    }
     case 'exception-reopened': {
       delete s.accepted[tid];
       const fid = e.payload?.fieldId ? String(e.payload.fieldId) : null;

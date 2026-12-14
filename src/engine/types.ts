@@ -717,7 +717,9 @@ export type ReviewEventType =
   /** a person records that the documents do not disclose a value, with the pages checked (or withdraws that record) */
   | 'field-not-disclosed'
   /** a person records, with a reason, that the figures of the exposure summary are current on a date */
-  | 'exposure-confirmed';
+  | 'exposure-confirmed'
+  /** a person turns down a checked AI reading before it is accepted, with a reason: it is never offered again */
+  | 'ai-reading-rejected';
 
 export interface ReviewEvent {
   id: string;

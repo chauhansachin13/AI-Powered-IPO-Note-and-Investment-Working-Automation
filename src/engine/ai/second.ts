@@ -226,13 +226,19 @@ export function secondReadingsEvent(corpus: CaseCorpus, c: Pick<SecondCase, 'fie
 export const secondConflict = (f: FieldRecord): boolean => f.status === 'conflict' && f.secondReading?.effect === 'conflict' && !f.override;
 
 /**
+ * A second reading of a page image that disagrees with the engine and that no check could settle:
+ * the engine's value stays in use, and a person decides between the two.
+ */
+export const secondUnconfirmed = (f: FieldRecord): boolean => f.secondReading?.effect === 'unconfirmed' && f.secondReading.reading.value !== null && !f.override;
+
+/**
  * The event that uses the value of a disagreeing second reading: an analyst input that keeps the
  * reading's page and quote (read from the page image, for an image reading). Keeping the engine's
  * value is a 'conflict-resolved' event with its candidate, as for any conflict.
  */
 export function useSecondReadingEvent(f: FieldRecord, reason: string, sourceLabel: (c: Citation) => string): { type: ReviewEventType; fields: EventFields } | null {
   const rd = f.secondReading?.reading;
-  if (!secondConflict(f) || !rd || rd.value === null) return null;
+  if (!(secondConflict(f) || secondUnconfirmed(f)) || !rd || rd.value === null) return null;
   // a text reading cites its passage; an image reading its page and the words printed next to the figure ("read from the page image")
   const citation = rd.citation;
   if (!citation) return null;

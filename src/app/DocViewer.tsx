@@ -27,7 +27,7 @@ function loadPdf(url: string) {
   return p;
 }
 
-function PdfPage({ url, page, bbox, onPages }: { url: string; page: number; bbox?: [number, number, number, number] | null; onPages: (n: number) => void }) {
+export function PdfPage({ url, page, bbox, onPages }: { url: string; page: number; bbox?: [number, number, number, number] | null; onPages: (n: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);

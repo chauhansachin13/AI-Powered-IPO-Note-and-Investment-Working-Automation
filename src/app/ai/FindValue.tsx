@@ -3,7 +3,7 @@
 // on the cited page, the value is in the passage, an amount's scale is stated on the page). The
 // analyst still records the value; it is never filled in automatically.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AiReading, FieldRecord } from '../../engine/types';
 import { type FindResult, findFieldValue } from '../../engine/ai/tasks';
 import { AiError } from '../../engine/ai/claude';
@@ -22,6 +22,9 @@ export interface EditorInit {
 }
 
 const results = new Map<string, FindResult>();
+
+/** The last one-field search of a field in this tab (the review queue lists the pages it read). */
+export const lastFind = (caseId: string, fieldId: string): FindResult | null => results.get(`${caseId}:${fieldId}`) ?? null;
 
 /** What the value editor is prefilled with when the analyst chooses to record a checked proposal. */
 export function editorInit(r: FindResult, f: FieldRecord, sourceLabel: string): EditorInit {
@@ -66,7 +69,11 @@ export function readingInit(rd: AiReading, f: FieldRecord, sourceLabel: string):
   };
 }
 
-export function FindWithAi({ f, onRecord }: { f: FieldRecord; onRecord: ((init: EditorInit) => void) | null }) {
+/**
+ * `k` pages are read (more than the first search when asked to try again); a change of `trigger`
+ * starts a search, so a key can start it.
+ */
+export function FindWithAi({ f, onRecord, k, label: buttonLabel, trigger }: { f: FieldRecord; onRecord: ((init: EditorInit) => void) | null; k?: number; label?: string; trigger?: number }) {
   const { result } = useWs();
   const keys = useKeys();
   const prefs = useAiPrefs();
@@ -89,7 +96,7 @@ export function FindWithAi({ f, onRecord }: { f: FieldRecord; onRecord: ((init: 
     try {
       const corpus = await ensure();
       const siblings = Object.values(result.fields).filter((x) => x.fieldKey === f.fieldKey && x.id !== f.id);
-      const out = await findFieldValue(corpus, f, siblings, aiCall(prefs), { signal: ctl.signal });
+      const out = await findFieldValue(corpus, f, siblings, aiCall(prefs), { signal: ctl.signal, ...(k ? { k } : {}) });
       results.set(`${result.data.caseId}:${f.id}`, out);
       setR(out);
     } catch (e) {
@@ -100,6 +107,14 @@ export function FindWithAi({ f, onRecord }: { f: FieldRecord; onRecord: ((init: 
     }
   };
 
+  // a key press elsewhere starts a search (the first value of `trigger` does not)
+  const seen = useRef(trigger);
+  useEffect(() => {
+    if (trigger === undefined || trigger === seen.current) return;
+    seen.current = trigger;
+    if (!busy) void run();
+  }, [trigger]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const doc = r?.sources[0] ? result.docs.find((d) => d.docId === r.sources[0].docId) : undefined;
   const label = r?.sources[0] ? `${keys.get(r.sources[0].docId) ?? ''} ${doc?.title ?? ''}, page ${r.sources[0].page}`.trim() : '';
 
@@ -107,7 +122,7 @@ export function FindWithAi({ f, onRecord }: { f: FieldRecord; onRecord: ((init: 
     <div className="ai-find">
       <div className="inline">
         <button type="button" className="btn" disabled={busy} onClick={run}>
-          {busy ? 'Searching the pages...' : r ? 'Search again with AI' : 'Find with AI'}
+          {busy ? 'Searching the pages...' : buttonLabel ?? (r ? 'Search again with AI' : 'Find with AI')}
         </button>
         {busy && (
           <button type="button" className="btn-small" onClick={() => abort.current?.abort()}>
