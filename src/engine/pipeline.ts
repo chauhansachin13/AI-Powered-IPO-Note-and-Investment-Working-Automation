@@ -6,6 +6,7 @@ import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord
 import { resolveFields, ResolveOutput } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
 import { flagDoubtful, zeroWithoutPrint } from './resolve/plausibility';
+import { applySecondReadings } from './resolve/secondReading';
 import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
 import { computeMetrics } from './calc/metrics';
 import { evaluatePolicy, PolicyOutput, RuleConfig } from './policy/engine';
@@ -109,6 +110,9 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
     if (rd.citation && (!cited || cited.confidentiality !== 'PUBLIC' || state.excludedDocIds.includes(cited.docId))) continue;
     f.aiReading = rd;
   }
+  // the blind second readings of single-source critical values, compared with the values of this
+  // run: an agreement may confirm a value, a disagreement is a conflict for a person (WP4)
+  applySecondReadings(fields, state.secondReadings, docs, state.excludedDocIds);
   // values that rest only on doubtful readings: kept, marked low-confidence and raised for a
   // person, before the checks (a check never confirms them) and before the exposure is linked
   flagDoubtful(fields);

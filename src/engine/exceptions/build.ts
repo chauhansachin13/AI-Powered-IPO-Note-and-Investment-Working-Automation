@@ -143,6 +143,8 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
     const label = `${f.label}${f.period ? ` (${periodName(f.period)})` : ''}`;
     const ov = f.override;
     const resolution = ov ? { by: ov.by, at: ov.at, rationale: ov.reason, selectedValue: f.value, source: ov.source ?? null, eventId: ov.eventId } : null;
+    // a blind second reading of the same page that agrees: said in the exception, never acted on
+    const secondAgrees = f.secondReading?.result === 'agrees' ? [`A second reading of the same page agrees (${f.secondReading.text.replace(/ agrees:.*$/, '').replace(/^A second reading /, '')})`] : [];
     // conflicts
     if (f.conflict && f.conflict.material && f.status !== 'not-applicable') {
       push({
@@ -207,6 +209,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
         title: `Check this value: ${label}`,
         detail: sentences([
           ...f.flags.map((x) => x.text),
+          ...secondAgrees,
           'The value is kept and marked low-confidence. Confirm it against the page, correct it, or accept this exception with a reason',
         ]),
         fieldId: f.id,
@@ -227,6 +230,7 @@ export function buildExceptions(input: ExceptionInput): ExceptionRecord[] {
             ? `${fmtValue(f.value, f.unit)} read with confidence ${f.primary.confidence.toFixed(2)} (${METHOD_WORDS[f.primary.method] ?? f.primary.method}) from ${f.primary.citation.fileName}`
             : `${fmtValue(f.value, f.unit)} has no reading behind it`,
           ...(f.primary?.notes ?? []),
+          ...secondAgrees,
           'Confirm or correct',
         ]),
         fieldId: f.id,

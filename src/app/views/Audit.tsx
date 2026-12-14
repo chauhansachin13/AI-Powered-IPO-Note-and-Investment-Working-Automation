@@ -31,6 +31,7 @@ const TYPE_LABEL: Record<ReviewEvent['type'], string> = {
   export: 'Export',
   'narrative-edited': 'Narrative edited',
   'ai-readings-recorded': 'AI readings recorded',
+  'second-readings-recorded': 'Second AI readings recorded',
 };
 
 function short(v: unknown): string {

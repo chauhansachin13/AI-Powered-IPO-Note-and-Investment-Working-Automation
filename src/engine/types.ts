@@ -364,10 +364,11 @@ export interface FieldRecord {
   /**
    * How the readings of a validated value agree: 'independent' when sources that do not depend on
    * each other state it, 'internal' when it is the same figure in more than one place of one
-   * party's own documents (consistent, but said by one party). Not set when the value was
-   * confirmed another way, such as a cross-check that adds up.
+   * party's own documents (consistent, but said by one party), 'second-reading' when a single
+   * reading was confirmed by a blind second reading of the same page (FieldRecord.secondReading).
+   * Not set when the value was confirmed another way, such as a cross-check that adds up.
    */
-  agreement?: 'independent' | 'internal';
+  agreement?: 'independent' | 'internal' | 'second-reading';
   applicability?: string | null;
   /** The reason in `applicability` is a source's own statement that the item does not exist. */
   statedAbsent?: boolean;
@@ -381,6 +382,12 @@ export interface FieldRecord {
    * gaps with AI"). A suggestion for a person, never the value in use.
    */
   aiReading?: AiReading | null;
+  /**
+   * The blind second reading of the value's page recorded for this field, compared with the value
+   * in use on this run (WP4). Never a value in use: an agreement may confirm a single-source value,
+   * a disagreement makes the field a conflict with the engine's value proposed.
+   */
+  secondReading?: SecondReadingResult | null;
   /**
    * Plausibility flags on the value in use (see Candidate.doubts). A flagged value is kept, marked
    * low-confidence, never confirmed by a cross-check, and raised as an "implausible value"
@@ -453,6 +460,18 @@ export interface SecondReading {
   engineAtReading: { value: FieldValue; candidateId: string | null };
 }
 
+/** A second reading compared with the value in use, and what the comparison did to the field. */
+export interface SecondReadingResult {
+  reading: SecondReading;
+  /** null when the reading gave no value to compare (not found, or a failed check) */
+  result: 'agrees' | 'fewer-digits' | 'disagrees' | null;
+  oneDigitApart: boolean;
+  /** what it did: confirmed the value, added a note, made a conflict, or nothing */
+  effect: 'confirmed' | 'noted' | 'conflict' | 'none';
+  /** one sentence for the field panel and the audit */
+  text: string;
+}
+
 export interface SetAsideCandidate {
   candidateId: string;
   reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier' | 'chapter-not-found';
@@ -490,7 +509,8 @@ export interface Override {
    */
   citation?: Citation | null;
   /** Set when the value came from an AI reading: the model, the event that recorded the reading, and the batch it was accepted in. */
-  ai?: { model: string | null; readingEventId: string | null; batch: string | null } | null;
+  /** the AI reading the value was accepted from: gap filling ('fill-gaps', the default) or a second reading */
+  ai?: { model: string | null; readingEventId: string | null; batch: string | null; task?: 'fill-gaps' | 'second-reading' } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +662,8 @@ export type ReviewEventType =
   | 'outputs-generated'
   | 'export'
   | 'narrative-edited'
-  | 'ai-readings-recorded';
+  | 'ai-readings-recorded'
+  | 'second-readings-recorded';
 
 export interface ReviewEvent {
   id: string;

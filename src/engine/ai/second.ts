@@ -15,59 +15,15 @@
 // Nothing here changes the case. The readings are recorded in an event, and the pipeline applies
 // them on every run against the value in use then.
 
-import type { Citation, FieldRecord, FieldValue, SecondReading, SourceDocument, Unit } from '../types';
-import { FIELD_MAP } from '../catalog/fields';
-import { oneDigitApart } from '../resolve/reconcile';
+import type { Citation, FieldRecord, ReviewEvent, ReviewEventType, SecondReading, SourceDocument } from '../types';
+import { citedPage, type SecondCase, type SecondSet, secondFields } from '../resolve/secondReading';
 import { aiReadable, type CorpusPage } from './corpus';
 import type { AiCall } from './claude';
 import { type Asked, type FillOptions, type FillReading, type FillRun, type GapRequest, runReadings } from './fill';
 import type { CaseCorpus, PageHit } from './tasks';
 
-/** "full": every eligible value (the default); "narrow": single-source, low-confidence and check-validated values only. */
-export type SecondSet = 'full' | 'narrow';
+export * from '../resolve/secondReading';
 
-/** What the selection needs of a case. */
-export interface SecondCase {
-  fields: Record<string, FieldRecord>;
-  docs: SourceDocument[];
-}
-
-/** The page the value in use is cited on, when it is a page of a document. */
-export function citedPage(f: Pick<FieldRecord, 'primary'>): { docId: string; page: number } | null {
-  const c = f.primary?.citation;
-  return c && typeof c.page === 'number' && c.page >= 1 ? { docId: c.docId, page: c.page } : null;
-}
-
-/**
- * A value read again: critical; on one source family (single-source, low-confidence, or validated
- * with the agreement of one party's documents or by a check, never by independent sources); no
- * override; a single value that can be compared; its reading in use cites a page of a public
- * document and is a figure, date or words printed there. Policy and exposure values are never
- * read again. Nor is a value no page prints as such: a class assigned to what is printed (an issue
- * type, an industry bucket), or a figure the engine worked out from printed parts (a sum of rows,
- * shares x price), whose parts are read again where they are critical.
- */
-export function secondEligible(f: FieldRecord, docs: SourceDocument[], set: SecondSet = 'full'): boolean {
-  if (f.mandatory !== 'critical' || /^(?:pol|exp)\./.test(f.fieldKey) || f.override) return false;
-  if (f.unit === 'TABLE' || f.unit === 'LIST' || f.value === null || f.value === undefined) return false;
-  const def = FIELD_MAP[f.fieldKey];
-  if (!def || def.compare === 'none' || def.classified || f.confidentiality !== 'PUBLIC') return false;
-  const p = f.primary;
-  if (!p || p.method === 'derived-in-source' || p.method === 'manual' || p.derivedFrom?.length) return false;
-  const oneFamily =
-    f.status === 'single-source' ||
-    f.status === 'low-confidence' ||
-    (f.status === 'validated' && (set === 'full' ? f.agreement === 'internal' || f.agreement === undefined : f.agreement === undefined));
-  if (!oneFamily) return false;
-  const at = citedPage(f);
-  const doc = at ? docs.find((d) => d.docId === at.docId) : undefined;
-  return !!doc && aiReadable(doc);
-}
-
-/** The values to read again, in the order of the case's fields. */
-export function secondFields(c: SecondCase, set: SecondSet = 'full'): FieldRecord[] {
-  return Object.values(c.fields).filter((f) => secondEligible(f, c.docs, set));
-}
 
 /** What a request may say about a value: its name, period and unit (never its value or a reading). */
 export const blind = (f: Asked): Asked => ({ id: f.id, fieldKey: f.fieldKey, label: f.label, period: f.period, unit: f.unit });
@@ -209,85 +165,66 @@ export function toSecondReading(corpus: CaseCorpus, f: FieldRecord, rd: FillRead
 }
 
 // ---------------------------------------------------------------------------------------------
-// The comparison
+// The record of a run, and acceptance
 // ---------------------------------------------------------------------------------------------
 
-export interface SecondComparison {
-  /** agrees: the same printed figure; fewer-digits: the reading prints fewer digits and does not contradict; disagrees: otherwise */
-  result: 'agrees' | 'fewer-digits' | 'disagrees';
-  oneDigitApart: boolean;
-}
+type EventFields = Partial<Omit<ReviewEvent, 'id' | 'seq' | 'type' | 'actor' | 'version'>>;
 
-/** The precision of a figure as printed: its last decimal place, times the scale it is stated in (an amount in ₹ million, a count in lakhs). */
-export function printedPrecision(printed: string | null | undefined, scale: number | null | undefined): number | null {
-  if (!printed) return null;
-  const m = /\d[\d,]*(?:\.(\d+))?/.exec(printed);
-  if (!m) return null;
-  return Math.pow(10, -(m[1]?.length ?? 0)) * (scale ?? 1);
-}
-
-const AGENCY = /\b(?:CRISIL|ICRA|CARE(?:\s+Ratings)?|India\s+Ratings(?:\s+(?:&|and)\s+Research)?|IND[-\s]?RA|IND|Brickwork(?:\s+Ratings)?|BWR|Acuit[eé](?:\s+Ratings)?|Infomerics(?:\s+Valuation(?:\s+and\s+Rating)?)?|IVR|Fitch|Moody'?s|S\s*&\s*P)(?:\s+Ratings?)?\b/gi;
+/** Who read: the real model, or the stand-in of the tests and of runs without an API key. */
+export type SecondReader = 'model' | 'stand-in';
 
 /**
- * A grade or a short text as compared: the agency's name and brackets taken out, spaces collapsed,
- * capitals. The grade's letters and signs stay, so "A-" and "A" differ (a looser text compare would
- * drop the signs).
+ * The event that records a second-reading run: every reading it made (the engine's value at the
+ * time beside each, for the audit), the requests, the tokens and the spend. Unlike gap filling it
+ * moves the case version: the pipeline applies the readings on every run.
  */
-export function gradeText(s: string): string {
-  return s.replace(AGENCY, ' ').replace(/[()[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+export function secondReadingsEvent(corpus: CaseCorpus, c: Pick<SecondCase, 'fields'>, run: SecondRun, caseId: string, o: { reader?: SecondReader; effort?: string | null; batch?: string | null } = {}): { type: ReviewEventType; fields: EventFields } {
+  const readings = run.readings
+    .map((rd) => (c.fields[rd.fieldId] && run.cited[rd.fieldId] ? toSecondReading(corpus, c.fields[rd.fieldId], rd, run.cited[rd.fieldId]) : null))
+    .filter((x): x is Omit<SecondReading, 'eventId' | 'at'> => !!x);
+  const p = run.progress;
+  const count = (o: SecondReading['outcome']) => readings.filter((r) => r.outcome === o).length;
+  const failed = run.readings.filter((rd) => rd.outcome === 'error');
+  const notAsked = run.readings.length - readings.length - failed.length;
+  return {
+    type: 'second-readings-recorded',
+    fields: {
+      target: { kind: 'case', id: caseId },
+      reason: `Second AI reading of ${run.readings.length} single-source critical value${run.readings.length === 1 ? '' : 's'}: ${count('read')} read and checked, ${count('failed-check')} failed a check, ${count('not-found')} not found${failed.length ? `, ${failed.length} not read: the request failed (${failed[0].note ?? 'error'})` : ''}${notAsked ? `, ${notAsked} not asked` : ''}${p.stopped ? ` (stopped: ${p.stopped === 'cost-limit' ? 'cost limit' : p.stopped})` : ''}`,
+      payload: {
+        ai: { task: 'second-reading', model: run.model, effort: o.effort ?? null, batch: o.batch ?? null, reader: o.reader ?? 'model', usage: { inputTokens: p.inputTokens, outputTokens: p.outputTokens }, costUsd: p.costUsd },
+        readings,
+        requests: run.requests.length,
+        elapsedMs: p.elapsedMs,
+        stopped: p.stopped,
+      },
+    },
+  };
 }
 
-/** A long-term grade in a rating text ("CRISIL A+/Stable" gives "A+"); a short-term grade such as "A1+" is not one. */
-const GRADE = /(?:^|[^A-Z0-9])(AAA|AA|A|BBB|BB|B|C|D)\s*([+-]?)(?![A-Z0-9])/;
-/** The outlook in a rating text. */
-const OUTLOOK = /\b(STABLE|POSITIVE|NEGATIVE|DEVELOPING)\b/;
+/** A field whose second reading disagrees with its value: a conflict a person resolves. */
+export const secondConflict = (f: FieldRecord): boolean => f.status === 'conflict' && f.secondReading?.effect === 'conflict' && !f.override;
 
 /**
- * A text value as a second reading compares it. A rating grade is the grade itself, with its sign,
- * and an outlook the outlook word, wherever the text prints them ("CRISIL A-/Stable" is grade "A-"
- * and outlook "STABLE"). Any other text (a name) is its letters and figures in capitals, with "Ltd"
- * and "Pvt" or "(P)" read as Limited and Private, so spacing, dots and brackets do not count.
+ * The event that uses the value of a disagreeing second reading: an analyst input that keeps the
+ * reading's page and quote (read from the page image, for an image reading). Keeping the engine's
+ * value is a 'conflict-resolved' event with its candidate, as for any conflict.
  */
-export function comparableText(fieldKey: string, s: string): string {
-  const t = gradeText(s);
-  if (fieldKey === 'rating.longTerm' || fieldKey === 'rating.shortTerm') {
-    // grades are printed in capitals: read in the text's own case, "a rating of A+" gives "A+", not the article
-    const g = GRADE.exec(s.replace(AGENCY, ' ').replace(/[()[\]{}]/g, ' '));
-    return g ? g[1] + g[2] : t;
-  }
-  if (fieldKey === 'rating.outlook') return OUTLOOK.exec(t)?.[1] ?? t;
-  return s
-    .toUpperCase()
-    .replace(/&/g, ' AND ')
-    .replace(/\bLTD\b\.?/g, 'LIMITED')
-    .replace(/\bPVT\b\.?|\(P\)/g, 'PRIVATE')
-    .replace(/[^A-Z0-9]/g, '');
-}
-
-/**
- * Compare a checked second reading with the engine's value, strictly: two readings of the same page
- * must give the same printed figure, so neither the field's tolerance nor another document's
- * rounding applies.
- * - A figure printed to the engine reading's precision or finer agrees when it is within half the
- *   engine's last place; one printed with fewer digits disagrees only when it is more than half its
- *   own last place away, and otherwise is consistent, not an agreement.
- * - A value with no printed precision (a share count) must be equal. A date must be the same date;
- *   a grade or a text the same words (gradeText).
- */
-export function secondReadingCompare(engine: { value: FieldValue; precision?: number | null }, ai: { value: FieldValue; printed?: string | null; scale?: number | null }, unit: Unit, fieldKey = ''): SecondComparison {
-  const e = engine.value;
-  const a = ai.value;
-  if (typeof e === 'number' && typeof a === 'number') {
-    const pe = engine.precision ?? null;
-    const pa = printedPrecision(ai.printed, ai.scale);
-    const d = Math.abs(e - a);
-    const eps = 1e-9 * Math.max(1, Math.abs(e));
-    const apart = oneDigitApart(e, a);
-    if (pe === null || pe <= 0) return { result: d <= eps ? 'agrees' : 'disagrees', oneDigitApart: apart };
-    if (pa === null || pa <= pe * (1 + 1e-9)) return { result: d <= 0.5 * pe + eps ? 'agrees' : 'disagrees', oneDigitApart: apart };
-    return { result: d > 0.5 * pa + eps ? 'disagrees' : 'fewer-digits', oneDigitApart: apart };
-  }
-  if (unit === 'DATE') return { result: e === a ? 'agrees' : 'disagrees', oneDigitApart: false };
-  if (typeof e === 'string' && typeof a === 'string') return { result: comparableText(fieldKey, e) === comparableText(fieldKey, a) ? 'agrees' : 'disagrees', oneDigitApart: false };
-  return { result: 'disagrees', oneDigitApart: false };
+export function useSecondReadingEvent(f: FieldRecord, reason: string, sourceLabel: (c: Citation) => string): { type: ReviewEventType; fields: EventFields } | null {
+  const rd = f.secondReading?.reading;
+  if (!secondConflict(f) || !rd || rd.value === null) return null;
+  // a text reading cites its passage; an image reading its page and the words printed next to the figure ("read from the page image")
+  const citation = rd.citation;
+  if (!citation) return null;
+  return {
+    type: 'analyst-input',
+    fields: {
+      target: { kind: 'field', id: f.id },
+      before: f.value,
+      after: rd.value,
+      reason,
+      source: `${sourceLabel(citation)} (second AI reading${rd.mode === 'image' ? ' of the page image' : ''}, checked against the page)`,
+      payload: { unit: f.unit, ai: { model: rd.model, task: 'second-reading', readingEventId: rd.eventId, batch: null, value: rd.value, citation, checks: rd.checks.length } },
+    },
+  };
 }

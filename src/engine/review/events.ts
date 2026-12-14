@@ -3,7 +3,7 @@
 // append-only event, and the state is rebuilt by replaying events. Sources are immutable and
 // identified by checksum, so regenerating outputs never overwrites a source.
 
-import type { AiReading, CaseParameters, Citation, FieldValue, Override, ReviewEvent, ReviewEventType, Role, User } from '../types';
+import type { AiReading, CaseParameters, Citation, FieldValue, Override, ReviewEvent, ReviewEventType, Role, SecondReading, User } from '../types';
 
 export const DEMO_USERS: User[] = [
   { id: 'u-priya', name: 'Priya Sharma', role: 'analyst' },
@@ -15,8 +15,8 @@ export const DEMO_USERS: User[] = [
 
 /** What each role may do. Viewers and auditors are read-only. */
 export const PERMISSIONS: Record<Role, ReviewEventType[]> = {
-  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted'],
-  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run'],
+  analyst: ['document-ingested', 'document-removed', 'pipeline-run', 'field-corrected', 'conflict-resolved', 'analyst-input', 'ai-readings-recorded', 'second-readings-recorded', 'parameter-changed', 'comment-added', 'exception-accepted', 'outputs-generated', 'export', 'narrative-edited', 'note-submitted'],
+  reviewer: ['snapshot-approved', 'snapshot-rejected', 'field-corrected', 'conflict-resolved', 'ai-readings-recorded', 'second-readings-recorded', 'exception-accepted', 'exception-reopened', 'comment-added', 'section-approved', 'section-returned', 'note-returned', 'outputs-generated', 'export', 'document-removed', 'pipeline-run'],
   approver: ['note-approved', 'note-returned', 'comment-added', 'export', 'outputs-generated'],
   auditor: ['export'],
   viewer: [],
@@ -68,6 +68,13 @@ export interface CaseState {
   aiReadings: Record<string, AiReading>;
   /** per field, the readings turned down on reopening (DeclinedReading), oldest first */
   declinedReadings: Record<string, DeclinedReading[]>;
+  /**
+   * The latest blind second reading per field (WP4). The pipeline compares it with the value in use
+   * on every run; it is never a value in use itself.
+   */
+  secondReadings: Record<string, SecondReading>;
+  /** per field, the second readings whose accepted value a reviewer removed on reopening, oldest first: never applied again */
+  declinedSecondReadings: Record<string, { reading: SecondReading; by: string; at: string; reason: string; eventId: string }[]>;
   note: { status: 'draft' | 'submitted' | 'approved' | 'returned'; by?: string; at?: string; comment?: string | null; version?: number };
   /** case version at which each input last changed, so an approval given earlier can be shown as out of date */
   changes: { fields: Record<string, number>; params: number; docs: number; narrative: Record<string, number> };
@@ -88,6 +95,8 @@ export function initialState(params: CaseParameters): CaseState {
     ruleNotes: {},
     aiReadings: {},
     declinedReadings: {},
+    secondReadings: {},
+    declinedSecondReadings: {},
     note: { status: 'draft' },
     changes: { fields: {}, params: 0, docs: 0, narrative: {} },
     version: 0,
@@ -118,9 +127,13 @@ function apply(s: CaseState, e: ReviewEvent): void {
     else if (e.type === 'document-removed' || e.type === 'snapshot-approved' || e.type === 'snapshot-rejected') s.changes.docs = e.version;
     else if (e.type === 'narrative-edited') s.changes.narrative[tid] = e.version;
     else s.changes.fields[e.type === 'exception-reopened' ? String(e.payload!.fieldId) : tid] = e.version;
-    // an approved note no longer stands once its content changes
-    if (s.note.status === 'approved' && e.actor.role !== 'system')
-      s.note = { status: 'draft', by, at: e.at, comment: `Changed after approval (${e.type.replace(/-/g, ' ')} by ${by} at version ${e.version}); the note must be submitted and approved again`, version: e.version };
+    backToDraft(s, e);
+  }
+  if (e.type === 'second-readings-recorded') {
+    // a second reading can confirm a value or make it a conflict: the values it reads have changed
+    const read = ((e.payload?.readings as { fieldId?: unknown }[] | undefined) ?? []).map((r) => r?.fieldId).filter((x): x is string => typeof x === 'string');
+    for (const fid of read) s.changes.fields[fid] = e.version;
+    if (read.length) backToDraft(s, e);
   }
   switch (e.type) {
     case 'field-corrected':
@@ -142,12 +155,12 @@ function apply(s: CaseState, e: ReviewEvent): void {
     case 'analyst-input': {
       const ov: Override = { eventId: e.id, kind: 'analyst-input', value: (e.after ?? null) as FieldValue, unit: (e.payload?.unit as any) ?? 'TEXT', reason: e.reason ?? '', source: e.source ?? null, by, at: e.at };
       const ai = e.payload?.ai as { model?: string | null; task?: string; readingEventId?: string | null; batch?: string | null; value?: FieldValue; citation?: Citation | null } | undefined;
-      // Only the acceptance of a reading recorded by "Fill gaps with AI" marks the value as an AI
-      // reading: it carries the value that was checked and its page. A value found with the
-      // one-field search carries neither, and stays the person's own input. So a marked value
-      // without a citation is always one the person changed before recording it.
-      if (ai && ai.task === 'fill-gaps' && ai.value !== undefined && ai.value !== null && ai.citation) {
-        ov.ai = { model: ai.model ?? null, readingEventId: ai.readingEventId ?? null, batch: ai.batch ?? null };
+      // Only the acceptance of a reading recorded by "Fill gaps with AI", or of a second reading,
+      // marks the value as an AI reading: it carries the value that was checked and its page. A
+      // value found with the one-field search carries neither, and stays the person's own input.
+      // So a marked value without a citation is always one the person changed before recording it.
+      if (ai && (ai.task === 'fill-gaps' || ai.task === 'second-reading') && ai.value !== undefined && ai.value !== null && ai.citation) {
+        ov.ai = { model: ai.model ?? null, readingEventId: ai.readingEventId ?? null, batch: ai.batch ?? null, ...(ai.task === 'second-reading' ? { task: ai.task } : {}) };
         // the page is cited only for the value that was checked against it: a value changed before it was recorded is the person's own
         if (ai.value === ov.value) ov.citation = ai.citation;
       }
@@ -172,6 +185,14 @@ function apply(s: CaseState, e: ReviewEvent): void {
         s.aiReadings[r.fieldId] = rd;
       }
       break;
+    case 'second-readings-recorded':
+      for (const r of (e.payload?.readings as Omit<SecondReading, 'eventId' | 'at'>[] | undefined) ?? []) {
+        if (!r || typeof r.fieldId !== 'string') continue;
+        // a reading of a value a reviewer turned down is kept in the event log only: it is never applied again
+        if ((s.declinedSecondReadings[r.fieldId] ?? []).some((d) => d.reading.outcome === 'read' && r.outcome === 'read' && sameValue(d.reading.value, r.value))) continue;
+        s.secondReadings[r.fieldId] = { ...r, eventId: e.id, at: e.at };
+      }
+      break;
     case 'snapshot-approved':
       s.approvals[tid] = { status: 'approved', by, at: e.at, note: e.reason };
       break;
@@ -193,7 +214,11 @@ function apply(s: CaseState, e: ReviewEvent): void {
         // reading's: the reading was not accepted, and is offered again
         const ov = s.overrides[fid];
         const rd = s.aiReadings[fid];
-        if (ov?.ai?.readingEventId && rd && rd.eventId === ov.ai.readingEventId && sameValue(ov.value, rd.value)) {
+        const second = s.secondReadings[fid];
+        if (ov?.ai?.task === 'second-reading' && second && second.eventId === ov.ai.readingEventId && sameValue(ov.value, second.value)) {
+          (s.declinedSecondReadings[fid] ??= []).push({ reading: second, by, at: e.at, reason: e.reason ?? '', eventId: e.id });
+          delete s.secondReadings[fid];
+        } else if (ov?.ai?.readingEventId && ov.ai.task !== 'second-reading' && rd && rd.eventId === ov.ai.readingEventId && sameValue(ov.value, rd.value)) {
           (s.declinedReadings[fid] ??= []).push({ reading: rd, acceptedBy: ov.by, acceptedAt: ov.at, by, at: e.at, reason: e.reason ?? '', eventId: e.id });
           delete s.aiReadings[fid];
         }
@@ -231,6 +256,12 @@ function apply(s: CaseState, e: ReviewEvent): void {
     default:
       break;
   }
+}
+
+/** An approved note no longer stands once its content changes. */
+function backToDraft(s: CaseState, e: ReviewEvent): void {
+  if (s.note.status === 'approved' && e.actor.role !== 'system')
+    s.note = { status: 'draft', by: e.actor.name, at: e.at, comment: `Changed after approval (${e.type.replace(/-/g, ' ')} by ${e.actor.name} at version ${e.version}); the note must be submitted and approved again`, version: e.version };
 }
 
 let counter = 0;

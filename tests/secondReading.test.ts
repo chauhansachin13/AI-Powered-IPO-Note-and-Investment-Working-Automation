@@ -7,12 +7,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
-import { blind, comparableText, gradeText, planSecond, readAgain, secondEligible, secondFields, secondReadingCompare, toSecondReading, withNeighbours } from '../src/engine/ai/second';
+import { blind, comparableText, gradeText, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
 import { CaseCorpus, findValues } from '../src/engine/ai/tasks';
 import { FIELD_MAP } from '../src/engine/catalog/fields';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { runCase, type CaseData } from '../src/engine/pipeline';
-import type { Candidate, FieldRecord, Line, Override, ParsedDocument, ParsedPage, SourceDocument } from '../src/engine/types';
+import { DEMO_USERS, can, makeEvent, replay } from '../src/engine/review/events';
+import type { Candidate, FieldRecord, Line, Override, ParsedDocument, ParsedPage, ReviewEvent, SourceDocument } from '../src/engine/types';
 import { type MockApi, type MockBlock, type MockRequest, cite, requestDocuments, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
 
 // ---------------------------------------------------------------------------------------------
@@ -386,6 +387,150 @@ describe('the second reading', () => {
       const [r] = await ask('adplain');
       expect(r.verified).toBe(false);
       expect(r.checks.find((c) => !c.ok)?.text).toBe('The answer gives the count in lakh, but the page does not mention it');
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------
+  describe('how the pipeline applies a reading', () => {
+    const ANALYST = DEMO_USERS.find((u) => u.role === 'analyst')!;
+    const REVIEWER = DEMO_USERS.find((u) => u.role === 'reviewer')!;
+    const APPROVER = DEMO_USERS.find((u) => u.role === 'approver')!;
+    const AT = '2026-10-15T09:00:00+05:30';
+    /** The case with some readings changed: the engine misreads a figure, or reads it with low confidence. */
+    const variant = (change: (c: Candidate) => Candidate): CaseData => ({ ...DATA, candidates: DATA.candidates.map((c) => change({ ...c, citation: { ...c.citation } })) });
+    // the engine misreads the cap as 710 (the page prints 700), and reads the rating with low confidence
+    const MISREAD = variant((c) => (c.fieldKey === 'issue.priceBandHigh' ? { ...c, value: 710, rawText: '710' } : c.fieldKey === 'rating.longTerm' ? { ...c, confidence: 0.5 } : c));
+
+    /** Read the case's values again with a reader, and record the run as an analyst. */
+    async function recorded(data: CaseData, answer: (item: string) => Scripted = reader, before: ReviewEvent[] = []): Promise<ReviewEvent[]> {
+      api.handle((req) => reply(req, answer));
+      const r = runCase(data, before);
+      const run = await readAgain(corpus, { fields: r.fields, docs: r.docs }, call);
+      const ev = secondReadingsEvent(corpus, r, run, data.caseId, { reader: 'stand-in' });
+      return [...before, makeEvent(before, ev.type, ANALYST, { ...ev.fields, at: AT })];
+    }
+
+    it('confirms a single-source value the reading agrees with, keeping the engine’s citation', async () => {
+      const events = await recorded(DATA);
+      const r = runCase(DATA, events);
+      const cap = r.fields['issue.priceBandHigh'];
+      expect(base.fields['issue.priceBandHigh'].status).toBe('single-source');
+      expect(cap).toMatchObject({ status: 'validated', agreement: 'second-reading', value: 700 });
+      expect(cap.primary!.citation).toEqual(base.fields['issue.priceBandHigh'].primary!.citation);
+      expect(cap.secondReading).toMatchObject({ result: 'agrees', effect: 'confirmed' });
+      expect(cap.notes).toContain('A second reading by claude-opus-5-5 on 2026-10-15 (rhp.pdf p.1) agrees: 700');
+      expect(r.exceptions.filter((e) => e.fieldId === cap.id)).toEqual([]);
+      expect(r.state.secondReadings[cap.id]).toMatchObject({ eventId: events[0].id, at: AT, outcome: 'read', engineAtReading: { value: 700 } });
+    });
+
+    it('leaves a low-confidence value low-confidence, and says in its exception that the reading agrees', async () => {
+      const events = await recorded(MISREAD);
+      const without = runCase(MISREAD);
+      const r = runCase(MISREAD, events);
+      const rating = r.fields['rating.longTerm'];
+      expect(without.fields['rating.longTerm'].status).toBe('low-confidence');
+      expect(rating).toMatchObject({ status: 'low-confidence', secondReading: { result: 'agrees', effect: 'noted' } });
+      const ex = r.exceptions.find((e) => e.id === 'low-confidence:rating.longTerm')!;
+      expect(ex.status).toBe('open');
+      expect(ex.detail).toContain('A second reading of the same page agrees (by claude-opus-5-5 on 2026-10-15 (rhp.pdf p.2))');
+      // the rating is a policy input: its rule comes out as it did without the reading
+      const outcome = (x: typeof r) => x.policy.records.map((c) => [c.ruleId, c.status]);
+      expect(outcome(r)).toEqual(outcome(without));
+    });
+
+    it('makes a disagreement a conflict with the engine’s value proposed, citing only the engine’s reading', async () => {
+      const events = await recorded(MISREAD);
+      const r = runCase(MISREAD, events);
+      const cap = r.fields['issue.priceBandHigh'];
+      expect(cap).toMatchObject({ status: 'conflict', value: 710, secondReading: { result: 'disagrees', effect: 'conflict', oneDigitApart: true } });
+      expect(cap.conflict!.proposedCandidateId).toBe(cap.primary!.id);
+      expect(cap.conflict!.values).toEqual([
+        { value: 710, candidateIds: [cap.primary!.id], sources: ['rhp.pdf p.1'] },
+        { value: 700, candidateIds: [], sources: ['rhp.pdf p.1 (AI reading, not accepted)'] },
+      ]);
+      const ex = r.exceptions.find((e) => e.id === 'conflict:issue.priceBandHigh')!;
+      expect(ex).toMatchObject({ status: 'open', title: 'Sources disagree: Price band - cap' });
+      expect(ex.detail).toContain('quoting "₹ 700"');
+      expect(ex.detail).toContain('one digit apart');
+      expect(ex.citations).toEqual([cap.primary!.citation]);
+      const items = r.note.sections.flatMap((x) => [...x.verifiedFacts, ...x.calculatedFacts, ...x.narrative]);
+      const fact = items.find((i) => i.refs?.includes('issue.priceBandHigh'));
+      expect(fact?.text).toMatch(/710.*\[proposed, not confirmed\]/);
+      // the note cites no page for the reading nobody accepted
+      const cited = [...items.flatMap((i) => i.citations ?? []), ...r.note.sections.flatMap((x) => [...x.sources, ...x.tables.flatMap((t) => t.rows.flatMap((w) => w.citations ?? []))])];
+      expect(cited.length).toBeGreaterThan(0);
+      for (const c of cited) expect(c.excerpt).not.toBe('₹ 700');
+    });
+
+    it('changes nothing for a reading that found no value or failed a check, and keeps it on record', async () => {
+      const answer = (item: string): Scripted =>
+        item.startsWith('Price band - cap') ? null : item.startsWith('Total income') && item.includes('2026') ? { value: '4,512.39', quote: 'Total income 4,512.30', unit: '₹ million' } : reader(item);
+      const events = await recorded(DATA, answer);
+      const r = runCase(DATA, events);
+      expect(r.state.secondReadings['issue.priceBandHigh'].outcome).toBe('not-found');
+      expect(r.state.secondReadings['fin.totalIncome@FY2026'].outcome).toBe('failed-check');
+      for (const id of ['issue.priceBandHigh', 'fin.totalIncome@FY2026']) {
+        expect(r.fields[id].status).toBe(base.fields[id].status);
+        expect(r.fields[id].secondReading).toMatchObject({ result: null, effect: 'none' });
+        expect(r.fields[id].notes ?? []).toEqual(base.fields[id].notes ?? []);
+      }
+    });
+
+    it('lets a person keep the engine’s value, use the AI value with its page, or enter another value', async () => {
+      const events = await recorded(MISREAD);
+      const r = runCase(MISREAD, events);
+      const cap = r.fields['issue.priceBandHigh'];
+      expect(secondConflict(cap)).toBe(true);
+      // keep the engine's value
+      const keep = [...events, makeEvent(events, 'conflict-resolved', REVIEWER, { target: { kind: 'field', id: cap.id }, before: 710, after: 710, reason: 'The page prints 710 on the cover', payload: { candidateId: cap.primary!.id, unit: cap.unit } })];
+      expect(runCase(MISREAD, keep).fields[cap.id]).toMatchObject({ status: 'reviewer-resolved', value: 710 });
+      // use the AI value: cited on the AI's page and quote
+      const use = useSecondReadingEvent(cap, 'The page prints 700', (c) => `${c.fileName} p.${c.page}`)!;
+      expect(use.fields.payload).toMatchObject({ ai: { task: 'second-reading', value: 700, readingEventId: events[0].id } });
+      const used = [...events, makeEvent(events, use.type, ANALYST, use.fields)];
+      const after = runCase(MISREAD, used).fields[cap.id];
+      expect(after).toMatchObject({ status: 'analyst-input', value: 700 });
+      expect(after.override!.ai).toMatchObject({ task: 'second-reading', readingEventId: events[0].id });
+      expect(after.override!.citation).toMatchObject({ docId: 'rhp', page: 1, excerpt: '₹ 700' });
+      // a value changed before it was recorded is the person's own: no AI page is cited
+      const changed = [...events, makeEvent(events, use.type, ANALYST, { ...use.fields, after: 705 })];
+      expect(runCase(MISREAD, changed).fields[cap.id].override!.citation).toBeUndefined();
+      // reopened by a reviewer: the reading is turned down and never applied again
+      const reopened = [...used, makeEvent(used, 'exception-reopened', REVIEWER, { target: { kind: 'exception', id: 'conflict:issue.priceBandHigh' }, reason: 'The cover prints 710', payload: { fieldId: cap.id } })];
+      const back = runCase(MISREAD, reopened);
+      expect(back.state.secondReadings[cap.id]).toBeUndefined();
+      expect(back.state.declinedSecondReadings[cap.id]).toHaveLength(1);
+      expect(back.fields[cap.id]).toMatchObject({ status: 'single-source', value: 710 });
+      const again = await recorded(MISREAD, reader, reopened);
+      expect(runCase(MISREAD, again).fields[cap.id]).toMatchObject({ status: 'single-source', value: 710 });
+    });
+
+    it('compares again with the value of each run, and ignores a reading of a document no longer in use', async () => {
+      const events = await recorded(MISREAD);
+      expect(runCase(MISREAD, events).fields['issue.priceBandHigh'].status).toBe('conflict');
+      // the engine now reads the cap right: the same recorded reading agrees
+      expect(runCase(DATA, events).fields['issue.priceBandHigh']).toMatchObject({ status: 'validated', agreement: 'second-reading' });
+      // a reading of another public document, then that document taken out of the case
+      const moved = events.map((e) => ({ ...e, payload: { ...e.payload, readings: (e.payload!.readings as { fieldId: string; page: object }[]).map((x) => (x.fieldId === 'issue.priceBandHigh' ? { ...x, page: { docId: 'ad', page: 1 } } : x)) } }));
+      expect(runCase(MISREAD, moved).fields['issue.priceBandHigh'].status).toBe('conflict');
+      const removed = [...moved, makeEvent(moved, 'document-removed', ANALYST, { target: { kind: 'document', id: 'ad' }, reason: 'Not this offer' })];
+      const r = runCase(MISREAD, removed);
+      expect(r.fields['issue.priceBandHigh']).toMatchObject({ status: 'single-source', value: 710 });
+      expect(r.fields['issue.priceBandHigh'].secondReading).toBeUndefined();
+    });
+
+    it('is recorded by an analyst or a reviewer, moves the version and sends an approved note back to draft', async () => {
+      expect(can('analyst', 'second-readings-recorded')).toBe(true);
+      expect(can('reviewer', 'second-readings-recorded')).toBe(true);
+      expect(can('approver', 'second-readings-recorded')).toBe(false);
+      const approved = [makeEvent([], 'note-approved', APPROVER, { target: { kind: 'case', id: DATA.caseId }, reason: 'Approved', at: AT })];
+      const events = await recorded(DATA, reader, approved);
+      expect(events[1].version).toBe(events[0].version + 1);
+      const s = replay(DATA.baseParams, events);
+      expect(s.note.status).toBe('draft');
+      expect(s.note.comment).toMatch(/^Changed after approval \(second readings recorded/);
+      expect(s.changes.fields['issue.priceBandHigh']).toBe(events[1].version);
+      expect(Object.keys(s.secondReadings).sort()).toEqual(secondFields({ fields: base.fields, docs: DOCS }).map((f) => f.id).sort());
     });
   });
 });
