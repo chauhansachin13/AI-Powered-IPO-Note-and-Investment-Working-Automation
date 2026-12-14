@@ -8,6 +8,7 @@ import { maskText } from '../../engine/security/access';
 import { citeLabel, sourceKeys } from '../../engine/output/noteModel';
 import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../../engine/types';
 import { findable } from '../../engine/ai/tasks';
+import { valueKey } from '../../engine/util/hash';
 import { type EditorInit, FindWithAi, readingInit } from '../ai/FindValue';
 import { AiReadingBox, FillGapsPanel } from '../ai/FillGaps';
 import { SecondReadingBox, SecondReadingPanel, secondInit } from '../ai/SecondReading';
@@ -110,7 +111,8 @@ function SelectModal({ f, c, onClose }: { f: FieldRecord; c: Candidate; onClose:
                 after: (typeof c.value === 'object' && c.value !== null && !Array.isArray(c.value) ? null : c.value) as FieldValue,
                 reason,
                 source: `${citeLabel(c.citation, keys)} (${result.docs.find((d) => d.docId === c.citation.docId)?.title ?? c.citation.fileName})`,
-                payload: { candidateId: c.id, unit: f.unit, confirm: f.status !== 'conflict' },
+                // a table is not written into the trail; its fingerprint is, so a later change of it shows
+                payload: { candidateId: c.id, unit: f.unit, confirm: f.status !== 'conflict', ...(typeof c.value === 'object' && c.value !== null && !Array.isArray(c.value) ? { valueKey: valueKey(c.value) } : {}) },
               });
               onClose();
             }}

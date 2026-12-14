@@ -161,6 +161,39 @@ export function buildNote(input: NoteInput): IcNote {
   const template: NoteTemplate = templateFor(params.board);
   const issuer = typeof fields['issuer.name']?.value === 'string' ? (fields['issuer.name'].value as string) : 'Issuer';
   const f = (id: string) => fields[id];
+
+  // A value a person entered or corrected (not a reading they selected) is theirs: a row that shows
+  // it is labelled and cited as theirs, and nothing that shows it or is worked out from it goes to a
+  // model (rule 5).
+  const personSet = new Set(Object.values(fields).filter((r) => (r.status === 'reviewer-corrected' || r.status === 'analyst-input') && !!r.override).map((r) => r.id));
+  const restsOn = new Map<string, boolean>();
+  const restsOnPerson = (ref: string, seen = new Set<string>()): boolean => {
+    if (personSet.has(ref)) return true;
+    if (!ref.startsWith('metric:')) return false;
+    const known = restsOn.get(ref);
+    if (known !== undefined) return known;
+    if (seen.has(ref)) return false;
+    seen.add(ref);
+    const m = metrics[ref.slice('metric:'.length)];
+    const v = !!m && m.inputs.some((i) => (i.kind === 'field' ? personSet.has(i.ref) : i.kind === 'metric' ? restsOnPerson(`metric:${i.ref}`, seen) : false));
+    restsOn.set(ref, v);
+    return v;
+  };
+  const markPersonValues = (items: NoteItem[], tables: NoteTable[]) => {
+    for (const it of items) if (it.refs.some((x) => restsOnPerson(x))) it.fromPerson = true;
+    for (const t of tables)
+      for (const row of t.rows) {
+        const refs = row.refs ?? [];
+        if (!refs.some((x) => restsOnPerson(x))) continue;
+        row.fromPerson = true;
+        // a row read from the documents that shows a value a person entered: theirs, cited to them too
+        const theirs = refs.filter((x) => personSet.has(x));
+        if (theirs.length && row.label === 'extracted-fact') {
+          row.label = 'analyst-input';
+          row.citations = [...theirs.flatMap((x) => (fields[x].override ? [personCitation(fields[x].override!)] : [])), ...(row.citations ?? [])];
+        }
+      }
+  };
   const okNum = (id: string): number | null => (fields[id] && OK.has(fields[id].status) && typeof fields[id].value === 'number' ? (fields[id].value as number) : null);
   const mval = (id: string) => (metrics[id] && metrics[id].status === 'ok' ? metrics[id].value : null);
   const allP = [...periods.annual, ...periods.stub];
@@ -487,9 +520,10 @@ export function buildNote(input: NoteInput): IcNote {
       // analyst's alone, and the note cannot be submitted until they are written
       if (edited) narrative = [{ label: 'analyst-input', text: edited.text, refs: [], citations: [], status: `written by ${edited.by}`, freeText: true }];
       else missing.push('Analyst recommendation and rationale: to be written by the analyst; the system does not make investment decisions');
-      if (params.proposedAmountInr === null) missing.push('Proposed investment amount (critical): not set in the case; the note cannot be submitted without it');
+      if (!(params.proposedAmountInr !== null && params.proposedAmountInr > 0)) missing.push('Proposed investment amount (critical): not set in the case; the note cannot be submitted without it');
       calculatedFacts.push({ label: 'policy-check', text: policy.summary.indicativeOutcome, refs: policy.records.map((r) => `rule:${r.ruleId}`), citations: [] });
     }
+    markPersonValues([...verifiedFacts, ...calculatedFacts, ...narrative], tbls);
     const sources: Citation[] = [];
     const seen = new Set<string>();
     for (const it of [...verifiedFacts, ...calculatedFacts, ...narrative]) for (const c of it.citations) {

@@ -125,15 +125,15 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
 }
 
 /**
- * The industry reading a manifest's confirmation confirms: the one it names, else the one proposed
- * (or the one reading there is). Of several proposals a person chooses, so a confirmation that
- * names none confirms nothing.
+ * The industry reading a manifest's confirmation confirms: the one it names, else the one value all
+ * readings give (the proposal where there is one). Where the readings differ (several proposals,
+ * or a proposal and an exchange's own classification) a person chooses, so a confirmation that
+ * names no value confirms nothing.
  */
 export function confirmedIndustry(inds: Candidate[], named?: string): Candidate | undefined {
   if (named !== undefined) return inds.find((c) => normText(String(c.value)) === normText(named));
-  const proposed = inds.filter((c) => c.method === 'derived-in-source');
-  if (proposed.length > 1) return undefined;
-  return proposed[0] ?? (inds.length === 1 ? inds[0] : undefined);
+  if (new Set(inds.map((c) => normText(String(c.value)))).size !== 1) return undefined;
+  return inds.find((c) => c.method === 'derived-in-source') ?? inds[0];
 }
 
 export function writeJson(file: string, obj: unknown) {

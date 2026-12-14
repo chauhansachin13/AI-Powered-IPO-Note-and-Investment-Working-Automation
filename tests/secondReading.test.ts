@@ -559,13 +559,20 @@ describe('the second reading', () => {
       expect(can('analyst', 'second-readings-recorded')).toBe(true);
       expect(can('reviewer', 'second-readings-recorded')).toBe(true);
       expect(can('approver', 'second-readings-recorded')).toBe(false);
-      const approved = [makeEvent([], 'note-approved', APPROVER, { target: { kind: 'case', id: DATA.caseId }, reason: 'Approved', at: AT })];
+      // a note approved as the engine allows: the recommendation written, submitted, approved by another person
+      const ANALYST_ = DEMO_USERS.find((u) => u.role === 'analyst')!;
+      const approved: ReviewEvent[] = [];
+      approved.push(makeEvent(approved, 'narrative-edited', ANALYST_, { target: { kind: 'section', id: 'recommendation' }, after: 'Apply.', reason: 'Recommendation', at: AT }));
+      approved.push(makeEvent(approved, 'note-submitted', ANALYST_, { target: { kind: 'case', id: DATA.caseId }, reason: 'For approval', at: AT }));
+      approved.push(makeEvent(approved, 'note-approved', APPROVER, { target: { kind: 'case', id: DATA.caseId }, reason: 'Approved', at: AT }));
+      expect(replay(DATA.baseParams, approved).note.status).toBe('approved');
+      const n = approved.length;
       const events = await recorded(DATA, reader, approved);
-      expect(events[1].version).toBe(events[0].version + 1);
+      expect(events[n].version).toBe(events[n - 1].version + 1);
       const s = replay(DATA.baseParams, events);
       expect(s.note.status).toBe('draft');
       expect(s.note.comment).toMatch(/^Changed after approval \(second readings recorded/);
-      expect(s.changes.fields['issue.priceBandHigh']).toBe(events[1].version);
+      expect(s.changes.fields['issue.priceBandHigh']).toBe(events[n].version);
       expect(Object.keys(s.secondReadings).sort()).toEqual(secondFields({ fields: base.fields, docs: DOCS }).map((f) => f.id).sort());
     });
   });

@@ -44,11 +44,12 @@ const longTerm = (a: Agency) =>
   new RegExp(`${a.prefix}(AAA|AA|A|BBB|BB|B|C|D)([+-]?)([&@#]?)(?:\\s*\\((CE|SO)\\))?([&@#]?)(?![0-9A-Za-z+-])(?:\\s*(?:\\/|;|\\(|\\|)?\\s*${OUTLOOK}\\)?)?`, 'g');
 const shortTerm = (a: Agency) => new RegExp(`${a.prefix}(A[1-4]\\+?)(?![0-9])`, 'g');
 /**
- * Words right before a rating that make it not the current one ("upgraded from", "previous rating
- * of", "earlier rated"). Only right before it: in "from [ICRA]BBB to [ICRA]BBB+" the second is current,
- * and in "Term loan (enhanced from 100 crore) [ICRA]A" the rating is.
+ * Words right before a rating that make it not the current one ("upgraded from", "revised from a
+ * rating of", "from the level of", "earlier at", "earlier assigned", "previous rating of"): the
+ * word, then only such linking words. In "from [ICRA]BBB to [ICRA]BBB+" the second is current, and
+ * in "Term loan (enhanced from 100 crore) [ICRA]A" the rating is.
  */
-const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)(?:\s+(?:ratings?|rated|grade)(?:\s+(?:of|at|was))?)?\W{0,4}$/i;
+const NOT_CURRENT_BEFORE = /\b(?:from|earlier|previously|previous|erstwhile|prior)(?:\W+(?:a|an|the|its|rating|ratings|rated|grade|level|levels|assigned|at|of|was|were|is))*\W{0,4}$/i;
 const NOT_CURRENT_AFTER = /^\W{0,4}(?:\(\s*)?withdrawn\b/i;
 
 interface Reading {

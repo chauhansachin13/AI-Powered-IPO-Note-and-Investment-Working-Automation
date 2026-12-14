@@ -838,7 +838,7 @@ export function draftInput(s: NoteSection): DraftInput {
   const narrative = s.narrative.filter((i) => i.label !== 'policy-check');
   // nothing a person entered goes to a model: a value they corrected or entered, a record that a
   // value is not disclosed (with the pages they checked), a table they changed
-  const fromDocuments = (i: { label?: string }) => i.label !== 'analyst-input';
+  const fromDocuments = (i: { label?: string; fromPerson?: boolean }) => i.label !== 'analyst-input' && !i.fromPerson;
   return {
     title: s.title,
     facts: s.verifiedFacts.filter(fromDocuments).map(line),

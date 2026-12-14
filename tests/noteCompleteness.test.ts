@@ -71,7 +71,23 @@ describe('the analyst recommendation section', () => {
     };
     expect(submit(data, false)).toBe('draft');
     expect(submit(noAmount, true)).toBe('draft');
+    expect(submit({ ...data, baseParams: { ...data.baseParams, proposedAmountInr: 0 } }, true)).toBe('draft');
+    expect(section(runCase({ ...data, baseParams: { ...data.baseParams, proposedAmountInr: 0 } }), 'recommendation').populated).toBe(false);
     expect(submit(data, true)).toBe('submitted');
+  });
+
+  it('is approved only once submitted, and never by the person who submitted it', () => {
+    const [analyst] = DEMO_USERS;
+    const approver = DEMO_USERS.find((u) => u.role === 'approver')!;
+    const status = (steps: [(typeof DEMO_USERS)[number], 'narrative-edited' | 'note-submitted' | 'note-approved'][]) => {
+      const ev = [...data.events];
+      for (const [who, type] of steps)
+        ev.push(makeEvent(ev, type, who, type === 'narrative-edited' ? { target: { kind: 'section', id: 'recommendation' }, after: 'Apply.', reason: 'Recommendation' } : { reason: 'Step' }));
+      return runCase(data, ev).state.note.status;
+    };
+    expect(status([[approver, 'note-approved']])).toBe('draft');
+    expect(status([[analyst, 'narrative-edited'], [analyst, 'note-submitted'], [analyst, 'note-approved']])).toBe('submitted');
+    expect(status([[analyst, 'narrative-edited'], [analyst, 'note-submitted'], [approver, 'note-approved']])).toBe('approved');
   });
 
   it('shows the analyst recommendation once it is written, and then lists nothing as pending', () => {
@@ -297,5 +313,39 @@ describe('what a person entered, in a section a model may draft', () => {
     expect(sent).not.toContain('typed pages');
     expect(sent).not.toContain('2026-10-19');
     expect(sent).not.toContain('19 Oct 2026');
+  });
+});
+
+describe('a figure a person corrected, in a section a model may draft', () => {
+  it('is shown as theirs in the tables, and neither it nor what is worked out from it is sent to the model', async () => {
+    const { AccessIndex } = await import('../src/engine/security/access');
+    const { draftAllowed, draftInput } = await import('../src/engine/ai/tasks');
+    const [analyst] = DEMO_USERS;
+    const id = 'fin.revenue@FY2025';
+    const typed = Math.round((r.fields[id].value as number) * 1.0731);
+    const ev = [...data.events];
+    ev.push(makeEvent(ev, 'field-corrected', analyst, { target: { kind: 'field', id }, before: r.fields[id].value, after: typed, reason: 'Typed correction', payload: { unit: r.fields[id].unit } }));
+    const res = runCase(data, ev);
+    expect(res.fields[id].status).toBe('reviewer-corrected');
+    const before = section(r, 'financials');
+    const after = section(res, 'financials');
+    expect(draftAllowed(after, new AccessIndex(res))).toBe(true);
+    // the rows that show the typed figure are the person's, cited to them first
+    const rows = after.tables.flatMap((t) => t.rows).filter((x) => (x.refs ?? []).includes(id));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.label).toBe('analyst-input');
+      expect(row.citations![0].docId).toBe('review');
+    }
+    // nothing sent changes with the typed figure: what showed or was worked out from it is left out
+    const sentBefore = draftInput(before);
+    const sentAfter = draftInput(after);
+    for (const line of sentAfter.facts) expect(sentBefore.facts).toContain(line);
+    for (const line of sentAfter.calculations) expect(sentBefore.calculations).toContain(line);
+    for (const t of sentAfter.tables) for (const line of t.split('\n')) expect(sentBefore.tables.join('\n').split('\n')).toContain(line);
+    // a row worked out from the typed figure (a growth rate, a margin) is left out with the rest
+    expect(after.tables.flatMap((t) => t.rows).some((x) => x.fromPerson && !(x.refs ?? []).includes(id))).toBe(true);
+    const lines = (d: typeof sentBefore) => d.tables.join('\n').split('\n');
+    expect(lines(sentAfter).length).toBeLessThan(lines(sentBefore).length);
   });
 });

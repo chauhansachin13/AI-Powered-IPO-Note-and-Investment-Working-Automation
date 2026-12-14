@@ -529,6 +529,8 @@ export interface Override {
   reason: string;
   source?: string | null;
   candidateId?: string | null;
+  /** for a selection of a table, the fingerprint of the table selected (util/hash valueKey) */
+  valueKey?: string | null;
   by: string;
   at: string;
   /**
@@ -733,6 +735,8 @@ export interface NoteItem {
   parts?: { name: string; value: string; formula?: string };
   /** text a person wrote or a model drafted for the section: it cites nothing itself, so it takes the section's confidentiality */
   freeText?: boolean;
+  /** shows, or is worked out from, a value a person entered or corrected: never sent to a model */
+  fromPerson?: boolean;
 }
 
 export interface NoteTable {
@@ -741,7 +745,7 @@ export interface NoteTable {
   title: string;
   columns: string[];
   /** refs: field / metric: / rule: / doc: ids behind the row, used for access masking */
-  rows: { cells: string[]; label?: ContentLabel; citations?: Citation[]; emphasis?: boolean; refs?: string[] }[];
+  rows: { cells: string[]; label?: ContentLabel; citations?: Citation[]; emphasis?: boolean; refs?: string[]; fromPerson?: boolean }[];
   note?: string;
 }
 

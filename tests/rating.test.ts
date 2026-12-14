@@ -257,6 +257,15 @@ describe('a rating rationale, in the wordings that once misled the reader', () =
     expect(lt(r).notes).toEqual(['Left out as not the current rating: [ICRA]BBB (Stable) on page 1 (a previous rating)']);
   });
 
+  it('a previous rating named with linking words ("revised from a rating of", "earlier at") is left out', () => {
+    const r = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, '[ICRA]A- (Stable); revised from a rating of [ICRA]BBB+ (Stable)']]);
+    expect(read(r)['rating.longTerm']).toBe('A-');
+    expect(lt(r).confidence).toBe(0.9);
+    expect(lt(r).notes).toEqual(['Left out as not the current rating: [ICRA]BBB+ (Stable) on page 1 (a previous rating)']);
+    const e = table([[72, 'Long-term – Term loan'], [280, '47.20'], [400, '[ICRA]A- (Stable); earlier at [ICRA]BBB+ (Stable)']]);
+    expect(lt(e).notes).toEqual(['Left out as not the current rating: [ICRA]BBB+ (Stable) on page 1 (a previous rating)']);
+  });
+
   it('"from" in the name of the instrument is not a previous rating', () => {
     // no amount between the name and the rating: the old reader took "from" for the rating's
     const r = table([[72, 'Term loan (enhanced from ₹ 36 crore)'], [400, '[ICRA]A- (Stable); assigned']]);

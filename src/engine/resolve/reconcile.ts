@@ -36,6 +36,7 @@ import { FIELDS, FIELD_MAP, fieldId } from '../catalog/fields';
 import { DEFAULT_CONFIDENTIALITY } from '../catalog/sources';
 import { fmtDate, fmtDateTime, hoursBetween, toTime } from '../util/dates';
 import { relDiff } from '../util/numbers';
+import { valueKey } from '../util/hash';
 import { normName } from '../extract/exposure';
 
 export interface ResolveInput {
@@ -145,10 +146,8 @@ export function valuesAgree(def: FieldDef, a: Candidate, b: Candidate): { agree:
  * descriptive text is compared too, since a person chose those words.
  */
 function sameSelected(def: FieldDef, now: FieldValue, then: FieldValue): boolean {
-  if (typeof now === 'number' && typeof then === 'number') {
-    const probe = { value: now } as Candidate;
-    return valuesAgree({ ...def, compare: 'value' }, probe, { ...probe, value: then }).agree;
-  }
+  // the figure the person saw, to the rounding of the arithmetic: not one within the field's tolerance
+  if (typeof now === 'number' && typeof then === 'number') return Math.abs(now - then) <= 1e-9 * Math.max(1, Math.abs(then));
   if (typeof now === 'string' && typeof then === 'string') {
     if (def.unit === 'DATE') return now === then;
     if (def.compare === 'symbol') return now.replace(/\s+/g, '').toUpperCase() === then.replace(/\s+/g, '').toUpperCase();
@@ -462,20 +461,24 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
     // reviewer / analyst overrides
     const ov = overrides[id];
     if (ov) {
-      const sel = ov.kind === 'selection' && ov.candidateId ? all.find((c) => c.id === ov.candidateId) : undefined;
-      // A person selected a reading's value. Should the reading now give another value (a new
-      // version of a document, a changed book), the selection was not made for it: it does not
-      // carry over, and the field stays as its readings leave it until a person selects again.
-      const moved = sel && ov.value !== null && !sameSelected(def, sel.value, ov.value);
-      if (moved) {
-        rec.notes!.push(`${ov.by} selected ${fmtValue(ov.value, def.unit)} on ${fmtDateTime(ov.at)}; the reading selected now gives ${fmtValue(sel.value, def.unit)}, so the selection no longer applies. Select a value again.`);
-      } else if (ov.kind === 'selection' && ov.candidateId) {
+      const selection = ov.kind === 'selection' && !!ov.candidateId;
+      const sel = selection ? all.find((c) => c.id === ov.candidateId) : undefined;
+      // A person selected a reading's value. Should that reading be gone, or now give another value
+      // (a new version of a document, a changed book, a table read again), the selection was not
+      // made for it: it does not carry over, and the field stays as its readings leave it until a
+      // person selects again. A table is compared by the fingerprint kept with the selection; a
+      // selection of a table recorded without one holds while its reading is there.
+      const what = ov.value !== null ? fmtValue(ov.value, def.unit) : 'a reading';
+      const changed = sel && (ov.value !== null ? !sameSelected(def, sel.value, ov.value) : !!ov.valueKey && valueKey(sel.value) !== ov.valueKey);
+      if (selection && !sel) {
+        rec.notes!.push(`${ov.by} selected ${what} on ${fmtDateTime(ov.at)}; that reading is no longer among the readings of this value, so the selection no longer applies. Select a value again.`);
+      } else if (changed) {
+        rec.notes!.push(`${ov.by} selected ${what} on ${fmtDateTime(ov.at)}; the reading selected now gives ${ov.value !== null ? fmtValue(sel!.value, def.unit) : 'another table'}, so the selection no longer applies. Select a value again.`);
+      } else if (selection && sel) {
         rec.override = ov;
-        if (sel) {
-          rec.primary = sel;
-          rec.value = sel.value;
-          rec.confidence = sel.confidence;
-        } else rec.value = ov.value;
+        rec.primary = sel;
+        rec.value = sel.value;
+        rec.confidence = sel.confidence;
         rec.status = 'reviewer-resolved';
       } else {
         rec.override = ov;

@@ -396,7 +396,7 @@ export function Note() {
   const approved = applicable.filter((s) => s.reviewerStatus === 'approved');
   const openCritical = result.exceptions.filter((e) => e.status === 'open' && e.severity === 'critical');
   const recWritten = !!result.state.narrative['recommendation'];
-  const amountSet = result.params.proposedAmountInr !== null;
+  const amountSet = result.params.proposedAmountInr !== null && result.params.proposedAmountInr > 0;
   const checklist: [boolean, string][] = [
     [amountSet, 'Proposed investment amount set'],
     [recWritten, 'Analyst recommendation written'],

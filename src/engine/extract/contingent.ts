@@ -10,6 +10,7 @@
 // as printed; the note shows the table, it never adds it up.
 
 import type { Cell, Line, ParsedPage } from '../types';
+import { findDates } from '../util/dates';
 
 /** an amount of the table, or a nil mark, with any footnote marks */
 const AMOUNT = /^\(?(?:nil|n\.?\s?a\.?|[-–—]|\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\)?\s*%?\s*(?:[#*$@^†‡]+|\(\d\))*$/i;
@@ -44,8 +45,18 @@ export interface ContingentTable {
  */
 export function isContingentHeading(l: Line): boolean {
   const t = l.text.trim();
-  // what may follow the words: a date or a unit ("as at June 30, 2026", "(₹ in lakhs)"), not a sentence
-  return /^(?:[A-Z]\.|\d{1,2}\.|[IVX]{1,4}\.)?\s*(?:summary\s+(?:statement\s+)?of\s+(?:the\s+)?)?contingent\s+liabilit(?:y|ies)\b[^.]{0,45}$/i.test(t) && !/\.{4,}|\s\d{1,4}$/.test(t);
+  const m = /^(?:[A-Z]\.|\d{1,2}\.|[IVX]{1,4}\.)?\s*(?:summary\s+(?:statement\s+)?of\s+(?:the\s+)?)?contingent\s+liabilit(?:y|ies)(?:\s+(?:and|&)\s+commitments)?\b(.*)$/i.exec(t);
+  // a line of a contents list: dot leaders, or a page number at the end
+  if (!m || /\.{4,}/.test(t)) return false;
+  // what may follow the words: a unit ("(Rs. in million)", "₹ in lakhs"), a date or dates ("as at
+  // March 31, 2026"), a colon. Anything else (", if they materialise, ...") is a sentence.
+  let rest = m[1].replace(/\([^()]{0,40}\)/g, ' ').replace(/(?:₹|rs\.?|inr)?\s*in\s+(?:lakhs?|millions?|crores?|thousands?)/gi, ' ');
+  const dates = findDates(rest);
+  for (const d of dates) rest = rest.replace(d.raw, ' ');
+  rest = rest.replace(/\bas\s+(?:at|on|of)\b|\band\b|[:,–—-]/gi, ' ');
+  // years left after a date ("March 31, 2026, 2025 and 2024")
+  if (dates.length) rest = rest.replace(/\b(?:19|20)\d{2}\b/g, ' ');
+  return rest.trim() === '';
 }
 
 /** The table of contingent liabilities under its heading on a page, read as printed; null where the page has no such heading or table. */

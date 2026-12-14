@@ -8,7 +8,7 @@
 // and the exposure lookup then finds no existing investment and says so (resolve/link.ts).
 
 import type { Candidate, TableValue } from '../types';
-import { sectorsIn } from '../catalog/sectors';
+import { sectorMentions, sectorsIn } from '../catalog/sectors';
 
 /** Below the low-confidence threshold: a matched industry is a proposal until a person confirms it. */
 export const INDUSTRY_CONFIDENCE = 0.72;
@@ -58,12 +58,14 @@ export function deriveIndustry(candidates: Candidate[], usable: (c: Candidate) =
   if (!evidence.length) return rest;
 
   // the sectors the offer document names: the report title counts twice, and of two sectors
-  // named as often, the one named first leads
+  // named as often, the one named first leads. A sector whose word only qualifies another's
+  // ("banking" in "banking software") counts for nothing, but is named where the book has it.
   const sectors = new Map<string, { name: string; score: number; order: number; words: string[]; from: Evidence[] }>();
   evidence.forEach((ev, k) => {
-    for (const h of sectorsIn(ev.text)) {
+    const { main, minor } = sectorMentions(ev.text);
+    for (const h of [...main.map((x) => ({ ...x, weight: ev.weight })), ...minor.map((x) => ({ ...x, weight: 0 }))]) {
       const cur = sectors.get(h.sector.id) ?? { name: h.sector.name, score: 0, order: Infinity, words: [], from: [] };
-      cur.score += ev.weight;
+      cur.score += h.weight;
       cur.order = Math.min(cur.order, k * 1e6 + h.index);
       cur.words.push(...h.words.filter((x) => !cur.words.some((y) => y.toLowerCase() === x.toLowerCase())));
       cur.from.push(ev);

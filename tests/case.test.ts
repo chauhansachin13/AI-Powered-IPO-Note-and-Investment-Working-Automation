@@ -427,6 +427,22 @@ describe('review workflow', () => {
     expect(after.finding).not.toMatch(/not yet confirmed/);
   });
 
+  it('keeps a rating breach on a rating read with low confidence a breach, saying so, and sends a credit enhancement rating to a person', () => {
+    const one = data.candidates.find((c) => c.fieldKey === 'rating.longTerm')!;
+    const withRating = (value: string, confidence: number) => ({ ...data, candidates: [...data.candidates.filter((c) => c.fieldKey !== 'rating.longTerm'), { ...one, value, confidence }] });
+    const res = runCase(withRating('BB', 0.5), data.events);
+    expect(res.fields['rating.longTerm'].status).toBe('low-confidence');
+    const r1 = res.policy.records.find((x) => x.ruleId === 'R1')!;
+    expect(r1.status).toBe('fail');
+    expect(r1.finding).toMatch(/; this rests on values not yet confirmed: confirm them$/);
+    const ce = runCase(withRating(`${String(one.value)} (CE)`, one.confidence), data.events).policy.records.find((x) => x.ruleId === 'R1')!;
+    expect(ce.status).toBe('manual-review');
+    expect(ce.reasons.join(' ')).toContain('is a credit enhancement rating');
+    // the same grade without the suffix is not sent to a person on that account
+    const plain = runCase(withRating(String(one.value), one.confidence), data.events).policy.records.find((x) => x.ruleId === 'R1')!;
+    expect(plain.reasons.join(' ')).not.toContain('credit enhancement');
+  });
+
   it('closes a critical exception only when a reviewer accepts it (maker-checker)', () => {
     const breach = pre.exceptions.find((e) => e.type === 'policy-breach' && e.severity === 'critical')!;
     expect(breach.status).toBe('open');

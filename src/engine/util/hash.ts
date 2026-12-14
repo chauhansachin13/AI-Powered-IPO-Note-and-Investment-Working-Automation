@@ -8,6 +8,14 @@ export async function sha256Hex(bytes: Uint8Array | ArrayBuffer): Promise<string
     .join('');
 }
 
+/**
+ * A short fingerprint of a value as a reading gave it, kept with a person's selection of a table (a
+ * table is not written into the audit trail in full), so that a later change of the table shows.
+ */
+export function valueKey(v: unknown): string {
+  return fnv1a(JSON.stringify(v ?? null));
+}
+
 /** Small deterministic string hash (FNV-1a) for stable ids. */
 export function fnv1a(s: string): string {
   let h = 0x811c9dc5;

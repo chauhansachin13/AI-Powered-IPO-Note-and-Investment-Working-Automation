@@ -212,9 +212,12 @@ describe('the record of an AI run', () => {
   it('leaves the note, its exceptions table and its approval as they were when readings are recorded', async () => {
     const events = start();
     events.push(makeEvent(events, 'section-approved', reviewer, { target: { kind: 'section', id: 'exceptions' }, reason: 'Open items listed' }));
+    // a note is submitted only with the analyst's recommendation written
+    events.push(makeEvent(events, 'narrative-edited', analyst, { target: { kind: 'section', id: 'recommendation' }, after: 'Apply for the proposed amount.', reason: 'Recommendation' }));
     events.push(makeEvent(events, 'note-submitted', analyst, { target: { kind: 'note', id: 'note' }, reason: 'For approval' }));
     events.push(makeEvent(events, 'note-approved', approver, { target: { kind: 'note', id: 'note' }, reason: 'Approved' }));
     const before = runCase(DATA, events);
+    expect(before.state.note.status).toBe('approved');
     const withReadings = await record(events, RIGHT_AND_WRONG);
     const after = runCase(DATA, withReadings);
     expect(after.fields[REV].aiReading?.outcome).toBe('checked');

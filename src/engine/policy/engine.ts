@@ -210,12 +210,18 @@ export function evaluatePolicy(input: PolicyInput): PolicyOutput {
           reasons.push(`Rating "${rv}" or outlook "${ov}" not recognised on the rating scale`);
           break;
         }
-        if (have > need) decide(false, false, `${rv} is below the minimum ${minR}`, '');
-        else if (oc === 'fail') decide(false, false, `Outlook ${ov} does not meet clause ${clause}`, '');
-        else if (oc === 'review') {
+        const low = r.status === 'low-confidence' || o.status === 'low-confidence';
+        // a rating that rests on another entity's support or on the instrument's structure (CE, SO)
+        const support = /\((CE|SO)\)/i.exec(rv)?.[1].toUpperCase() ?? null;
+        if (have > need) decide(false, low, `${rv} is below the minimum ${minR}`, '');
+        else if (oc === 'fail') decide(false, low, `Outlook ${ov} does not meet clause ${clause}`, '');
+        else if (support) {
+          rec.status = 'manual-review';
+          reasons.push(`${rv} is a ${support === 'CE' ? 'credit enhancement' : 'structured obligation'} rating: it rests on ${support === 'CE' ? "another entity's support" : "the instrument's structure"}, not on the issuer alone. The minimum is read against the issuer's own rating: a person checks it`);
+        } else if (oc === 'review') {
           rec.status = 'manual-review';
           reasons.push(`Outlook ${ov} requires IC review under the policy rating annex`);
-        } else decide(true, r.status === 'low-confidence' || o.status === 'low-confidence', '', `${rv} is ${have === need ? 'at' : `${need - have} notch${need - have > 1 ? 'es' : ''} above`} the minimum ${minR}; outlook ${ov}`);
+        } else decide(true, low, '', `${rv} is ${have === need ? 'at' : `${need - have} notch${need - have > 1 ? 'es' : ''} above`} the minimum ${minR}; outlook ${ov}`);
         break;
       }
       case 'R2': {

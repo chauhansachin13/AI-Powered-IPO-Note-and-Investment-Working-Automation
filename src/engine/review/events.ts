@@ -152,6 +152,7 @@ function apply(s: CaseState, e: ReviewEvent): void {
         reason: e.reason ?? '',
         source: e.source ?? null,
         candidateId: (e.payload?.candidateId as string) ?? null,
+        valueKey: (e.payload?.valueKey as string) ?? null,
         by,
         at: e.at,
       };
@@ -255,10 +256,13 @@ function apply(s: CaseState, e: ReviewEvent): void {
     case 'note-submitted':
       // a note goes for review only with the analyst's recommendation written and an amount proposed;
       // a submission without them stays in the trail and leaves the note as it was
-      if (!s.narrative['recommendation'] || s.params.proposedAmountInr === null) break;
+      // (an amount of 0 is no amount, as for the policy checks)
+      if (!s.narrative['recommendation'] || !(s.params.proposedAmountInr !== null && s.params.proposedAmountInr > 0)) break;
       s.note = { status: 'submitted', by, at: e.at, comment: e.reason, version: e.version };
       break;
     case 'note-approved':
+      // only a note submitted for review is approved, and never by the person who submitted it
+      if (s.note.status !== 'submitted' || s.note.by === by) break;
       s.note = { status: 'approved', by, at: e.at, comment: e.reason, version: e.version };
       break;
     case 'note-returned':

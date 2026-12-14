@@ -6,10 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { newContext } from '../src/engine/extract/common';
 import { extractRhp } from '../src/engine/extract/rhp';
 import { deriveIndustry, industryWords, INDUSTRY_CONFIDENCE } from '../src/engine/resolve/industry';
-import { sectorsIn } from '../src/engine/catalog/sectors';
+import { sectorMentions, sectorsIn } from '../src/engine/catalog/sectors';
 import { resolveFields } from '../src/engine/resolve/reconcile';
 import { DEFAULT_PARAMS } from '../src/engine/params';
 import { confirmedIndustry } from '../src/cli/buildCase';
+import { valueKey } from '../src/engine/util/hash';
 import type { Candidate, FieldValue, Line, ParsedDocument, ParsedPage, SourceDocument, TableValue } from '../src/engine/types';
 
 function line(y: number, text: string): Line {
@@ -83,6 +84,16 @@ describe('sectors named in a text', () => {
     expect(sectorsIn('pharma packaging').map((h) => h.sector.id)).toEqual(['packaging']);
     // words joined by "and" are two things
     expect(sectorsIn('Kitchen Appliances & Electric Motors').map((h) => h.sector.id)).toEqual(['consumer', 'capitalGoods']);
+  });
+
+  it('takes the sector word before a generic head word ("engineering", "equipment manufacturing") as naming the thing', () => {
+    const ids = (hs: { sector: { id: string } }[]) => hs.map((h) => h.sector.id);
+    const m = sectorMentions('Indian Defence Equipment Manufacturing Industry');
+    expect([ids(m.main), ids(m.minor)]).toEqual([['defence'], ['capitalGoods']]);
+    expect(ids(sectorsIn('Aerospace engineering'))).toEqual(['defence']);
+    expect(ids(sectorsIn('software engineering services'))).toEqual(['it']);
+    // a word that only qualifies another is kept apart, not lost
+    expect(ids(sectorMentions('banking software').minor)).toEqual(['financial']);
   });
 
   it('reads plastic films as packaging, and films as media only where they are motion pictures', () => {
@@ -166,6 +177,14 @@ describe('matching the documents\' industry to the bank\'s industry book', () =>
     expect(both[0].notes![0]).toContain('More than one industry of the book fits: a person chooses.');
   });
 
+  it('proposes the sector before a generic head word, and names the book industry of a word that only qualifies', () => {
+    const [c] = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Defence Equipment Manufacturing'), book()]));
+    expect(c.value).toBe('Defence Systems');
+    expect(c.notes![0]).toContain(`The book's "Industrial Machinery" (for "Equipment Manufacturing") may also apply.`);
+    const [d] = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Core Banking Software'), book()]));
+    expect(d.notes![0]).toContain(`The book's "Lending and Insurance" (for "Banking") may also apply.`);
+  });
+
   it('names the book industries of the same sector that the words of the offer document left out', () => {
     const [c, ...more] = industry(deriveIndustry([cand('issuer.industryReport', 'Industry Report on Packaged Consumer Products'), book(['Consumer Durables', 'FMCG', 'Defence Systems'])]));
     expect(more).toEqual([]);
@@ -209,6 +228,25 @@ describe("a person's confirmation of the proposed industry", () => {
     expect(f.notes).toContain('Asha Rao selected Industrial Machinery on 14 Oct 2026, 11:00 IST; the reading selected now gives Engineering and Machinery, so the selection no longer applies. Select a value again.');
   });
 
+  it('does not hold once the reading selected is gone (the book now gives two proposals of other names)', () => {
+    const f = resolveFields({ docs, candidates: deriveIndustry([cand('issuer.industryReport', 'Industry Report on Forgings and Castings'), book(['Engineering Goods', 'Machinery Makers'])]), params: DEFAULT_PARAMS, overrides: { 'issuer.industry': confirmation } }).fields['issuer.industry'];
+    expect(f.status).not.toBe('reviewer-resolved');
+    expect(f.override).toBeFalsy();
+    expect(f.value).not.toBe('Industrial Machinery');
+    expect(f.notes).toContain('Asha Rao selected Industrial Machinery on 14 Oct 2026, 11:00 IST; that reading is no longer among the readings of this value, so the selection no longer applies. Select a value again.');
+  });
+
+  it('of a table: holds while the table is the one selected, by its fingerprint, and not once it changes', () => {
+    const t1 = book();
+    const t2 = book(['Defence Systems', 'Lending and Insurance']);
+    const sel = (value: Candidate, key: string | null) =>
+      resolveFields({ docs, candidates: [value], params: DEFAULT_PARAMS, overrides: { 'exp.industryBook': { eventId: 'e9', kind: 'selection', value: null, unit: 'TABLE', reason: 'Checked', candidateId: value.id, valueKey: key, by: 'Asha Rao', at: '2026-10-14T11:00:00+05:30' } } }).fields['exp.industryBook'];
+    expect(sel(t1, valueKey(t1.value)).status).toBe('reviewer-resolved');
+    const moved = sel(t2, valueKey(t1.value));
+    expect(moved.status).not.toBe('reviewer-resolved');
+    expect(moved.notes).toContain('Asha Rao selected a reading on 14 Oct 2026, 11:00 IST; the reading selected now gives another table, so the selection no longer applies. Select a value again.');
+  });
+
   it('in a case manifest, confirms one proposal, or the one it names of several, and never picks among several', () => {
     const one = industry(deriveIndustry([report, book()]));
     expect(confirmedIndustry(one)?.value).toBe('Industrial Machinery');
@@ -217,5 +255,14 @@ describe("a person's confirmation of the proposed industry", () => {
     expect(confirmedIndustry(two)).toBeUndefined();
     expect(confirmedIndustry(two, 'industrial machinery')?.id).toBe('rhp/issuer.industry/book-1');
     expect(confirmedIndustry(two, 'Packaging')).toBeUndefined();
+    // one proposal and an exchange's own classification that differs: a person chooses between them
+    const stated = cand('issuer.industry', 'Defence', { docId: 'nse', page: null, hierarchyRank: 2 });
+    const withExchange = industry(deriveIndustry([stated, cand('issuer.industryReport', 'Industry Report on Machine Tools'), book()]));
+    expect(withExchange.map((c) => c.value)).toEqual(['Defence', 'Industrial Machinery']);
+    expect(confirmedIndustry(withExchange)).toBeUndefined();
+    expect(confirmedIndustry(withExchange, 'Industrial Machinery')?.id).toBe('rhp/issuer.industry/book');
+    // readings that agree: the proposal is confirmed
+    const agreeing = industry(deriveIndustry([cand('issuer.industry', 'Industrial Machinery', { docId: 'nse', page: null, hierarchyRank: 2 }), cand('issuer.industryReport', 'Industry Report on Machine Tools'), book()]));
+    expect(confirmedIndustry(agreeing)?.id).toBe('rhp/issuer.industry/book');
   });
 });

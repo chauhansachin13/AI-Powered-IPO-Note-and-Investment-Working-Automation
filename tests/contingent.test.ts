@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { newContext } from '../src/engine/extract/common';
 import { extractRhp } from '../src/engine/extract/rhp';
-import { readContingentTable } from '../src/engine/extract/contingent';
+import { isContingentHeading, readContingentTable } from '../src/engine/extract/contingent';
 import type { Line, ParsedDocument, ParsedPage, SourceDocument, TableValue } from '../src/engine/types';
 
 /** A line of text cells: [x, text] pairs; a cell is five points wide per character. */
@@ -131,5 +131,15 @@ describe('the summary of contingent liabilities', () => {
     const c = ctx.out.find((x) => x.fieldKey === 'risk.contingentTable')!;
     expect(c.citation.page).toBe(93);
     expect((c.value as TableValue).rows[0]).toEqual(['Bank guarantees given', '214.06']);
+  });
+
+  it('knows its heading with a date or a unit after it, and not a sentence or a line of the contents', () => {
+    const one = (text: string) => line(700, [72, text]);
+    for (const t of ['Summary of Contingent Liabilities as at March 31, 2026', 'Contingent Liabilities (Rs. in million)', 'Contingent liabilities as at June 30, 2026 and March 31, 2026, 2025 and 2024', 'Contingent liabilities:'])
+      expect([t, isContingentHeading(one(t))]).toEqual([t, true]);
+    for (const t of ['Contingent liabilities could affect us.', 'Summary of Contingent Liabilities ........ 61', 'Summary of Contingent Liabilities 61'])
+      expect([t, isContingentHeading(one(t))]).toEqual([t, false]);
+    const p = page(58, null, [line(760, [195, 'Summary of Contingent Liabilities as at September 30, 2026']), line(745, [90, 'Particulars'], [450, 'Amount']), line(730, [76, 'Disputed excise demands'], [500, '17.36']), line(715, [76, 'Total'], [500, '17.36'])]);
+    expect(readContingentTable(p)!.rows).toEqual([['Disputed excise demands', '17.36'], ['Total', '17.36']]);
   });
 });

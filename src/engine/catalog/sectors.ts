@@ -61,20 +61,40 @@ export interface SectorHit {
 }
 
 /**
- * The sectors a text names, in the order it first names them. "&" counts as "and". A sector word
- * right before another sector's word only qualifies it, as the last word of a compound names the
- * thing ("banking software" is software, "textile machinery" is machinery), so it names no sector.
+ * Head words so general that the sector word before them names the thing: "aerospace engineering"
+ * is aerospace, "defence equipment manufacturing" is defence, "software engineering services" is
+ * software.
  */
-export function sectorsIn(text: string): SectorHit[] {
+const GENERIC_HEAD = /^(?:engineering|equipment manufactur\w*)$/i;
+
+/**
+ * The sectors a text names, in the order it first names them, and apart from them the sectors whose
+ * words only qualify another sector's word. "&" counts as "and". A sector word right before another
+ * sector's word only qualifies it, as the last word of a compound names the thing ("banking
+ * software" is software, "textile machinery" is machinery); before a generic head word it is the
+ * head word that only qualifies.
+ */
+export function sectorMentions(text: string): { main: SectorHit[]; minor: SectorHit[] } {
   const t = text.replace(/&/g, ' and ').replace(/\s+/g, ' ');
   const all = SECTORS.flatMap((sector) => [...t.matchAll(sector.words)].map((m) => ({ sector, at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, word: m[0] })));
-  const qualifies = (m: (typeof all)[number]) => all.some((n) => n.sector !== m.sector && n.at > m.at && n.at >= m.end && /^[\s-]{0,3}$/.test(t.slice(m.end, n.at)));
-  const kept = all.filter((m) => !qualifies(m));
-  const out: SectorHit[] = [];
-  for (const sector of SECTORS) {
-    const ms = kept.filter((m) => m.sector === sector).sort((a, b) => a.at - b.at);
-    if (ms.length) out.push({ sector, index: ms[0].at, words: [...new Set(ms.map((m) => m.word))] });
-  }
-  // at the same place, the longer name is the more specific one ("engineering, procurement and construction")
-  return out.sort((a, b) => a.index - b.index || b.words[0].length - a.words[0].length);
+  type M = (typeof all)[number];
+  const adjacent = (m: M, n: M) => n.sector !== m.sector && n.at >= m.end && /^[\s-]{0,3}$/.test(t.slice(m.end, n.at));
+  const isMinor = (m: M) => all.some((n) => adjacent(m, n) && !GENERIC_HEAD.test(n.word)) || (GENERIC_HEAD.test(m.word) && all.some((n) => adjacent(n, m)));
+  const hits = (ms: M[]): SectorHit[] => {
+    const out: SectorHit[] = [];
+    for (const sector of SECTORS) {
+      const of = ms.filter((m) => m.sector === sector).sort((a, b) => a.at - b.at);
+      if (of.length) out.push({ sector, index: of[0].at, words: [...new Set(of.map((m) => m.word))] });
+    }
+    // at the same place, the longer name is the more specific one ("engineering, procurement and construction")
+    return out.sort((a, b) => a.index - b.index || b.words[0].length - a.words[0].length);
+  };
+  const main = hits(all.filter((m) => !isMinor(m)));
+  const mainIds = new Set(main.map((h) => h.sector.id));
+  return { main, minor: hits(all.filter((m) => isMinor(m) && !mainIds.has(m.sector.id))) };
+}
+
+/** The sectors a text names, leaving out those whose words only qualify another sector's (sectorMentions). */
+export function sectorsIn(text: string): SectorHit[] {
+  return sectorMentions(text).main;
 }
