@@ -12,9 +12,10 @@ import { runCase, type CaseData } from '../src/engine/pipeline';
 import { flagDoubtful, zeroWithoutPrint } from '../src/engine/resolve/plausibility';
 import { extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
 import { parseNumber, scalesNamed } from '../src/engine/util/numbers';
-import { markColumnDoubts, printedDates, readTables, type Table } from '../src/engine/pdf/tables';
+import { markColumnDoubts, readTables, type Table } from '../src/engine/pdf/tables';
+import { printedDates } from '../src/engine/util/dates';
 import { readSummaryTables } from '../src/engine/extract/summaryTables';
-import { fyPeriod } from '../src/engine/catalog/periods';
+import { fyPeriod, periodFromHeader } from '../src/engine/catalog/periods';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { EXCEPTION_TYPE_LABELS } from '../src/engine/exceptions/build';
 import { exceptionsCsv } from '../src/engine/output/audit';
@@ -756,5 +757,58 @@ describe('rule (g): a column heading that is not the period the figure is filed 
     expect(read('June 30, * 2026')).toEqual([[2026, 6, 30]]);
     expect(read('April 1, 2026 to September 30, 2026')).toEqual([[2026, 4, 1], [2026, 9, 30]]);
     expect(read('Fiscal 2026')).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Column headings: the date forms the period reader learns for them
+// ---------------------------------------------------------------------------
+
+describe('the period of a column heading printed as a month and year, or a date with dashes', () => {
+  const column = (own: string, span = '') => periodFromHeader(own, span, { column: true })?.key ?? null;
+
+  it.each([
+    ['September 2026', 'Period ended'],
+    ['Sep 2026', 'As at'],
+    ['2026-09-30', 'As at'],
+    ['30-Sep-2026', 'As at'],
+  ])('reads "%s" under "%s" as the six months to September', (own, span) => {
+    expect(column(own, span)).toBe('6M2026-09');
+  });
+
+  it('reads a range by its end, and keeps every form it read before', () => {
+    expect(column('April 2025 to March 2026')).toBe('FY2026');
+    expect(column('30.09.2026')).toBe('6M2026-09');
+    expect(column('30 Sep 2026', 'As at')).toBe('6M2026-09');
+    expect(column('March 31, 2026', 'As at')).toBe('FY2026');
+    expect(column('Fiscal 2026')).toBe('FY2026');
+    expect(column('2026', 'For the year ended March 31,')).toBe('FY2026');
+  });
+
+  it('leaves the date of a heading over several columns, and dates in running text, as they were', () => {
+    expect(column('Assumptions for the grant of April 2026', 'For the period ended June 30, 2026')).toBe('3M2026-06');
+    expect(periodFromHeader('September 2026', 'Period ended')?.key).toBe('FY2026');
+  });
+
+  it('files each column of a balance sheet headed by month and year under its own period', () => {
+    const fig = (right: number, text: string): [number, string] => [right - text.length * 5, text];
+    const C = [330, 420, 510];
+    const row = (y: number, label: string, ...figures: string[]): Line => line(y, [99, label], ...figures.map((f, i) => fig(C[i], f)));
+    const lines = [
+      line(752, [91, 'Restated Statement of Assets and Liabilities']),
+      line(738, [460, '(₹ in million)']),
+      line(724, [99, 'Particulars'], fig(C[0], 'September 2026'), fig(C[1], 'March 2026'), fig(C[2], 'March 2025')),
+      row(700, 'Inventories', '806.40', '731.60', '642.80'),
+      row(688, 'Total assets', '5,207.90', '4,861.20', '4,127.50'),
+      row(676, 'Total equity', '3,164.80', '2,973.40', '2,554.70'),
+    ];
+    const sheet: ParsedPage = { pageNo: 61, printedPage: null, width: 612, height: 792, lines, text: lines.map((l) => l.text).join('\n'), source: 'text', section: null };
+    const ctx = newContext(RHP, { docId: 'rhp', pages: [sheet], printedPageIndex: {}, sections: [], warnings: [] });
+    extractStatementRows(ctx, readStatementTables([sheet], null), 'Restated Financial Statements', 0.95);
+    const at = (key: string, period: string) => ctx.out.filter((c) => c.fieldKey === key && c.period === period).map((c) => c.value);
+    expect(at('fin.totalAssets', 'FY2026')).toEqual([4_861_200_000]);
+    expect(at('fin.totalAssets', '6M2026-09')).toEqual([5_207_900_000]);
+    expect(at('fin.totalEquity', 'FY2025')).toEqual([2_554_700_000]);
+    expect(ctx.out.every((c) => !c.doubts)).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 //   FY2026      = twelve months ended 31-Mar-2026 (also used for balances "as at 31-Mar-2026")
 //   3M2026-06   = three months ended 30-Jun-2026 (stub period, not annualised)
 
-import { MONTH_NAMES, monthNumber } from '../util/dates';
+import { MONTH_NAMES, monthNumber, printedDates } from '../util/dates';
 
 export interface Period {
   key: string;
@@ -73,6 +73,8 @@ export function comparePeriods(a: string, b: string): number {
   return pa.endDate.localeCompare(pb.endDate);
 }
 
+const MONTH_WORD = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/i;
+
 const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 
 /**
@@ -80,7 +82,7 @@ const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4,
  * "Fiscal 2025", "FY 2024", "March 31, 2026" or a bare "2025" under a spanning
  * "For the year ended March 31," header. `context` carries spanning header text.
  */
-export function periodFromHeader(header: string, context = ''): Period | null {
+export function periodFromHeader(header: string, context = '', opts: { column?: boolean } = {}): Period | null {
   // "July 31,2026": a year straight after the comma is still the date's year. So is a year that
   // follows a footnote mark ("June 30, * 2026", "June 30,(1) 2026"): the mark is not part of the date.
   const h = header
@@ -111,6 +113,19 @@ export function periodFromHeader(header: string, context = ''): Period | null {
     if (nd && +nd[1] >= 1 && +nd[1] <= 31 && +nd[2] >= 1 && +nd[2] <= 12) {
       month = +nd[2];
       year = +nd[3];
+    }
+  }
+  if (!year && opts.column && !printedDates(context).length && !MONTH_WORD.test(context)) {
+    // a column heading only: "2026-09-30", "30-Sep-2026", or a month and year with no day ("September
+    // 2026", "Sep 2026"); where it prints several, the last one, and a range stands for its end ("April
+    // 2025 to March 2026"). Not where the heading over several columns names the month itself (its
+    // date is the period's; a month in the column's own words may be anything). Row dates in running
+    // text keep the forms above.
+    const ends = printedDates(h).filter((d) => !d.startsRange);
+    const last = ends[ends.length - 1];
+    if (last) {
+      month = last.month;
+      year = last.year;
     }
   }
   if (!year) {

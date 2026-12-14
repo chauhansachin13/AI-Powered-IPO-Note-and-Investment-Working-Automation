@@ -8,6 +8,62 @@ const MONTHS: Record<string, number> = {
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+export interface PrintedDate {
+  raw: string;
+  year: number;
+  month: number;
+  day: number | null;
+  index: number;
+  /** the date starts a range ("April 1, 2026 to September 30, 2026"), so it does not end what the heading prints */
+  startsRange?: true;
+}
+
+const DATE_FORMS: { re: RegExp; read: (m: RegExpExecArray) => [number, number | null, number | null] }[] = [
+  // "March 31, 2026", "June30, 2026"
+  { re: /\b([A-Za-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?\s*,?\s+((?:19|20)\d{2})\b/g, read: (m) => [+m[3], monthNumber(m[1]), +m[2]] },
+  // "31 March 2026", "30th September, 2026", "30-Sep-2026"
+  { re: /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})\.?[\s,-]+((?:19|20)\d{2})\b/g, read: (m) => [+m[3], monthNumber(m[2]), +m[1]] },
+  // "30.09.2026", "31/03/2026", "30-09-2026": day first, as Indian documents print them
+  { re: /\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})\b/g, read: (m) => [+m[3], +m[2], +m[1]] },
+  // "2026-09-30"
+  { re: /\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b/g, read: (m) => [+m[1], +m[2], +m[3]] },
+];
+// "September 2026", "Sep 2026": a month and a year with no day
+const MONTH_YEAR = /\b([A-Za-z]{3,9})\.?,?\s+((?:19|20)\d{2})\b/g;
+
+/**
+ * The dates a column heading prints, in the order printed, read on their own (not through
+ * periodFromHeader): a full date in any of DATE_FORMS, or a month and a year with no day.
+ */
+export function printedDates(text: string): PrintedDate[] {
+  // a footnote mark between the day and the year is not part of the date ("June 30, * 2026")
+  const h = text.replace(/(\d{1,2}(?:st|nd|rd|th)?\s*,?)\s*(?:[*#^†‡@]+|\(\d{1,2}\))\s*(?=(?:19|20)\d{2}\b)/g, '$1 ').replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
+  const out: PrintedDate[] = [];
+  const taken: [number, number][] = [];
+  const inTaken = (a: number, b: number) => taken.some(([x, y]) => a < y && b > x);
+  for (const f of DATE_FORMS)
+    for (const m of h.matchAll(f.re)) {
+      const [year, month, day] = f.read(m as RegExpExecArray);
+      const end = m.index! + m[0].length;
+      if (!month || month < 1 || month > 12 || !day || day < 1 || day > 31 || inTaken(m.index!, end)) continue;
+      out.push({ raw: m[0].trim(), year, month, day, index: m.index! });
+      taken.push([m.index!, end]);
+    }
+  for (const m of h.matchAll(MONTH_YEAR)) {
+    const month = monthNumber(m[1]);
+    const end = m.index! + m[0].length;
+    if (!month || inTaken(m.index!, end)) continue;
+    out.push({ raw: m[0].trim(), year: +m[2], month, day: null, index: m.index! });
+    taken.push([m.index!, end]);
+  }
+  out.sort((a, b) => a.index - b.index);
+  out.forEach((d, k) => {
+    const next = out[k + 1];
+    if (next && /^\s*(?:to|till|until|[-–—])\s*$/i.test(h.slice(d.index + d.raw.length, next.index))) d.startsRange = true;
+  });
+  return out;
+}
+
 export function monthNumber(name: string): number | null {
   return MONTHS[name.toLowerCase().replace(/\.$/, '')] ?? null;
 }
