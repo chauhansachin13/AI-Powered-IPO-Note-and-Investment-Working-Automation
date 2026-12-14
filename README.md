@@ -8,7 +8,7 @@ Team: Sachin Chauhan, Nishaad Gangal, Sriyansh Sharma and Dakshi Arora.
 
 **Live demo:** https://veriipo.netlify.app (runs in the browser; documents are not uploaded to a server. The optional language model features send only public page text, and only to the model you connect.)
 
-A second copy runs on Azure Static Web Apps: https://nice-flower-027e24600.3.azurestaticapps.net. Only there, the New case screen offers cloud OCR, off until it is ticked: the scanned pages of documents classed PUBLIC are then read by Azure AI Document Intelligence, and every other page is still read in the browser.
+A second copy runs on Azure: https://aureka-veriipo.azurewebsites.net (Azure App Service; the same build is also at https://nice-flower-027e24600.3.azurestaticapps.net, the address Azure Static Web Apps chose). Only on Azure, the New case screen offers cloud OCR, off until it is ticked: the scanned pages of documents classed PUBLIC are then read by Azure AI Document Intelligence, and every other page is still read in the browser.
 
 VeriIPO prepares the slow parts of an IPO appraisal for the DCM desk. It reads the offer documents, exchange filings, newspaper advertisements, the Investment Policy and the exposure summary. From them it drafts the IPO Working (Excel) and the IC note (Word and PDF), with an exception report and an audit trail. It supports the decision but never makes or carries out an investment decision: people review, correct and approve every draft.
 
@@ -164,6 +164,8 @@ src/app/       React workspace: case list, new case, the 9 case screens, page vi
 src/cli/       Node runner, evaluation, holdout scoring, live model check, case builder
 api/           small function for the optional cloud OCR on the Azure copy: it passes a scanned page of a PUBLIC
                document to Azure AI Document Intelligence and returns the words with their boxes
+infra/         Azure settings: the Static Web App's headers and file types, and the small server that
+               serves the same build with the same headers on App Service (aureka-veriipo.azurewebsites.net)
 tests/         unit tests, end-to-end tests on the reference case (gold sets in data/gold/), and the
                language model tests, which run the real SDK against a local stand-in for the Messages API
 ```
