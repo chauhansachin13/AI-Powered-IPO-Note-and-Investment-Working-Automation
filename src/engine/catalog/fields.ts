@@ -26,9 +26,15 @@ export const FIELDS: FieldDef[] = [
   f('issuer.cin', 'Corporate identity number', 'issuer', 'TEXT', 'non-critical'),
   f('issuer.promoters', 'Promoters', 'issuer', 'LIST', 'non-critical'),
   f('issuer.business', 'Business description', 'issuer', 'TEXT', 'non-critical', { compare: 'none' }),
+  f('issuer.industryReport', 'Industry report used in the offer document', 'issuer', 'TEXT', 'optional', {
+    compare: 'none',
+    description: 'Title of the industry report the offer document takes its industry and market data from: the issuer\'s industry in its own words.',
+  }),
   f('issuer.industry', 'Industry (bank classification)', 'issuer', 'TEXT', 'critical', {
     classified: true,
-    description: 'Industry bucket used for the industry concentration limit.',
+    // a name from the bank's own exposure book: never sent to a model
+    confidentiality: 'INTERNAL',
+    description: 'Industry bucket of the bank\'s exposure book used for the industry concentration limit, proposed by matching the offer document\'s industry to the book.',
   }),
   f('issuer.group', 'Business group', 'issuer', 'TEXT', 'non-critical', {
     classified: true,

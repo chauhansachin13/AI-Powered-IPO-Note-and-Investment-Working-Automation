@@ -202,6 +202,19 @@ interface Cluster {
   weak: boolean;
 }
 
+/**
+ * Why a reading cannot be used at the appraisal date, or null when it can: its document is
+ * excluded, it is a public-data snapshot no reviewer has approved, or it was published after the
+ * appraisal reference time.
+ */
+export function setAsideReason(c: Candidate, doc: SourceDocument | undefined, excluded: ReadonlySet<string>, refTime: string): SetAsideCandidate | null {
+  if (excluded.has(c.citation.docId)) return { candidateId: c.id, reason: 'excluded', detail: 'Document excluded by the reviewer' };
+  if (doc?.docType === 'PUBLIC_SNAPSHOT' && doc.approvalStatus !== 'approved') return { candidateId: c.id, reason: 'not-approved', detail: `Snapshot ${doc.approvalStatus === 'rejected' ? 'rejected' : 'awaiting approval'}` };
+  const pub = publishedAt(c, doc);
+  if (pub && toTime(pub) > toTime(refTime)) return { candidateId: c.id, reason: 'post-dated', detail: `Available ${/T/.test(pub) ? fmtDateTime(pub) : fmtDate(pub)}, after the appraisal reference time ${fmtDateTime(refTime)}` };
+  return null;
+}
+
 export function resolveFields(input: ResolveInput): ResolveOutput {
   const { docs, params } = input;
   const docMap = new Map(docs.map((d) => [d.docId, d]));
@@ -240,21 +253,9 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
     const setAside: SetAsideCandidate[] = [];
     const usable: Candidate[] = [];
     for (const c of all) {
-      const doc = docMap.get(c.citation.docId);
-      if (excluded.has(c.citation.docId)) {
-        setAside.push({ candidateId: c.id, reason: 'excluded', detail: 'Document excluded by the reviewer' });
-        continue;
-      }
-      if (doc?.docType === 'PUBLIC_SNAPSHOT' && doc.approvalStatus !== 'approved') {
-        setAside.push({ candidateId: c.id, reason: 'not-approved', detail: `Snapshot ${doc.approvalStatus === 'rejected' ? 'rejected' : 'awaiting approval'}` });
-        continue;
-      }
-      const pub = publishedAt(c, doc);
-      if (pub && toTime(pub) > refMs) {
-        setAside.push({ candidateId: c.id, reason: 'post-dated', detail: `Available ${/T/.test(pub) ? fmtDateTime(pub) : fmtDate(pub)}, after the appraisal reference time ${fmtDateTime(refTime)}` });
-        continue;
-      }
-      usable.push(c);
+      const aside = setAsideReason(c, docMap.get(c.citation.docId), excluded, refTime);
+      if (aside) setAside.push(aside);
+      else usable.push(c);
     }
 
     // cluster usable readings by agreement

@@ -3,8 +3,9 @@
 // same inputs and events always give the same result, in the browser and in Node.
 
 import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
-import { resolveFields, ResolveOutput } from './resolve/reconcile';
+import { referenceTimeOf, resolveFields, ResolveOutput, setAsideReason } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
+import { deriveIndustry } from './resolve/industry';
 import { flagDoubtful, zeroWithoutPrint } from './resolve/plausibility';
 import { applySecondReadings } from './resolve/secondReading';
 import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
@@ -97,7 +98,14 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
       return ap ? { ...d, approvalStatus: ap.status, approvedBy: ap.by, approvedAt: ap.at } : { ...d };
     });
   const live = new Set(docs.map((d) => d.docId));
-  const candidates = data.candidates.filter((c) => live.has(c.citation.docId));
+  // the issuer's industry in the bank's classification, proposed from the offer document and the bank's book
+  const docById = new Map(docs.map((d) => [d.docId, d]));
+  const excluded = new Set(state.excludedDocIds);
+  const refTime = referenceTimeOf(params.appraisalDate);
+  const candidates = deriveIndustry(
+    data.candidates.filter((c) => live.has(c.citation.docId)),
+    (c) => !setAsideReason(c, docById.get(c.citation.docId), excluded, refTime),
+  );
   const resolved = resolveFields({ docs, candidates, params, overrides: state.overrides, excludedDocIds: state.excludedDocIds, fieldNotes: data.fieldNotes });
   const fields = resolved.fields;
   // What the language model read for values the readers left empty: kept beside the field as a

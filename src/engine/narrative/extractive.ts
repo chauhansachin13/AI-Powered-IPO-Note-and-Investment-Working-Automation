@@ -102,8 +102,8 @@ export function draftNarrative(sectionId: string, ctx: NarrativeContext): NoteIt
         const b = d.raw('issuer.business');
         if (typeof b === 'string' && b.trim()) d.say([thirdPerson(b).replace(/([^.])$/, '$1.')], ['issuer.business']);
       }
-      d.say(['For exposure limits the issuer is classified under ', d.f('issuer.industry'), '; business group: ', d.f('issuer.group'), '.'], ['issuer.industry', 'issuer.group']);
-      d.say(['Promoters: ', d.f('issuer.promoters'), '.'], ['issuer.promoters']);
+      if (d.raw('issuer.industryReport')) d.say(['The offer document takes its industry data from the report titled “', d.f('issuer.industryReport'), '”.'], ['issuer.industryReport']);
+      d.say(['Promoters: ', d.f('issuer.promoters'), '; business group: ', d.f('issuer.group'), '.'], ['issuer.promoters', 'issuer.group']);
       break;
     case 'issue': {
       const fresh = d.raw('issue.freshIssueShares');
@@ -203,6 +203,8 @@ export function draftNarrative(sectionId: string, ctx: NarrativeContext): NoteIt
       const recs = ctx.policy.records;
       const pass = recs.filter((r) => r.status === 'pass').length;
       d.say([`${pass} of ${recs.length} policy checks pass under Investment Policy `, d.f('pol.version'), ` (effective `, d.f('pol.effectiveDate'), ').'], ['pol.version', 'pol.effectiveDate']);
+      // the bank's own classification of the issuer, which the concentration limits use
+      d.say(['For the concentration limits the issuer is classified under the industry ', d.f('issuer.industry'), '; business group: ', d.f('issuer.group'), '.'], ['issuer.industry', 'issuer.group']);
       const end = (t: string) => t.replace(/[.;\s]+$/, '') + '.';
       for (const r of recs.filter((x) => x.status === 'fail')) d.say([`Breach of the ${lcFirst(r.rule)} (${r.clause}): ${end(lcFirst(r.finding ?? r.reasons[0] ?? r.actual))}`], [`rule:${r.ruleId}`]);
       for (const r of recs.filter((x) => x.status === 'conditional')) d.say([`${r.rule} (${r.clause}) is conditional: ${end(lcFirst(r.finding ?? r.reasons[r.reasons.length - 1] ?? r.actual))}`], [`rule:${r.ruleId}`]);

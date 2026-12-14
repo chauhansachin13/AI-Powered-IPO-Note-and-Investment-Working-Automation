@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T14:07:20.411Z",
+  "updatedAt": "2026-12-14T14:26:30.870Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -21,7 +21,7 @@
       "den": 44
     },
     "Traceability: values in use with a source page": {
-      "result": "100.0% (323 values)",
+      "result": "100.0% (324 values)",
       "status": "met",
       "pct": 100
     },
@@ -37,9 +37,9 @@
       "pct": 100
     },
     "Productivity gain (estimate, assumptions below)": {
-      "result": "88.1%",
+      "result": "88.2%",
       "status": "met",
-      "pct": 88.1
+      "pct": 88.2
     }
   },
   "holdout": {
@@ -67,9 +67,9 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 93.3,
-        "calcsComputed": 94,
-        "criticalMissing": 6
+        "sectionsPct": 100,
+        "calcsComputed": 95,
+        "criticalMissing": 4
       },
       "atomberg": {
         "gold": 65,
@@ -93,9 +93,9 @@
         "missing": 1,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 93.8,
-        "calcsComputed": 126,
-        "criticalMissing": 3
+        "sectionsPct": 100,
+        "calcsComputed": 127,
+        "criticalMissing": 1
       },
       "eaaa": {
         "gold": 68,
@@ -106,9 +106,9 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 87.5,
-        "calcsComputed": 121,
-        "criticalMissing": 4
+        "sectionsPct": 93.8,
+        "calcsComputed": 122,
+        "criticalMissing": 2
       },
       "fibe": {
         "gold": 66,
@@ -132,9 +132,9 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 87.5,
-        "calcsComputed": 86,
-        "criticalMissing": 3
+        "sectionsPct": 93.8,
+        "calcsComputed": 87,
+        "criticalMissing": 1
       },
       "lalbaba": {
         "gold": 70,
@@ -158,9 +158,9 @@
         "missing": 1,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 87.5,
-        "calcsComputed": 116,
-        "criticalMissing": 5
+        "sectionsPct": 93.8,
+        "calcsComputed": 117,
+        "criticalMissing": 3
       },
       "matangi": {
         "gold": 75,
@@ -171,9 +171,9 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 81.3,
-        "calcsComputed": 79,
-        "criticalMissing": 6
+        "sectionsPct": 87.5,
+        "calcsComputed": 80,
+        "criticalMissing": 4
       },
       "maxwell": {
         "gold": 68,
@@ -197,9 +197,9 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 93.8,
-        "calcsComputed": 97,
-        "criticalMissing": 3
+        "sectionsPct": 100,
+        "calcsComputed": 98,
+        "criticalMissing": 1
       },
       "watrana": {
         "gold": 72,
@@ -210,9 +210,9 @@
         "missing": 1,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 80,
-        "calcsComputed": 82,
-        "criticalMissing": 8
+        "sectionsPct": 86.7,
+        "calcsComputed": 83,
+        "criticalMissing": 6
       }
     }
   },
@@ -239,6 +239,10 @@
     },
     {
       "at": "2026-12-14T14:07:20.412Z",
+      "event": "raised"
+    },
+    {
+      "at": "2026-12-14T14:26:30.871Z",
       "event": "raised"
     }
   ]

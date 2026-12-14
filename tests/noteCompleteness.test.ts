@@ -151,3 +151,22 @@ describe('a value a person records as not disclosed in the documents', () => {
     expect(['analyst', 'reviewer', 'approver', 'auditor', 'viewer'].filter((r) => can(r as never, 'field-not-disclosed'))).toEqual(['analyst', 'reviewer']);
   });
 });
+
+describe("the bank's classification of the issuer", () => {
+  it('is a name from the bank\'s book, kept from any model: shown in the policy section, not in the issuer profile', async () => {
+    const { AccessIndex } = await import('../src/engine/security/access');
+    const { draftAllowed, draftInput } = await import('../src/engine/ai/tasks');
+    const idx = new AccessIndex(r);
+    expect(idx.field('issuer.industry')).not.toBe('PUBLIC');
+    const issuer = section(r, 'issuer');
+    const policy = section(r, 'policy');
+    expect(issuer.fieldRefs).not.toContain('issuer.industry');
+    expect(policy.verifiedFacts.some((i) => i.refs.includes('issuer.industry'))).toBe(true);
+    // the issuer profile is still drafted by a model, without the classification
+    expect(draftAllowed(issuer, idx)).toBe(true);
+    const value = String(r.fields['issuer.industry'].value);
+    expect(JSON.stringify(draftInput(issuer))).not.toContain(value);
+    // the profile names the industry report the offer document draws on instead
+    expect(issuer.verifiedFacts.some((i) => i.refs.includes('issuer.industryReport'))).toBe(true);
+  });
+});

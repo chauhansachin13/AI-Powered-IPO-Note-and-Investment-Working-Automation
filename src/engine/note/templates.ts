@@ -27,7 +27,7 @@ export interface NoteTemplate {
 
 const common = {
   summary: { id: 'summary', title: 'Proposal summary', required: true, facts: ['issuer.name', 'issue.type', 'issue.board', 'issue.priceBandLow', 'issue.priceBandHigh', 'issue.openDate', 'issue.closeDate'], metrics: ['proposedInvestment', 'proposedShares', 'bidPrice', 'bankHoldingPct'], tables: ['policy-summary'], narrative: true },
-  issuer: { id: 'issuer', title: 'Issuer profile', required: true, facts: ['issuer.name', 'issuer.cin', 'issuer.business', 'issuer.industry', 'issuer.group', 'issuer.promoters', 'issuer.registeredOffice'], metrics: [], tables: [], narrative: true },
+  issuer: { id: 'issuer', title: 'Issuer profile', required: true, facts: ['issuer.name', 'issuer.cin', 'issuer.business', 'issuer.industryReport', 'issuer.group', 'issuer.promoters', 'issuer.registeredOffice'], metrics: [], tables: [], narrative: true },
   rating: { id: 'rating', title: 'Credit rating', required: true, facts: ['rating.longTerm', 'rating.outlook', 'rating.agency', 'rating.shortTerm'], metrics: [], tables: [], narrative: false },
   issue: {
     id: 'issue', title: 'Issue structure', required: true,
@@ -43,7 +43,8 @@ const common = {
   anchor: { id: 'anchor', title: 'Anchor book', required: true, facts: ['anchor.date', 'anchor.price', 'anchor.shares', 'anchor.amount', 'anchor.investorCount', 'anchor.mfShares', 'anchor.mfPct', 'anchor.mfCount', 'anchor.insurancePct', 'anchor.lockIn50End', 'anchor.lockInRestEnd'], metrics: ['anchorAmount', 'anchorMfPct', 'anchorShareOfQib'], tables: ['anchor-top'], narrative: true },
   market: { id: 'market', title: 'Market information', required: false, facts: ['mkt.subscriptionOverall', 'mkt.subscriptionQib', 'mkt.subscriptionNii', 'mkt.subscriptionRetail', 'mkt.gmp', 'mkt.listingDate', 'mkt.listingPriceNse', 'mkt.cmp', 'mkt.marketCap', 'mkt.week52High', 'mkt.week52Low'], metrics: ['listingGainPct', 'returnToCmpPct', 'freeFloatMcapRatio'], tables: [], narrative: true },
   risks: { id: 'risks', title: 'Key risks', required: true, facts: ['risk.contingentLiabilities', 'risk.litigation', 'risk.materialityThreshold'], metrics: [], tables: ['top-risks'], narrative: true },
-  policy: { id: 'policy', title: 'Investment Policy compliance', required: true, facts: ['pol.version', 'pol.effectiveDate'], metrics: [], tables: ['policy-checks', 'utilisation'], narrative: true },
+  // the bank's classification of the issuer is a name from its own exposure book: shown here, where no model drafts
+  policy: { id: 'policy', title: 'Investment Policy compliance', required: true, facts: ['pol.version', 'pol.effectiveDate', 'issuer.industry'], metrics: [], tables: ['policy-checks', 'utilisation'], narrative: true },
   exceptions: { id: 'exceptions', title: 'Exceptions and open items', required: true, facts: [], metrics: [], tables: ['exceptions'], narrative: false },
   // the figures of the proposal and what stands in its way; the recommendation itself is written by the analyst
   recommendation: { id: 'recommendation', title: 'Analyst recommendation', required: true, facts: [], metrics: ['proposedInvestment', 'proposedShares', 'bidPrice', 'bankHoldingPct'], tables: ['proposal-parameters', 'decision-points'], narrative: false },

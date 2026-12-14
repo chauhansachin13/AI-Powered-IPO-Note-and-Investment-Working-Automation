@@ -1580,41 +1580,33 @@ function basisForOfferPrice(ctx: ExtractContext) {
 }
 
 // ---------------------------------------------------------------------------
-// Industry and group classification (derived, needs reviewer confirmation)
+// Industry report and business group (the group is derived and needs a reviewer to confirm it)
 // ---------------------------------------------------------------------------
 
-export const INDUSTRY_KEYWORDS: Record<string, RegExp> = {
-  'Aerospace & Defence': /\b(defen[cs]e|aerospace|military|armed forces)\b/i,
-  'Banks & Financial Services': /\b(bank|nbfc|lending|financial services|insurance)\b/i,
-  'Information Technology': /\b(software|it services|saas|digital transformation)\b/i,
-  'Pharmaceuticals & Healthcare': /\b(pharma|hospital|healthcare|diagnostic)\b/i,
-  'Automobiles & Auto Components': /\b(automobile|auto component|vehicle)\b/i,
-  'Capital Goods & Engineering': /\b(engineering|capital goods|machinery)\b/i,
-  'Consumer Goods': /\b(fmcg|consumer (?:goods|products?|durables?|appliances?|electricals?|electronics)|home appliances?|apparel|retail)\b/i,
-  'Infrastructure & Construction': /\b(infrastructure|construction|epc)\b/i,
-  'Chemicals': /\b(chemical)\b/i,
-  'Power & Energy': /\b(power|energy|renewable|solar)\b/i,
-};
+/**
+ * The industry report the offer document takes its industry and market data from: "the report
+ * titled “…”", in the definitions and wherever the data is used. Only a title that names an
+ * industry, a market or a sector counts (not a technical or project report); the title cited most
+ * often is the one, the first page it appears on is cited. The issuer's industry in the bank's
+ * classification is matched from it later (resolve/industry.ts).
+ */
+function industryReport(ctx: ExtractContext) {
+  const hits = searchFlat(ctx.parsed, /\b(?:report|study)s?,? (?:titled|entitled|named),? (?:“([^”]{6,220})”|"([^"]{6,220})"|‘([^’]{6,220})’)/gi);
+  const seen = new Map<string, { title: string; hit: TextHit; n: number }>();
+  for (const h of hits) {
+    const title = (h.match[1] ?? h.match[2] ?? h.match[3] ?? '').replace(/\s+/g, ' ').trim();
+    if (!/\b(?:industry|market|sector)\b/i.test(title)) continue;
+    const key = title.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const cur = seen.get(key);
+    if (cur) cur.n++;
+    else seen.set(key, { title, hit: h, n: 1 });
+  }
+  const best = [...seen.values()].sort((a, b) => b.n - a.n || a.hit.page.pageNo - b.hit.page.pageNo)[0];
+  if (!best) return;
+  addHit(ctx, 'issuer.industryReport', best.title, best.hit, 0.9, { notes: [`Cited ${best.n === 1 ? 'once' : `${best.n} times`} in the document as the source of its industry and market data`] });
+}
 
 function classify(ctx: ExtractContext) {
-  const biz = ctx.out.find((c) => c.fieldKey === 'issuer.business');
-  if (biz && typeof biz.value === 'string') {
-    for (const [industry, re] of Object.entries(INDUSTRY_KEYWORDS)) {
-      if (re.test(biz.value)) {
-        add(ctx, 'issuer.industry', industry, {
-          raw: biz.value.slice(0, 120),
-          page: ctx.parsed.pages.find((p) => p.pageNo === biz.citation.page) ?? null,
-          excerpt: biz.citation.excerpt,
-          bbox: biz.citation.bbox,
-          confidence: 0.72,
-          method: 'derived-in-source',
-          basedOn: [biz],
-          notes: [`Keyword classification of the business description into the bank industry list ("${industry}"); reviewer to confirm.`],
-        });
-        break;
-      }
-    }
-  }
   const prom = ctx.out.find((c) => c.fieldKey === 'issuer.promoters');
   if (prom && Array.isArray(prom.value)) {
     const corporate = (prom.value as string[]).some((n) => /\b(limited|ltd|llp|trust|holdings?)\b/i.test(n));
@@ -1642,6 +1634,7 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   programme(ctx);
   rating(ctx);
   business(ctx);
+  industryReport(ctx);
   risks(ctx);
   contingentLiabilities(ctx);
   basisForOfferPrice(ctx);

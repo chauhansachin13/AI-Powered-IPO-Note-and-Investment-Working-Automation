@@ -11,6 +11,7 @@ import { loadDocument, readManifest } from './loadCase';
 import { REPO_ROOT } from './nodePlatform';
 import { DEFAULT_PARAMS } from '../engine/params';
 import { sealEvents } from '../engine/output/audit';
+import { deriveIndustry } from '../engine/resolve/industry';
 
 export { DEFAULT_PARAMS };
 
@@ -99,7 +100,9 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   // The analyst confirms the bank's industry classification of the issuer (the RHP describes the
   // business; the bank's book uses its own industry names), which the exposure lookup depends on.
   // Only a manifest that records this confirmation gets it; otherwise it waits for a reviewer.
-  const ind = candidates.find((c) => c.fieldKey === 'issuer.industry');
+  // the industry the engine matched in the bank's book, else one a document states
+  const inds = deriveIndustry(candidates).filter((c) => c.fieldKey === 'issuer.industry');
+  const ind = inds.find((c) => c.method === 'derived-in-source') ?? inds[0];
   if (ind && m.industryConfirmation) {
     ev({
       type: 'conflict-resolved', at: at(22), actor: actor(m.industryConfirmation.by ?? m.createdBy),
