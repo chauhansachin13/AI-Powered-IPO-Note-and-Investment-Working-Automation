@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
-import { type PageTile, blind, checkImageAnswer, comparableText, gradeText, imageScale, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, tileBoxes, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
+import { type PageTile, blind, checkImageAnswer, comparableText, fitsImageLimit, gradeText, imageScale, imageTokens, pageImageScale, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, tileBoxes, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
 import { valuesAgree } from '../src/engine/resolve/reconcile';
 import type { BuiltCase } from '../src/cli/buildCase';
@@ -656,6 +656,27 @@ describe('the second reading', () => {
         { x: 0, y: 1791, w: 1348, h: 1886 },
         { x: 1252, y: 1791, w: 1348, h: 1886 },
       ]);
+    });
+
+    it('renders a page of any shape small enough that no tile is larger than the model reads whole', () => {
+      // one token for each 28-pixel block, 2,576 pixels on the long edge at most
+      expect(imageTokens(1348, 2188)).toBe(49 * 79);
+      expect(fitsImageLimit(2576, 10)).toBe(true);
+      expect(fitsImageLimit(2577, 10)).toBe(false);
+      expect(fitsImageLimit(2200, 2200)).toBe(false);
+      // an ordinary page keeps the OCR scale
+      expect(pageImageScale(612, 792)).toBe(imageScale(612));
+      // a tall strip (bound by the edge) and a large sheet (bound by the tokens): smaller, and only as much as needed
+      for (const [w, h] of [
+        [500, 2200],
+        [4000, 4000],
+      ]) {
+        const s = pageImageScale(w, h);
+        expect(s).toBeLessThan(imageScale(w));
+        const at = (k: number) => tileBoxes(Math.ceil(w * k), Math.ceil(h * k));
+        expect(at(s).every((t) => fitsImageLimit(t.w, t.h))).toBe(true);
+        expect(at(s * 1.01).every((t) => fitsImageLimit(t.w, t.h))).toBe(false);
+      }
     });
 
     it('sends each tile after a line that names the page without a date, refuses to shrink a tile, and asks no image twice', async () => {

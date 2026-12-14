@@ -12,6 +12,7 @@ import { fmtDate } from '../engine/util/dates';
 import type { User } from '../engine/types';
 import { type CaseRef, WorkspaceProvider, useCurrentUser, useWorkspaceState } from './workspace';
 import { FillGapsProvider } from './ai/FillGaps';
+import { SecondReadingProvider } from './ai/SecondReading';
 import { DocViewer } from './DocViewer';
 import { STORE_BLOCKED, STORE_READY } from './store';
 import { Home } from './views/Home';
@@ -145,6 +146,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
   return (
     <WorkspaceProvider value={ws}>
       <FillGapsProvider>
+      <SecondReadingProvider>
         <div className="case">
           <nav className="side">
             <div className="side-case">
@@ -206,6 +208,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
           </main>
         </div>
         <DocViewer />
+      </SecondReadingProvider>
       </FillGapsProvider>
     </WorkspaceProvider>
   );

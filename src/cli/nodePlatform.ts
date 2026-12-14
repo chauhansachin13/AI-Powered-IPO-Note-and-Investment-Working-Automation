@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
-import { type PageImages, type PageTile, imageScale, tileBoxes } from '../engine/ai/second';
+import { type PageImages, type PageTile, pageImageScale, tileBoxes } from '../engine/ai/second';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
@@ -91,7 +91,8 @@ export function nodePageImages(files: { docId: string; abs: string }[]): PageIma
     const pdf = await doc(docId);
     if (!pdf || pageNo < 1 || pageNo > pdf.numPages) return [];
     const page = await pdf.getPage(pageNo);
-    const rendered = await pf.renderPage(page, imageScale(page.getViewport({ scale: 1 }).width));
+    const at1 = page.getViewport({ scale: 1 });
+    const rendered = await pf.renderPage(page, pageImageScale(at1.width, at1.height));
     const img = await loadImage(rendered.image as Buffer);
     return tileBoxes(rendered.width, rendered.height).map((b): PageTile => {
       const c = createCanvas(b.w, b.h);

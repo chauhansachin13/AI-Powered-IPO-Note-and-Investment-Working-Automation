@@ -16,7 +16,7 @@ import { type CaseResult, runCase } from '../engine/pipeline';
 import { DEMO_USERS, makeEvent } from '../engine/review/events';
 import { type AiCall, callClaude, modelName } from '../engine/ai/claude';
 import { PRICES, type GapRequest, costUsd, estimateTokens } from '../engine/ai/fill';
-import { type PageImages, type PageTile, type SecondRequest, TILES, planSecond, printedPrecision, readAgain, secondFields, secondReadingsEvent, withNeighbours } from '../engine/ai/second';
+import { type PageImages, type PageTile, type SecondRequest, TILES, TILE_TOKENS, planSecond, printedPrecision, readAgain, secondFields, secondReadingsEvent, withNeighbours } from '../engine/ai/second';
 import { type CaseCorpus, findItem } from '../engine/ai/tasks';
 import type { FieldRecord, ReviewEvent, SecondReadingResult } from '../engine/types';
 import type { BuiltCase } from './buildCase';
@@ -119,7 +119,7 @@ export function secondStandIn(mode: StandIn, fields: FieldRecord[], gold: Map<st
       }
       return `${n}. value: ${p.negative ? `(${raw})` : raw}\n${n}. unit: ${p.unit}\n${n}. quote: ${quote}`;
     });
-    return { kind: 'reply', blocks: [{ text: answers.join('\n') }], inputTokens: images.length * 3500 };
+    return { kind: 'reply', blocks: [{ text: answers.join('\n') }], inputTokens: images.length * TILE_TOKENS };
   };
 }
 
@@ -428,6 +428,6 @@ export function secondSummary(scores: { name: string; n: number; second: SecondS
   const skipped = scores.filter((s) => s.second.skipped);
   if (skipped.length) L.push(`- Scored by the engine alone: ${skipped.map((s) => `${s.name} (${s.second.skipped})`).join('; ')}.`);
   if (o.live) L.push(`- Cost by the token counts of the replies: US$${sum((a) => a.costUsd ?? 0).toFixed(2)} (limit US$${o.limitUsd.toFixed(2)}).`);
-  else L.push(`- A live run of the same plan is estimated at about US$${sum((a) => a.firstUsd ?? 0).toFixed(2)} for the first requests and US$${sum((a) => a.estimateUsd ?? 0).toFixed(2)} at most at list prices (an estimate: page sizes at three characters a token, a page image as four tiles of ${(3500).toLocaleString('en-IN')} tokens).`);
+  else L.push(`- A live run of the same plan is estimated at about US$${sum((a) => a.firstUsd ?? 0).toFixed(2)} for the first requests and US$${sum((a) => a.estimateUsd ?? 0).toFixed(2)} at most at list prices (an estimate: page sizes at three characters a token, a page image as ${TILES} tiles of at most ${TILE_TOKENS.toLocaleString('en-IN')} tokens each, the most a tile is rendered at).`);
   return L;
 }

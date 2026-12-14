@@ -10,6 +10,8 @@ import type { Candidate, FieldRecord, FieldValue, TableValue, Unit } from '../..
 import { findable } from '../../engine/ai/tasks';
 import { type EditorInit, FindWithAi, readingInit } from '../ai/FindValue';
 import { AiReadingBox, FillGapsPanel } from '../ai/FillGaps';
+import { SecondReadingBox, SecondReadingPanel, secondInit } from '../ai/SecondReading';
+import { secondConflict } from '../../engine/ai/second';
 import { METHOD_WORDS, SET_ASIDE_WORDS } from '../../engine/catalog/words';
 
 const METHOD: Record<string, string> = METHOD_WORDS;
@@ -236,6 +238,38 @@ export function FieldPanel({ id, onClose }: { id: string; onClose: () => void })
           />
         )}
         {visible && f.status === 'missing' && <DeclinedReadings f={f} />}
+        {visible && f.secondReading && (
+          <SecondReadingBox
+            f={f}
+            onKeep={
+              canSelect && secondConflict(f)
+                ? () => {
+                    const engine = f.candidates.find((c) => c.id === f.conflict?.proposedCandidateId) ?? f.primary;
+                    if (engine) setPick(engine);
+                  }
+                : null
+            }
+            onUse={
+              canInput && secondConflict(f) && f.secondReading.reading.citation
+                ? () => {
+                    const c = f.secondReading!.reading.citation!;
+                    const init = secondInit(f, `${citeLabel(c, keys)} (${result.docs.find((d) => d.docId === c.docId)?.title ?? c.fileName})`);
+                    if (!init) return;
+                    setInit(init);
+                    setEdit('input');
+                  }
+                : null
+            }
+            onEnter={
+              canInput && secondConflict(f)
+                ? () => {
+                    setInit(null);
+                    setEdit('input');
+                  }
+                : null
+            }
+          />
+        )}
         {f.conflict && f.status === 'conflict' && (
           <div className="box box-bad">
             <strong>Sources disagree.</strong> {f.conflict.explanation ?? 'The source hierarchy would propose one value, but it is not applied until a reviewer selects it.'}
@@ -434,6 +468,7 @@ export function Fields({ initial }: { initial?: string }) {
         </div>
       </div>
       <FillGapsPanel onOpen={setSel} />
+      <SecondReadingPanel onOpen={setSel} />
       <div className="filters">
         <div className="seg" role="group" aria-label="Show fields">
           {FILTERS.filter(([k]) => QUICK.includes(k)).map(([k, l]) => (

@@ -262,12 +262,43 @@ export interface PageTile {
 /** The tiles of a page image, in reading order (left to right, top to bottom); the platform renders them. */
 export type PageImages = (docId: string, page: number) => Promise<PageTile[]>;
 
-/** Tiles a page is cut into (2 x 2), and the input tokens one is estimated at (a 2,600-pixel-wide page). */
+/**
+ * The largest image a model of the high-resolution tier (the models with a list price here) reads
+ * without scaling it down: 2,576 pixels on the long edge, rounded up to whole 28-pixel blocks, and
+ * 4,784 visual tokens, one for each block. Every tile is sent with oversized_image: 'error', so a
+ * larger one is refused by the API, never read smaller without notice: pageImageScale keeps each
+ * tile within this.
+ */
+export const IMAGE_LIMIT = { edge: 2576, tokens: 4784 } as const;
+const BLOCK = 28;
+export const imageTokens = (w: number, h: number): number => Math.ceil(w / BLOCK) * Math.ceil(h / BLOCK);
+export const fitsImageLimit = (w: number, h: number): boolean => Math.ceil(w / BLOCK) * BLOCK <= IMAGE_LIMIT.edge && Math.ceil(h / BLOCK) * BLOCK <= IMAGE_LIMIT.edge && imageTokens(w, h) <= IMAGE_LIMIT.tokens;
+
+/** Tiles a page is cut into (2 x 2), and the input tokens one is counted at in a plan: the most a tile can take. */
 export const TILES = 4;
-export const TILE_TOKENS = 3500;
+export const TILE_TOKENS = IMAGE_LIMIT.tokens;
 /** The page is rendered as for OCR: 2,600 pixels wide, at a scale between 1 and 4. */
 export const IMAGE_WIDTH = 2600;
 export const imageScale = (pageWidthPt: number): number => Math.max(1, Math.min(4, IMAGE_WIDTH / pageWidthPt));
+
+/**
+ * The scale a page is rendered at for the second reading: as for OCR (imageScale), and smaller
+ * when a tile of a page of that shape (a tall strip, a large sheet) would not fit IMAGE_LIMIT.
+ */
+export function pageImageScale(widthPt: number, heightPt: number): number {
+  const fit = (s: number) => tileBoxes(Math.ceil(widthPt * s), Math.ceil(heightPt * s)).every((t) => fitsImageLimit(t.w, t.h));
+  let s = imageScale(widthPt);
+  if (fit(s)) return s;
+  // the largest scale that fits, to a thousandth: the lower end always fits (a page a few pixels across)
+  let lo = 0;
+  let hi = s;
+  while (hi - lo > s / 1000) {
+    const mid = (lo + hi) / 2;
+    if (fit(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
 
 /** The 2 x 2 tiles of an image, each overlapping its neighbours by `overlap` pixels, so a line cut at a tile's edge is whole in the next. */
 export function tileBoxes(width: number, height: number, overlap = 48): { x: number; y: number; w: number; h: number }[] {
