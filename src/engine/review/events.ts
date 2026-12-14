@@ -112,7 +112,8 @@ export function replay(params: CaseParameters, events: ReviewEvent[]): CaseState
 
 /** The same value: numbers to within rounding, anything else as written. */
 function sameValue(a: FieldValue, b: FieldValue): boolean {
-  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  // within the rounding of the arithmetic only: a rupee on an amount of crores is another value
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-13 * Math.max(1, Math.abs(a), Math.abs(b));
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

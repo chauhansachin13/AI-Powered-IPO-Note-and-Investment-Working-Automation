@@ -114,11 +114,12 @@ export function valuesAgree(def: FieldDef, a: Candidate, b: Candidate): { agree:
   if (def.compare === 'none' || def.unit === 'TABLE') return { agree: true, exact: false };
   if (typeof va === 'number' && typeof vb === 'number') {
     const d = Math.abs(va - vb);
-    const exact = d <= 1e-9 * Math.max(1, Math.abs(va), Math.abs(vb));
+    // room for the rounding of the arithmetic only (scale x figure): far below any printed digit
+    const exact = d <= 1e-13 * Math.max(1, Math.abs(va), Math.abs(vb));
     if (exact) return { agree: true, exact };
     const tolPrec = 0.5 * (a.precision ?? 0) + 0.5 * (b.precision ?? 0);
     const tolAbs = Math.max(def.absTolerance ?? 0, tolPrec);
-    if (d <= tolAbs + 1e-9 * Math.max(1, Math.abs(va))) return { agree: true, exact: false };
+    if (d <= tolAbs + 1e-13 * Math.max(1, Math.abs(va))) return { agree: true, exact: false };
     if (def.tolerance && relDiff(va, vb) <= def.tolerance) return { agree: true, exact: false };
     return { agree: false, exact: false };
   }

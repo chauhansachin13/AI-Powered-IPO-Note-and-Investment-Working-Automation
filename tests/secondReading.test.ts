@@ -9,6 +9,7 @@ import { callClaude, type AiCall } from '../src/engine/ai/claude';
 import { buildCorpus, buildPagesFile } from '../src/engine/ai/corpus';
 import { type PageTile, blind, checkImageAnswer, comparableText, gradeText, imageScale, planSecond, readAgain, secondConflict, secondEligible, secondFields, secondReadingCompare, secondReadingsEvent, tileBoxes, toSecondReading, useSecondReadingEvent, withNeighbours } from '../src/engine/ai/second';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
+import { valuesAgree } from '../src/engine/resolve/reconcile';
 import type { BuiltCase } from '../src/cli/buildCase';
 import type { AiOptions, GoldField, Outcome } from '../src/cli/holdoutAi';
 import { planSecondAi, scoreSecond, secondSummary } from '../src/cli/holdoutSecond';
@@ -346,6 +347,15 @@ describe('the second reading', () => {
       expect(secondReadingCompare(amount(PAISE), { value: 2_471_836_519, printed: '2,47,18,36,519', scale: 1 }, 'INR').result).toBe('fewer-digits');
       expect(secondReadingCompare(amount(1), { value: 2_471_836_519, printed: '2,47,18,36,519', scale: 1 }, 'INR').result).toBe('agrees');
     });
+    it('two sources a rupee apart on a large amount are not the same figure', () => {
+      // the engine's own matching of sources: within their printing when printed to the rupee, never "exactly"
+      const PAISE = 1 / 100;
+      const def = { ...FIELD_MAP['anchor.amount'], tolerance: undefined, absTolerance: undefined };
+      const one = (value: number, precision: number) => stated('anchor.amount', null, value, 'INR', 1, null, String(value), '', precision);
+      expect(valuesAgree(def, one(2_471_836_519, 1), one(2_471_836_518, 1))).toEqual({ agree: true, exact: false });
+      expect(valuesAgree(def, one(2_471_836_519, PAISE), one(2_471_836_518, PAISE)).agree).toBe(false);
+      expect(valuesAgree(def, one(2_471_836_519, PAISE), one(2_471_836_519, PAISE))).toEqual({ agree: true, exact: true });
+    });
     it('two amounts within the field’s tolerance for different documents still disagree', () => {
       const tol = FIELD_MAP['issue.sizeAtCap'].tolerance!;
       expect(tol).toBeGreaterThan(0);
@@ -507,6 +517,20 @@ describe('the second reading', () => {
       // a value changed before it was recorded is the person's own: no AI page is cited
       const changed = [...events, makeEvent(events, use.type, ANALYST, { ...use.fields, after: 705 })];
       expect(runCase(MISREAD, changed).fields[cap.id].override!.citation).toBeUndefined();
+      // a rupee changed on a large amount is a changed value too
+      const INCOME = variant((c) => (c.fieldKey === 'fin.totalIncome' && c.period === 'FY2026' ? { ...c, value: 4_512_310_000, rawText: '4,512.31' } : c));
+      const incomeEvents = await recorded(INCOME);
+      const income = runCase(INCOME, incomeEvents).fields['fin.totalIncome@FY2026'];
+      expect(secondConflict(income)).toBe(true);
+      const useIncome = useSecondReadingEvent(income, 'The page prints 4,512.30', (c) => `${c.fileName} p.${c.page}`)!;
+      expect(runCase(INCOME, [...incomeEvents, makeEvent(incomeEvents, useIncome.type, ANALYST, useIncome.fields)]).fields[income.id].override!.citation).toMatchObject({ page: 3 });
+      const rupee = [...incomeEvents, makeEvent(incomeEvents, useIncome.type, ANALYST, { ...useIncome.fields, after: 4_512_300_001 })];
+      expect(runCase(INCOME, rupee).fields[income.id].override!.citation).toBeUndefined();
+      // reopened, a value the person changed by a rupee was the person's own: the reading is not turned down with it
+      const reopenedRupee = [...rupee, makeEvent(rupee, 'exception-reopened', REVIEWER, { target: { kind: 'exception', id: `conflict:${income.id}` }, reason: 'Checked against the page', payload: { fieldId: income.id } })];
+      const rupeeBack = runCase(INCOME, reopenedRupee);
+      expect(rupeeBack.state.declinedSecondReadings[income.id] ?? []).toHaveLength(0);
+      expect(rupeeBack.state.secondReadings[income.id]).toBeDefined();
       // reopened by a reviewer: the reading is turned down and never applied again
       const reopened = [...used, makeEvent(used, 'exception-reopened', REVIEWER, { target: { kind: 'exception', id: 'conflict:issue.priceBandHigh' }, reason: 'The cover prints 710', payload: { fieldId: cap.id } })];
       const back = runCase(MISREAD, reopened);
