@@ -7,6 +7,7 @@ import { buildCaseData } from '../src/cli/buildCase';
 import { runCase, type CaseData, type CaseResult } from '../src/engine/pipeline';
 import { buildNote } from '../src/engine/note/build';
 import { DEMO_USERS, makeEvent } from '../src/engine/review/events';
+import { TEMPLATES } from '../src/engine/note/templates';
 import type { FieldRecord, MetricRecord } from '../src/engine/types';
 
 let data: CaseData;
@@ -166,7 +167,37 @@ describe("the bank's classification of the issuer", () => {
     expect(draftAllowed(issuer, idx)).toBe(true);
     const value = String(r.fields['issuer.industry'].value);
     expect(JSON.stringify(draftInput(issuer))).not.toContain(value);
-    // the profile names the industry report the offer document draws on instead
-    expect(issuer.verifiedFacts.some((i) => i.refs.includes('issuer.industryReport'))).toBe(true);
+    // the industry profile names the industry report the offer document draws on instead
+    expect(section(r, 'industry').verifiedFacts.some((i) => i.refs.includes('issuer.industryReport'))).toBe(true);
+    expect(section(r, 'industry').fieldRefs).not.toContain('issuer.industry');
+  });
+});
+
+describe('industry profile and strengths', () => {
+  it('are sections of both note templates, after the issuer profile', () => {
+    for (const t of TEMPLATES) {
+      const ids = t.sections.map((x) => x.id);
+      expect(ids.slice(ids.indexOf('issuer'), ids.indexOf('issuer') + 3)).toEqual(['issuer', 'industry', 'strengths']);
+    }
+  });
+
+  it('show the statements as the offer document words them, each row citing its own page', () => {
+    for (const [id, field] of [['industry', 'issuer.industryMarket'], ['strengths', 'issuer.strengths']] as const) {
+      const s = section(r, id);
+      expect(s.populated).toBe(true);
+      const t = s.tables.find((x) => x.id === (id === 'industry' ? 'industry-market' : 'strengths'))!;
+      const value = r.fields[field].value as { rows: (string | number)[][] };
+      expect(t.rows.map((x) => x.cells)).toEqual(value.rows.map((x) => [String(x[0]), String(x[1])]));
+      for (const row of t.rows) expect(row.citations![0].page).toBe(Number(row.cells[1]));
+      // the table is not repeated as a fact line of the section
+      expect(s.verifiedFacts.some((i) => i.refs.includes(field))).toBe(false);
+    }
+  });
+
+  it('count as not populated, and say what is missing, when nothing is read', () => {
+    const n = noteWithout(['issuer.strengths']);
+    const s = n.sections.find((x) => x.id === 'strengths')!;
+    expect(s.populated).toBe(false);
+    expect(s.missing).toEqual(['Strengths (non-critical): not available in the sources']);
   });
 });

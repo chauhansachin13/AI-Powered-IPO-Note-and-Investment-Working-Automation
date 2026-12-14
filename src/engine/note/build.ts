@@ -67,6 +67,9 @@ function citationsOf(r: FieldRecord): Citation[] {
   return out;
 }
 
+/** fields shown as a table of quoted statements, and the table that shows each */
+const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths' };
+
 function factItem(r: FieldRecord): NoteItem {
   const isAnalyst = r.status === 'analyst-input' || r.status === 'reviewer-corrected';
   const status = r.status === 'conflict' ? 'conflict - unresolved' : r.status;
@@ -140,6 +143,22 @@ export function buildNote(input: NoteInput): IcNote {
   // that have one. A section showing the row depends on them (stale approvals, maker-checker).
   const periodRefs = (kind: 'f' | 'm', key: string): string[] => allP.map((p) => `${key}@${p}`).filter((id) => (kind === 'f' ? fields[id] : metrics[id])).map((id) => (kind === 'f' ? id : `metric:${id}`));
 
+  /** A table of quoted statements, [text, page] rows: each row cites its page of the field's document. */
+  const quotedRows = (id: string, title: string): NoteTable | null => {
+    const t = f(id);
+    if (!t || !OK.has(t.status) || !t.value || !t.primary) return null;
+    const c = t.primary.citation;
+    return {
+      title,
+      columns: (t.value as TableValue).columns,
+      rows: (t.value as TableValue).rows.map((r) => ({
+        cells: [String(r[0] ?? ''), String(r[1] ?? '')],
+        label: 'extracted-fact' as ContentLabel,
+        refs: [t.id],
+        citations: [r[1] === c.page ? c : { ...c, page: Number(r[1]), printedPage: null, excerpt: String(r[0] ?? ''), bbox: null }],
+      })),
+    };
+  };
   const tables: Record<string, () => NoteTable | null> = {
     'policy-summary': () => ({
       title: 'Policy check summary',
@@ -153,6 +172,9 @@ export function buildNote(input: NoteInput): IcNote {
       const v = t.value as TableValue;
       return { title: 'Selling shareholders', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x) => (typeof x === 'number' ? fmtIndian(x, Number.isInteger(x) ? 0 : 2) : String(x ?? ''))), label: 'extracted-fact' as ContentLabel, refs: [t.id], citations: t.primary ? [t.primary.citation] : [] })) };
     },
+    // statements quoted from the offer document, each row citing its own page
+    'industry-market': () => quotedRows('issuer.industryMarket', 'Market size and growth (Industry Overview)'),
+    strengths: () => quotedRows('issuer.strengths', 'Strengths, as the offer document words them'),
     'fresh-issue-use': () => {
       const t = f('objects.freshIssueUse');
       if (!t || !OK.has(t.status) || !t.value) return null;
@@ -393,6 +415,8 @@ export function buildNote(input: NoteInput): IcNote {
         else missing.push(`${r.label} (${FIELD_MAP[key].mandatory}): not available in the sources`);
         continue;
       }
+      // a table of quoted statements is shown as the section's table, not as a fact line
+      if (r.unit === 'TABLE' && QUOTED_TABLES[key] && spec.tables.includes(QUOTED_TABLES[key])) continue;
       verifiedFacts.push(factItem(r));
     }
     for (const id of spec.metrics) {

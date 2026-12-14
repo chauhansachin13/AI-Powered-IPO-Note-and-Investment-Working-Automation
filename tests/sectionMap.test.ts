@@ -472,7 +472,7 @@ const leaf = (lines: Line[], pageNo: number, section: string | null): ParsedPage
 const fig = (right: number, text: string): [number, string] => [right - text.length * 5, text];
 
 /** The chapters the readers of an offer document go to, under their usual titles. */
-const READ = ['DEFINITIONS AND ABBREVIATIONS', 'RISK FACTORS', 'THE OFFER', 'SUMMARY OF FINANCIAL INFORMATION', 'SUMMARY OF CONTINGENT LIABILITIES', 'CAPITAL STRUCTURE', 'OBJECTS OF THE OFFER', 'BASIS FOR OFFER PRICE', 'OUR BUSINESS', 'RESTATED FINANCIAL INFORMATION', 'OTHER FINANCIAL INFORMATION', 'CAPITALISATION STATEMENT', 'TERMS OF THE OFFER'];
+const READ = ['DEFINITIONS AND ABBREVIATIONS', 'RISK FACTORS', 'THE OFFER', 'SUMMARY OF FINANCIAL INFORMATION', 'SUMMARY OF CONTINGENT LIABILITIES', 'CAPITAL STRUCTURE', 'OBJECTS OF THE OFFER', 'BASIS FOR OFFER PRICE', 'OUR BUSINESS', 'RESTATED FINANCIAL INFORMATION', 'OTHER FINANCIAL INFORMATION', 'CAPITALISATION STATEMENT', 'TERMS OF THE OFFER', 'INDUSTRY OVERVIEW'];
 const FILLER = [row(730, [60, 'This chapter should be read with the rest of this document.'])];
 
 /**
@@ -532,18 +532,18 @@ describe('a chapter that is not in the map, from the reader to the reviewer', ()
     const read = ctx.out.filter((c) => c.citation.page === 80);
     expect(read.map((c) => [c.fieldKey, c.period, c.value])).toEqual(EARNINGS);
     expect(read.every((c) => c.confidence >= DEFAULT_PARAMS.lowConfidenceThreshold && c.chapterNotFound === undefined)).toBe(true);
-    expect(doc.sectionMap).toEqual({ found: 13, confirmed: 13, byMethod: { contents: 13 }, notFound: [] });
+    expect(doc.sectionMap).toEqual({ found: 14, confirmed: 14, byMethod: { contents: 14 }, notFound: [] });
     const r = runCase(caseOf(doc, ctx));
     expect(NOT_FOUND(r)).toEqual([]);
     expect(r.fields['fin.epsBasic@FY2026']).toMatchObject({ value: 12.4, status: 'single-source' });
-    expect(health(r).lines.find((l) => l.id === 'chapters')).toMatchObject({ level: 'ok', text: 'rhp.pdf: 13 chapters found (contents list 13); each starts on a page that carries its title.' });
+    expect(health(r).lines.find((l) => l.id === 'chapters')).toMatchObject({ level: 'ok', text: 'rhp.pdf: 14 chapters found (contents list 14); each starts on a page that carries its title.' });
   });
 
   it('is read under its heading at low confidence, and reported once as "Section not found"', () => {
     // the chapter is not in the map: its page counts as part of the chapter before it
     const { doc, parsed } = smallOffer({ leftOut: ['BASIS FOR OFFER PRICE'], more: [leaf(earnings('BASIS FOR OFFER PRICE'), 75, 'OBJECTS OF THE OFFER')] });
     const ctx = extractDocument(doc, parsed);
-    expect(doc.sectionMap).toEqual({ found: 12, confirmed: 12, byMethod: { contents: 12 }, notFound: [{ name: 'Basis for Offer Price', searched: 'heading', page: 75 }] });
+    expect(doc.sectionMap).toEqual({ found: 13, confirmed: 13, byMethod: { contents: 13 }, notFound: [{ name: 'Basis for Offer Price', searched: 'heading', page: 75 }] });
     const read = ctx.out.filter((c) => c.citation.page === 75);
     expect(read.map((c) => [c.fieldKey, c.period, c.value])).toEqual(EARNINGS);
     expect(read.every((c) => c.confidence === CHAPTER_NOT_FOUND_CONFIDENCE && c.chapterNotFound === 'Basis for Offer Price')).toBe(true);
@@ -562,7 +562,7 @@ describe('a chapter that is not in the map, from the reader to the reviewer', ()
     expect(found[0].citations.every((c) => c.page === 75)).toBe(true);
     const chapters = health(r).lines.find((l) => l.id === 'chapters')!;
     expect(chapters.level).toBe('check');
-    expect(chapters.text).toBe('rhp.pdf: 12 chapters found (contents list 12); each starts on a page that carries its title. Not found: Basis for Offer Price (read from the pages under a heading on page 75).');
+    expect(chapters.text).toBe('rhp.pdf: 13 chapters found (contents list 13); each starts on a page that carries its title. Not found: Basis for Offer Price (read from the pages under a heading on page 75).');
   });
 
   it('is searched for in the whole document when it has no heading either, and says so', () => {

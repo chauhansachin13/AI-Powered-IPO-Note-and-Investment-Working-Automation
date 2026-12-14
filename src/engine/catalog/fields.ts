@@ -30,6 +30,14 @@ export const FIELDS: FieldDef[] = [
     compare: 'none',
     description: 'Title of the industry report the offer document takes its industry and market data from: the issuer\'s industry in its own words.',
   }),
+  f('issuer.industryMarket', 'Market size and growth', 'issuer', 'TABLE', 'non-critical', {
+    compare: 'none',
+    description: 'Sentences of "Industry Overview" that state the size of the issuer\'s market and its growth, quoted as printed with their pages.',
+  }),
+  f('issuer.strengths', 'Strengths', 'issuer', 'TABLE', 'non-critical', {
+    compare: 'none',
+    description: 'The qualitative factors of "Basis for Offer Price", else the competitive strengths of "Our Business", as the offer document words them, with their pages.',
+  }),
   f('issuer.industry', 'Industry (bank classification)', 'issuer', 'TEXT', 'critical', {
     classified: true,
     // a name from the bank's own exposure book: never sent to a model

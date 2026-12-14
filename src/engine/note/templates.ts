@@ -27,7 +27,10 @@ export interface NoteTemplate {
 
 const common = {
   summary: { id: 'summary', title: 'Proposal summary', required: true, facts: ['issuer.name', 'issue.type', 'issue.board', 'issue.priceBandLow', 'issue.priceBandHigh', 'issue.openDate', 'issue.closeDate'], metrics: ['proposedInvestment', 'proposedShares', 'bidPrice', 'bankHoldingPct'], tables: ['policy-summary'], narrative: true },
-  issuer: { id: 'issuer', title: 'Issuer profile', required: true, facts: ['issuer.name', 'issuer.cin', 'issuer.business', 'issuer.industryReport', 'issuer.group', 'issuer.promoters', 'issuer.registeredOffice'], metrics: [], tables: [], narrative: true },
+  issuer: { id: 'issuer', title: 'Issuer profile', required: true, facts: ['issuer.name', 'issuer.cin', 'issuer.business', 'issuer.group', 'issuer.promoters', 'issuer.registeredOffice'], metrics: [], tables: [], narrative: true },
+  // the industry and the strengths as the offer document states them, quoted with their pages
+  industry: { id: 'industry', title: 'Industry profile', required: true, facts: ['issuer.industryReport', 'issuer.industryMarket'], metrics: [], tables: ['industry-market'], narrative: false },
+  strengths: { id: 'strengths', title: 'Strengths', required: true, facts: ['issuer.strengths'], metrics: [], tables: ['strengths'], narrative: false },
   rating: { id: 'rating', title: 'Credit rating', required: true, facts: ['rating.longTerm', 'rating.outlook', 'rating.agency', 'rating.shortTerm'], metrics: [], tables: [], narrative: false },
   issue: {
     id: 'issue', title: 'Issue structure', required: true,
@@ -57,7 +60,7 @@ export const TEMPLATES: NoteTemplate[] = [
     name: 'IC note - Mainboard IPO',
     board: 'MAINBOARD',
     version: '1.0',
-    sections: [common.summary, common.issuer, common.rating, common.issue, common.objects, common.capital, common.financials, common.balance, common.kpis, common.valuation, common.anchor, common.market, common.risks, common.policy, common.exceptions, common.recommendation, common.sources],
+    sections: [common.summary, common.issuer, common.industry, common.strengths, common.rating, common.issue, common.objects, common.capital, common.financials, common.balance, common.kpis, common.valuation, common.anchor, common.market, common.risks, common.policy, common.exceptions, common.recommendation, common.sources],
   },
   {
     id: 'ic-note-sme',
@@ -67,6 +70,8 @@ export const TEMPLATES: NoteTemplate[] = [
     sections: [
       common.summary,
       common.issuer,
+      common.industry,
+      common.strengths,
       { ...common.rating, required: false },
       { ...common.issue, facts: [...common.issue.facts, 'issue.marketMaker', 'issue.marketMakerShares'] },
       common.objects,

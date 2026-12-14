@@ -31,6 +31,7 @@ import { readProceedsTable } from './proceeds';
 import { nameKey, readCostTables, readCoverSellers, sameCost } from './sellers';
 import { extractAccountingRatios, extractCapitalisation, extractKpiTable, extractPlainEbitda, extractStatementRows, readStatementTables } from './statements';
 import { readSummaryTables } from './summaryTables';
+import { industryWords } from '../resolve/industry';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
 const sec = (re: RegExp, name: string) => ({ section: re, sectionName: name });
@@ -56,6 +57,7 @@ export const CH = {
   otherFinancial: sec(/^OTHER FINANCIAL INFORMATION/i, 'Other Financial Information'),
   capitalisation: sec(/^(?:CAPITALI[SZ]ATION STATEMENT|STATEMENT OF CAPITALI[SZ]ATION)/i, 'Capitalisation Statement'),
   terms: sec(/TERMS (?:OF|FOR) THE (?:OFFER|ISSUE)|(?:OFFER|ISSUE) STRUCTURE/i, 'Terms of the Offer'),
+  industry: sec(/^(?:OUR )?INDUSTRY(?: OVERVIEW)?$|^OVERVIEW OF (?:THE )?INDUSTRY$/i, 'Industry Overview'),
 };
 const COVER = { from: 1, to: 5 };
 
@@ -1700,6 +1702,230 @@ function classify(ctx: ExtractContext) {
 }
 
 // ---------------------------------------------------------------------------
+// Strengths, and the size and growth of the industry's market
+// ---------------------------------------------------------------------------
+
+/**
+ * The marker of a list item: a bullet, an arrow or a check mark (some fonts print these as
+ * private-use characters), or a number, a letter or a roman numeral in brackets.
+ */
+const ITEM_MARK = /^(?:([•●▪■◆◇❖➢➤►▶✓✔·\u25aa\u25cf\u27a2\uf000-\uf0ff])\s*|\(?(\d{1,2})[.)]\s+|\(?([a-h])[.)]\s+|\(([ivx]{1,4})\)\s+)(\S.*)$/;
+/** a page number or a running head at the foot of a page */
+const PAGE_FOOT = /^(?:Page\s*)?\d{1,4}$/i;
+
+interface ListLine { text: string; x: number; page: ParsedPage }
+
+/** The lines of the given pages from a line of the first one on, without page numbers. */
+function linesFrom(pages: ParsedPage[], start: number): ListLine[] {
+  return pages.flatMap((p, k) => p.lines.slice(k === 0 ? start : 0).map((l) => ({ text: l.text.trim(), x: l.x0, page: p }))).filter((l) => l.text && !PAGE_FOOT.test(l.text));
+}
+
+/**
+ * The items of the first list in the lines, up to a line the stop pattern matches: each item's
+ * own words, with the lines it wraps onto. A list is the run of items with the same marker at the
+ * same indent (numbered ones in sequence); what is printed under an item (a paragraph, a list of
+ * its own) is not part of it.
+ */
+function listItems(lines: ListLine[], stop: RegExp): { text: string; page: ParsedPage }[] {
+  const items: { text: string; page: ParsedPage; open: boolean }[] = [];
+  let kind: string | null = null;
+  let x0 = 0;
+  let num = 0;
+  const ends = (t: string) => /[.;:]$/.test(t);
+  for (const l of lines) {
+    if (stop.test(l.text)) break;
+    const m = ITEM_MARK.exec(l.text);
+    const k = m ? m[1] ?? (m[2] ? 'n' : m[3] ? 'a' : 'r') : null;
+    if (m && (kind === null || (k === kind && Math.abs(l.x - x0) <= 6 && (k !== 'n' || +m[2] === num + 1)))) {
+      if (kind === null) [kind, x0] = [k, l.x];
+      if (k === 'n') num = +m[2];
+      items.push({ text: m[5], page: l.page, open: !ends(m[5]) });
+      continue;
+    }
+    const cur = items[items.length - 1];
+    if (!cur) continue;
+    // an item that wraps goes on in small letters or figures, or after a word that cannot end it
+    // ("... in the north of" / "India;"); a sub-item ("o ...") or a paragraph does not
+    const goesOn = /^[a-z0-9(“"‘'&-]/.test(l.text) || /\b(?:of|in|the|and|or|to|for|with|a|an|by|on|at|from|across|its|our)$/i.test(cur.text);
+    if (cur.open && !m && goesOn && !/^o\s/.test(l.text) && l.x > x0 + 2 && cur.text.length < 400) {
+      cur.text += ' ' + l.text;
+      cur.open = !ends(l.text);
+    } else cur.open = false;
+  }
+  return items;
+}
+
+/** An item as a short line: its first sentence, without the list's own punctuation ("; and"). */
+function itemTitle(text: string): string {
+  let t = cleanProse(text);
+  const cut = /[.;](?=\s+[A-Z“"])/.exec(t);
+  if (cut) t = t.slice(0, cut.index);
+  t = t.replace(/\s*[;,.:]?\s*(?:and|or)?\s*$/i, '').replace(/[;,.:]$/, '');
+  return t.length > 300 ? `${t.slice(0, 300).replace(/\s+\S*$/, '')}…` : t;
+}
+
+/**
+ * The issuer's strengths: the qualitative factors that "Basis for Offer Price" lists, else the
+ * strengths "Our Business" lists (as items of a list, or as short headings that end in a colon,
+ * each over its paragraph). Each with its page.
+ */
+function strengths(ctx: ExtractContext) {
+  const P = ctx.parsed;
+  let found: { items: { text: string; page: ParsedPage }[]; where: string } | null = null;
+  const basis = pagesIn(P, CH.basisForPrice);
+  for (let pi = 0; pi < basis.length; pi++) {
+    const i = basis[pi].lines.findIndex((l) => /^(?:\d{1,2}\.\s*|[IVX]{1,4}\.\s*)?Qualitative Factors:?$/i.test(l.text.trim()));
+    if (i < 0) continue;
+    const items = listItems(linesFrom(basis.slice(pi, pi + 4), i + 1), /^(?:\d{1,2}\.\s*|[IVX]{1,4}\.\s*)?Quantitative Factors\b|^For (?:further|a detailed|more) (?:details|discussion|information)\b/i);
+    if (items.length >= 2) found = { items, where: 'the qualitative factors listed in "Basis for Offer Price"' };
+    break;
+  }
+  if (!found) {
+    const biz = pagesIn(P, CH.business);
+    for (let pi = 0; pi < biz.length; pi++) {
+      const i = biz[pi].lines.findIndex((l) => /^(?:our\s+)?(?:key\s+|core\s+|principal\s+)?(?:competitive\s+)?strengths:?$/i.test(l.text.trim()));
+      if (i < 0) continue;
+      const stop = /^(?:our\s+)?(?:key\s+|business\s+|growth\s+)*strateg(?:y|ies)\b/i;
+      const lines = linesFrom(biz.slice(pi, pi + 8), i + 1);
+      let items = listItems(lines, stop);
+      if (items.length < 2) {
+        // short headings, each over its paragraph: ending in a colon, or a line without punctuation or
+        // figures (not the head of a table that a line ending "as follows:" introduces)
+        items = [];
+        const intro = /\b(?:as (?:under|follows)|following|below)\b/i;
+        const typical = medianLength(lines.slice(0, 300).map((l) => l.text));
+        for (let k = 0; k < lines.length && items.length < 15; k++) {
+          const t = lines[k].text;
+          if (stop.test(t)) break;
+          const prev = k > 0 ? lines[k - 1].text : '';
+          if (k > 0 && (!/[.:]$/.test(prev) || (prev.endsWith(':') && intro.test(prev)))) continue;
+          const colon = /^[A-Z][^:]{8,140}:$/.test(t);
+          const bare = /^[A-Z][^.;:]{8,110}$/.test(t) && t.length < typical * 0.75 && !/[\d%]/.test(t) && /^[A-Z]/.test(lines[k + 1]?.text ?? '');
+          if ((colon || bare) && !intro.test(t)) items.push({ text: t, page: lines[k].page });
+        }
+      }
+      if (items.length >= 2) found = { items, where: 'the strengths listed in "Our Business"' };
+      break;
+    }
+  }
+  if (!found) return;
+  const rows = found.items.map((it) => [itemTitle(it.text), it.page.pageNo]).filter((r) => String(r[0]).length >= 4);
+  if (rows.length < 2) return;
+  const first = found.items[0].page;
+  add(ctx, 'issuer.strengths', { columns: ['Strength', 'Page'], rows } as TableValue, {
+    raw: `${rows.length} strengths`,
+    page: first,
+    excerpt: rows.map((r) => r[0]).slice(0, 4).join('; ') + (rows.length > 4 ? '; ...' : ''),
+    locator: found.where,
+    confidence: confidenceForPage(first, 0.85),
+    method: 'pattern',
+    basedOn: [...new Set(found.items.map((it) => it.page))].filter((p) => p !== first),
+    notes: [`As the offer document words them: ${found.where}, each with its page`],
+  });
+}
+
+/** words that say nothing about which industry a sentence is about */
+const NOT_INDUSTRY = new Set(
+  'their there these those which while where with from into over under about after before being between during market markets industry industries india indian global report reports overview segment segments sector sectors company companies business largest leading engaged manufacturing manufacturer manufacturers providing provider services service products product solutions limited private fiscal year years term terms source based focus focused other range various diversified basis wide shape shapes size sizes type types including offering offerings high quality among across scale scaled combine combines approach disciplined experience experienced single'.split(' '),
+);
+
+/** the middle length of the lines: a full line of the page's text */
+function medianLength(texts: string[]): number {
+  const lens = texts.map((t) => t.trim().length).filter((n) => n > 0).sort((a, b) => a - b);
+  return lens[Math.floor(lens.length / 2)] ?? 0;
+}
+
+/**
+ * The sentences of the pages that state the size of a market and its growth, each with a score for
+ * how closely it is about the industry the words name: words in the market it names count most,
+ * then words anywhere in it, India, and a growth rate; a market elsewhere counts against it.
+ * Captions, source notes and sentences about the economy are left out.
+ */
+export function marketSentences(pages: ParsedPage[], words: string[]): { s: string; page: ParsedPage; score: number; at: number }[] {
+  const found: { s: string; page: ParsedPage; score: number; at: number }[] = [];
+  for (const page of pages) {
+    // a line that ends without punctuation and falls well short of a full line is a heading, a
+    // caption or a cell, and a list item starts afresh: neither runs into the sentence after it
+    const typical = medianLength(page.lines.map((l) => l.text));
+    const blocks: string[] = [];
+    let cur = '';
+    const flush = () => {
+      if (cur) blocks.push(cur);
+      cur = '';
+    };
+    for (const l of page.lines) {
+      let t = l.text.trim();
+      if (!t || PAGE_FOOT.test(t)) continue;
+      const m = ITEM_MARK.exec(t);
+      if (m && m[1]) {
+        flush();
+        t = m[5];
+      }
+      if (t.length < typical * 0.8 && !/[.,;:]$/.test(t)) {
+        flush();
+        blocks.push(t);
+      } else cur += ` ${t}`;
+    }
+    flush();
+    for (let s of blocks.flatMap(splitSentences)) {
+      // a label run into the sentence ("Market size & opportunity: India's ..."), or a heading printed
+      // on the sentence's own line ("Global Crop Protection Market The crop protection market ...")
+      s = s.replace(/^[^.:;]{3,80}:\s+(?=[A-Z“"])/, '').replace(/^[^.:;\d]{3,100}?[A-Za-z)]\s+(?=The\s)/, '');
+      if (s.length < 60 || s.length > 520 || !/[.]$/.test(s)) continue;
+      const named = /\b(?:market|industry|sector|segment|demand|production|consumption)\b/i.exec(s);
+      if (!named || !/CAGR|\bgr[eo]w|\breach|\bexpand|\bincreas/i.test(s)) continue;
+      if (!/(?:₹|INR|USD|US\$|\$|Rs\.?)\s?~?\d|\d[\d,.]*\s*(?:billion|crores?|lakhs?|million|trillion|bn|mn)\b/i.test(s)) continue;
+      if (/\b(?:Exhibit|Figure|Chart|Table|Source|Note)s?\b\s*[:\d]|\bGDP\b|\beconom(?:y|ies)\b|\binflation\b/i.test(s)) continue;
+      // a word counts where a word of the sentence starts with it ("packag" in "packaging")
+      const has = (text: string, w: string) => new RegExp(`\\b${w}`, 'i').test(text);
+      const overlap = words.filter((w) => has(s, w)).length;
+      const subject = s.slice(0, named.index);
+      let score = Math.min(3, overlap) * 2;
+      if (words.some((w) => has(subject, w))) score += 3;
+      if (/\bIndia(?:n|'s|’s)?\b|\bdomestic\b/i.test(s)) score += 2;
+      if (/\bglobal\b|\bworld\b|\bworldwide\b|North America|Europe|APAC|Asia[- ]Pacific/i.test(s)) score -= 2;
+      if (/CAGR/i.test(s)) score += 1;
+      found.push({ s: cleanProse(s), page, score: overlap ? score : score - 10, at: found.length });
+    }
+  }
+  return found;
+}
+
+/** The words that name the issuer's industry: the title of the industry report and the business description, read from this document. */
+function industryTerms(ctx: ExtractContext): string[] {
+  const said = (key: string) => ctx.out.filter((c) => c.fieldKey === key).map((c) => String(c.value));
+  const about = [...said('issuer.industryReport').map(industryWords), ...said('issuer.business')].join(' ').toLowerCase();
+  return [...new Set((about.match(/[a-z]{4,}/g) ?? []).filter((w) => !NOT_INDUSTRY.has(w)).map((w) => w.replace(/(?:ies|es|s)$/, '')))];
+}
+
+/**
+ * Sentences of "Industry Overview" that state the size of a market and its growth, quoted as
+ * printed with their pages: up to three, the closest to the issuer's industry (see marketSentences).
+ */
+function industryMarket(ctx: ExtractContext) {
+  const pages = pagesIn(ctx.parsed, CH.industry);
+  if (!pages.length) return;
+  const found = marketSentences(pages, industryTerms(ctx));
+  if (!found.length) return;
+  // the three closest, and none far behind the closest
+  const ranked = [...found].sort((a, b) => b.score - a.score || a.page.pageNo - b.page.pageNo);
+  const top = ranked.filter((t) => t.score >= ranked[0].score - 6).slice(0, 3).sort((a, b) => a.at - b.at);
+  const first = top[0].page;
+  add(ctx, 'issuer.industryMarket', { columns: ['Statement', 'Page'], rows: top.map((t) => [t.s, t.page.pageNo]) } as TableValue, {
+    raw: `${top.length} statements`,
+    page: first,
+    excerpt: top[0].s,
+    locator: 'Industry Overview: market size and growth',
+    confidence: confidenceForPage(first, 0.8),
+    method: 'pattern',
+    basedOn: [...new Set(top.map((t) => t.page))].filter((p) => p !== first),
+    notes: [
+      `Quoted as printed: ${top.length} of the ${found.length} sentences of "Industry Overview" that state a market size and its growth, chosen as the closest to the issuer's industry (words shared with the title of the industry report and the business description, about India, with a growth rate)`,
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
 
 export function extractRhp(ctx: ExtractContext, options: { statements?: boolean } = {}): void {
   cover(ctx);
@@ -1711,6 +1937,8 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   rating(ctx);
   business(ctx);
   industryReport(ctx);
+  strengths(ctx);
+  industryMarket(ctx);
   risks(ctx);
   contingentLiabilities(ctx);
   basisForOfferPrice(ctx);
