@@ -123,7 +123,7 @@ describe('the engine holds nothing from a case', () => {
   });
 });
 
-describe('the made-up pages of the plausibility tests hold nothing from a case', () => {
+describe('the made-up pages of the plausibility and second-reading tests hold nothing from a case', () => {
   // the tests replay real failures on made-up figures; a figure of a case there would test the
   // rule on the case it came from
   const FILES = ['tests/plausibility.test.ts', 'tests/secondReading.test.ts'].filter((f) => fs.existsSync(path.join(ROOT, f)));
@@ -132,6 +132,7 @@ describe('the made-up pages of the plausibility tests hold nothing from a case',
 
   it('has the test files to check', () => {
     expect(FILES).toContain('tests/plausibility.test.ts');
+    expect(FILES).toContain('tests/secondReading.test.ts');
   });
 
   it('holds no answer-key figure of five significant digits or more, and no price band end, P/E or EPS of a case', () => {

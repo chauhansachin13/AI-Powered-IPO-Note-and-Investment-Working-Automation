@@ -262,7 +262,7 @@ export function findPrompt(f: Pick<FieldRecord, 'label' | 'period' | 'unit' | 'f
     'unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
     'where: the source key and page, and in a few words what the figure refers to',
     '',
-    'After "value:" write only the value as printed (for example "value: 700" or "value: 4,512.30"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
+    'After "value:" write only the value as printed ("value: <the figure as printed>"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
   ]
     .filter((x) => x !== null)
     .join('\n');
@@ -653,6 +653,9 @@ function checkAnswer(corpus: CaseCorpus, pages: CorpusPage[], f: Pick<FieldRecor
         const period = page ? checkPeriod(page, first.span, num.raw, f.period) : null;
         if (period) checks.push({ ok: period.ok, text: period.text, kind: 'period' });
       }
+      // the scale is read from the pages of the value line's passages and of the passage the figure
+      // is in, never from another page the rest of the answer happens to cite
+      const scaleFrom = first && !own.includes(first) ? [...own, first] : own.length ? own : sources;
       if (f.unit === 'INR') {
         // the scale is what the unit line says, or a scale word on the value line ("6,143.27 million").
         // A currency alone, on either line ("₹", "INR", "Rs."), is not a scale: it says what the money
@@ -662,9 +665,6 @@ function checkAnswer(corpus: CaseCorpus, pages: CorpusPage[], f: Pick<FieldRecor
         const stated = (bare ? null : moneyScale(answer.unit)) ?? (inValue === 1 ? null : inValue);
         scale = stated ?? 1;
         const word = SCALE_WORD[scale];
-        // the scale is read from the pages of the value line's passages and of the passage the figure
-        // is in, never from another page the rest of the answer happens to cite
-        const scaleFrom = first && !own.includes(first) ? [...own, first] : own.length ? own : sources;
         // an answer that states no scale is read as rupees only where the page prints no other scale:
         // on a page in ₹ million it would be a million times too small
         const printedScale = stated === null ? scaleFrom.map((s) => (s.found ? PRINTED_SCALE.exec(corpus.page(s.docId, s.page)?.text ?? '')?.[0] : undefined)).find((x) => x) : undefined;
@@ -677,8 +677,19 @@ function checkAnswer(corpus: CaseCorpus, pages: CorpusPage[], f: Pick<FieldRecor
               : { ok: false, text: `The answer gives the scale as ${SCALE_NAME[scale] ?? scale}, but the page does not mention it` },
         );
         value = Math.round(num.n * scale * 100) / 100;
-      } else if (f.unit === 'SHARES' || f.unit === 'COUNT') value = Math.round(num.n);
-      else value = num.n;
+      } else if (f.unit === 'SHARES' || f.unit === 'COUNT') {
+        // a count printed in lakhs or crores ("27.50 lakh Equity Shares"): the scale is what the unit
+        // line or the value line says, and the page must print it, as for an amount
+        const stated = [answer.unit, v].map((x) => moneyScale(x)).find((x): x is number => x !== null && x > 1) ?? null;
+        if (stated !== null) {
+          scale = stated;
+          const word = SCALE_WORD[stated];
+          const onPage = !!word && scaleFrom.some((s) => s.found && word.test(corpus.page(s.docId, s.page)?.text ?? ''));
+          const name = SCALE_NAME[stated]?.replace('₹ ', '') ?? String(stated);
+          checks.push(onPage ? { ok: true, text: `Scale: ${name}, stated on the page` } : { ok: false, text: `The answer gives the count in ${name}, but the page does not mention it` });
+        }
+        value = Math.round(num.n * (stated ?? 1));
+      } else value = num.n;
     }
   }
   if (first && sources[0] !== first) sources = [first, ...sources.filter((s) => s !== first)].map((s, i) => ({ ...s, n: i + 1 }));
@@ -720,7 +731,7 @@ export function findManyPrompt(fields: Pick<FieldRecord, 'label' | 'period' | 'u
     'N. unit: the unit or scale as printed (for example ₹ million, ₹ crore, %, ₹ per share, equity shares), or none',
     'N. where: the source key and page, and in a few words what the figure refers to',
     '',
-    'N is the number of the value in the list, so the first three lines begin "1. value:", "1. unit:" and "1. where:". After "value:" write only the value as printed (for example "1. value: 700" or "2. value: 4,512.30"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
+    'N is the number of the value in the list, so the first three lines begin "1. value:", "1. unit:" and "1. where:". After "value:" write only the value as printed ("1. value: <the figure as printed>"), with the citation of the passage that states it. Do not copy the passage onto the value line, and do not explain there. If the page prints a range, give only the end that is asked for.',
   ].join('\n');
 }
 
@@ -735,7 +746,7 @@ const UNNUMBERED = /^(value|unit|where)\b/;
  * A value the reply says nothing readable about comes back as not found. Every answer goes through
  * checkAnswer, with only the passages cited on its own lines.
  */
-export async function findValues(corpus: CaseCorpus, pages: CorpusPage[], hits: PageHit[], fields: FieldRecord[], call: AiCall, opts: { signal?: AbortSignal } = {}): Promise<FindResult[]> {
+export async function findValues(corpus: CaseCorpus, pages: CorpusPage[], hits: PageHit[], fields: Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>[], call: AiCall, opts: { signal?: AbortSignal } = {}): Promise<FindResult[]> {
   const one = fields.length === 1;
   const reply = await call({ system: one ? FIND_SYSTEM : FIND_MANY_SYSTEM, content: [...corpus.documents(pages), { type: 'text', text: one ? findPrompt(fields[0]) : findManyPrompt(fields) }], signal: opts.signal });
   const lines = answerLines(reply);

@@ -216,6 +216,12 @@ export interface FieldDef {
   condition?: 'freshIssue' | 'ofs' | 'anchor' | 'postListing' | 'employeeReservation' | 'afterOpen';
   /** 'none' for descriptive text that sources word differently (never a conflict). */
   compare?: 'value' | 'none';
+  /**
+   * The value is a class assigned to what a source prints (an issue type, a listing board, an
+   * industry bucket), not the words printed: a second reading of the page cannot confirm or
+   * contradict it.
+   */
+  classified?: boolean;
   /** For changeable data: the value becomes final after the date held in this field (e.g. subscription after issue close). */
   finalAfter?: string;
 }
@@ -411,6 +417,40 @@ export interface AiReading {
   pages: { docId: string; page: number }[];
   /** requests the field was part of: 2 when it was asked again with the pages of its whole chapter */
   attempts: number;
+}
+
+/**
+ * A second, blind reading of a single-source critical value by the language model, from the page
+ * the engine cited (WP4). It is never a value in use: the pipeline compares it with the value in
+ * use on every run; an agreement adds a second reading to the value, a disagreement is a conflict
+ * for a person to resolve.
+ */
+export interface SecondReading {
+  fieldId: string;
+  /** the event that recorded the reading, and when */
+  eventId: string;
+  at: string;
+  model: string | null;
+  /** read from the page's text, or from the page image (a page the engine read by OCR) */
+  mode: 'text' | 'image';
+  /** the page the engine's value was cited on, which the reading was made from */
+  page: { docId: string; page: number };
+  outcome: 'read' | 'failed-check' | 'not-found';
+  /** the value read, in the field's unit (an amount in rupees); null when none could be read */
+  value: FieldValue;
+  unit: Unit;
+  answer: { value: string | null; unit: string | null; where: string | null };
+  printed?: string | null;
+  scale?: number | null;
+  checks: { ok: boolean; text: string }[];
+  /** the passage the value was traced to (a text reading) */
+  citation: Citation | null;
+  /** the words printed next to the figure, as the model gave them (an image reading) */
+  quote?: string | null;
+  /** requests the value was part of: 2 when it was asked again with the neighbouring pages */
+  attempts: number;
+  /** the engine's value and reading when the second reading was made: for the audit, never sent to the model */
+  engineAtReading: { value: FieldValue; candidateId: string | null };
 }
 
 export interface SetAsideCandidate {

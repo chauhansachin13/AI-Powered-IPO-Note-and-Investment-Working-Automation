@@ -56,9 +56,15 @@ export function fieldsToAsk(c: FillCase): FieldRecord[] {
   return gapFields(c).filter((f) => !hasCheckedReading(f));
 }
 
+/**
+ * What a request tells the model about a value it asks for: its name, period and unit, never a
+ * value or a reading (findManyPrompt uses no more).
+ */
+export type Asked = Pick<FieldRecord, 'id' | 'fieldKey' | 'label' | 'period' | 'unit'>;
+
 export interface GapRequest {
   attempt: 1 | 2;
-  fields: FieldRecord[];
+  fields: Asked[];
   pages: CorpusPage[];
   hits: PageHit[];
 }
@@ -289,9 +295,30 @@ const MAY_PASS = new Set<AiErrorKind>(['rate-limit', 'server', 'connection', 'ti
 const outcomeOf = (r: FindResult): ReadingOutcome => (r.verified ? 'checked' : r.found ? 'failed-check' : 'not-found');
 
 export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o: FillOptions = {}): Promise<FillRun> {
+  const gaps = o.fields ?? fieldsToAsk(c);
+  return runReadings(corpus, gaps, call, o, {
+    first: () => planRequests(corpus, gaps, c.fields, o),
+    retry: (again, read) => planRetry(corpus, again as FieldRecord[], c.fields, read, o),
+  });
+}
+
+/** How a run plans its requests: the first ones, and the retry of the values that were not read. */
+export interface RunPlanner {
+  first: () => { requests: GapRequest[]; noPages: Asked[] };
+  retry: (again: Asked[], read: Map<string, CorpusPage[]>) => GapRequest[];
+  /** sends one request and checks its answers (findValues, unless the planner reads another way) */
+  send?: (r: GapRequest, call: AiCall, signal?: AbortSignal) => Promise<FindResult[]>;
+}
+
+/**
+ * Run the requests of a plan: several at a time within the cost limit, each answer checked, then
+ * the retry of the values that were not found, failed a check, or whose request failed on an error
+ * that may pass. Used by gap filling and by the second reading, with their own planners.
+ */
+export async function runReadings(corpus: CaseCorpus, gaps: Asked[], call: AiCall, o: FillOptions, planner: RunPlanner): Promise<FillRun> {
   const now = o.now ?? (() => Date.now());
   const t0 = now();
-  const gaps = o.fields ?? fieldsToAsk(c);
+  const send = planner.send ?? ((r: GapRequest, c: AiCall, signal?: AbortSignal) => findValues(corpus, r.pages, r.hits, r.fields, c, { signal }));
   const price = o.price ?? null;
   const limit = price && o.costLimitUsd != null ? o.costLimitUsd : null;
   const readings = new Map<string, FillReading>(gaps.map((f) => [f.id, { fieldId: f.id, outcome: 'not-asked' as ReadingOutcome, result: null, attempts: 0, answered: 0, pages: [] }]));
@@ -368,7 +395,7 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
           }
         };
         try {
-          const out = await findValues(corpus, r.pages, r.hits, r.fields, counted, { signal: o.signal });
+          const out = await send(r, counted, o.signal);
           requests.push({ attempt: r.attempt, fieldIds: r.fields.map((f) => f.id), pages: r.hits, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ms: now() - started });
           answered++;
           outOfReach = 0;
@@ -429,7 +456,7 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
     await Promise.all(Array.from({ length: Math.max(1, Math.min(o.parallel ?? 4, plan.length)) }, worker));
   };
 
-  const first = planRequests(corpus, gaps, c.fields, o);
+  const first = planner.first();
   for (const f of first.noPages) readings.get(f.id)!.note = 'No public page matches this field';
   await run(first.requests);
   if (o.retry !== false && !progress.stopped) {
@@ -437,7 +464,7 @@ export async function fillGaps(corpus: CaseCorpus, c: FillCase, call: AiCall, o:
       const rd = readings.get(f.id)!;
       return rd.outcome === 'not-found' || rd.outcome === 'failed-check' || (rd.outcome === 'error' && mayPass.has(f.id));
     });
-    await run(planRetry(corpus, again, c.fields, read, o));
+    await run(planner.retry(again, read));
   }
   if (progress.stopped) for (const rd of readings.values()) if (rd.outcome === 'not-asked' && !rd.note) rd.note = progress.stopped === 'cost-limit' ? 'Not asked: the cost limit was reached' : progress.stopped === 'stopped' ? 'Not asked: the run was stopped' : `Not asked: ${progress.message ?? 'the run ended on an error'}`;
   for (const rd of readings.values()) rd.pages = (read.get(rd.fieldId) ?? []).map((p) => ({ docId: p.docId, page: p.page }));

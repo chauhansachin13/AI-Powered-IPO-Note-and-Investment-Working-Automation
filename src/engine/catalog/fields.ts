@@ -27,9 +27,11 @@ export const FIELDS: FieldDef[] = [
   f('issuer.promoters', 'Promoters', 'issuer', 'LIST', 'non-critical'),
   f('issuer.business', 'Business description', 'issuer', 'TEXT', 'non-critical', { compare: 'none' }),
   f('issuer.industry', 'Industry (bank classification)', 'issuer', 'TEXT', 'critical', {
+    classified: true,
     description: 'Industry bucket used for the industry concentration limit.',
   }),
   f('issuer.group', 'Business group', 'issuer', 'TEXT', 'non-critical', {
+    classified: true,
     description: 'Business group used for the group concentration limit. Individual promoters map to "No business group".',
   }),
   f('issuer.registeredOffice', 'Registered office', 'issuer', 'TEXT', 'optional', { compare: 'none' }),
@@ -42,8 +44,8 @@ export const FIELDS: FieldDef[] = [
 
   // ---------------------------------------------------------------- issue
   f('issue.rhpDate', 'RHP date', 'issue', 'DATE', 'critical'),
-  f('issue.type', 'Issue type', 'issue', 'TEXT', 'critical'),
-  f('issue.board', 'Listing board', 'issue', 'TEXT', 'critical'),
+  f('issue.type', 'Issue type', 'issue', 'TEXT', 'critical', { classified: true }),
+  f('issue.board', 'Listing board', 'issue', 'TEXT', 'critical', { classified: true }),
   f('issue.exchanges', 'Proposed listing', 'issue', 'LIST', 'non-critical'),
   f('issue.totalOfferShares', 'Total offer size (shares)', 'issue', 'SHARES', 'critical'),
   f('issue.freshIssueShares', 'Fresh issue (shares)', 'issue', 'SHARES', 'non-critical'),
