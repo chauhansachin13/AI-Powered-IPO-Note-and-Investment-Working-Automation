@@ -129,6 +129,10 @@ export function valuesAgree(def: FieldDef, a: Candidate, b: Candidate): { agree:
   }
   if (typeof va === 'string' && typeof vb === 'string') {
     if (def.unit === 'DATE') return { agree: va === vb, exact: va === vb };
+    if (def.compare === 'symbol') {
+      const ok = va.replace(/\s+/g, '').toUpperCase() === vb.replace(/\s+/g, '').toUpperCase();
+      return { agree: ok, exact: va === vb };
+    }
     const ok = normText(va) === normText(vb);
     return { agree: ok, exact: va === vb };
   }

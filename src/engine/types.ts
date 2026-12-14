@@ -214,8 +214,12 @@ export interface FieldDef {
   absTolerance?: number;
   /** Only applicable for an issue with a fresh issue / with anchor etc. */
   condition?: 'freshIssue' | 'ofs' | 'anchor' | 'postListing' | 'employeeReservation' | 'afterOpen';
-  /** 'none' for descriptive text that sources word differently (never a conflict). */
-  compare?: 'value' | 'none';
+  /**
+   * 'none' for descriptive text that sources word differently (never a conflict). 'symbol' for a
+   * code whose signs carry meaning ("A-" is a notch below "A"): compared as printed, every letter
+   * and sign, with only case and spaces ignored.
+   */
+  compare?: 'value' | 'none' | 'symbol';
   /**
    * The value is a class assigned to what a source prints (an issue type, a listing board, an
    * industry bucket), not the words printed: a second reading of the page cannot confirm or

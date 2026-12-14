@@ -51,10 +51,12 @@ export const FIELDS: FieldDef[] = [
   f('issuer.registeredOffice', 'Registered office', 'issuer', 'TEXT', 'optional', { compare: 'none' }),
 
   // ---------------------------------------------------------------- rating
-  f('rating.longTerm', 'Long-term credit rating', 'rating', 'TEXT', 'critical'),
+  f('rating.longTerm', 'Long-term credit rating', 'rating', 'TEXT', 'critical', { compare: 'symbol' }),
   f('rating.outlook', 'Rating outlook', 'rating', 'TEXT', 'critical'),
   f('rating.agency', 'Rating agency', 'rating', 'TEXT', 'non-critical'),
-  f('rating.shortTerm', 'Short-term credit rating', 'rating', 'TEXT', 'optional'),
+  f('rating.shortTerm', 'Short-term credit rating', 'rating', 'TEXT', 'optional', { compare: 'symbol' }),
+  f('rating.instrument', 'Rated instrument', 'rating', 'TEXT', 'optional', { compare: 'none', description: 'What the long-term rating is for, as the rating rationale names it (bank facilities, a term loan, debentures).' }),
+  f('rating.date', 'Date of the rating rationale', 'rating', 'DATE', 'optional', { description: 'The date of the rating agency\'s release the rating was read from.' }),
 
   // ---------------------------------------------------------------- issue
   f('issue.rhpDate', 'RHP date', 'issue', 'DATE', 'critical'),

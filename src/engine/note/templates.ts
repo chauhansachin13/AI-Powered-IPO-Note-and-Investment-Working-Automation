@@ -31,7 +31,7 @@ const common = {
   // the industry and the strengths as the offer document states them, quoted with their pages
   industry: { id: 'industry', title: 'Industry profile', required: true, facts: ['issuer.industryReport', 'issuer.industryMarket'], metrics: [], tables: ['industry-market'], narrative: false },
   strengths: { id: 'strengths', title: 'Strengths', required: true, facts: ['issuer.strengths'], metrics: [], tables: ['strengths'], narrative: false },
-  rating: { id: 'rating', title: 'Credit rating', required: true, facts: ['rating.longTerm', 'rating.outlook', 'rating.agency', 'rating.shortTerm'], metrics: [], tables: [], narrative: false },
+  rating: { id: 'rating', title: 'Credit rating', required: true, facts: ['rating.longTerm', 'rating.outlook', 'rating.agency', 'rating.shortTerm', 'rating.instrument', 'rating.date'], metrics: [], tables: [], narrative: false },
   issue: {
     id: 'issue', title: 'Issue structure', required: true,
     facts: ['issue.rhpDate', 'issue.type', 'issue.exchanges', 'issue.totalOfferShares', 'issue.freshIssueShares', 'issue.ofsShares', 'issue.employeeReservationShares', 'issue.employeeDiscount', 'issue.faceValue', 'issue.priceBandLow', 'issue.priceBandHigh', 'issue.lotSize', 'issue.sizeAtFloor', 'issue.sizeAtCap', 'issue.anchorBidDate', 'issue.openDate', 'issue.closeDate', 'issue.qibPortionPct', 'issue.niiPortionPct', 'issue.retailPortionPct', 'issue.brlms', 'issue.registrar'],

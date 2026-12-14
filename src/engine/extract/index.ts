@@ -10,6 +10,7 @@ import { extractPriceBandAd } from './priceBandAd';
 import { extractSnapshot } from './snapshot';
 import { extractPolicy } from './policy';
 import { extractExposure } from './exposure';
+import { extractRatingRationale } from './rating';
 
 export interface ExtractOptions {
   /**
@@ -52,6 +53,9 @@ export function extractDocument(doc: SourceDocument, parsed: ParsedDocument, opt
         break;
       case 'EXPOSURE_SUMMARY':
         extractExposure(ctx);
+        break;
+      case 'RATING_RATIONALE':
+        extractRatingRationale(ctx);
         break;
       default:
         ctx.notes.push('Registered for reference; this document type has no extractor.');
