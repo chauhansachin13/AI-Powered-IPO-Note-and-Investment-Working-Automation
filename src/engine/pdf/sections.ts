@@ -10,6 +10,8 @@
 // route placed it and whether its start page carries its title.
 
 import type { OutlineEntry, ParsedPage, SectionMethod, SectionRange } from '../types';
+import { fillPageNumbers } from './pageSequence';
+import { standardChapter } from './standardChapters';
 
 export interface TocEntry {
   title: string;
@@ -195,6 +197,11 @@ const STANDARD_CHAPTERS: RegExp[] = [
   /^DECLARATIONS?$/,
 ];
 
+/** A standard chapter title as printed, or worded a little differently (standardChapters.ts). */
+function isStandardChapter(key: string): boolean {
+  return STANDARD_CHAPTERS.some((re) => re.test(key)) || standardChapter(key) !== null;
+}
+
 export const CONTENTS_PAGE = /table of contents?\b|^\s*contents\s*$/im;
 /** A line of the contents list: a title, leader dots and a page number. */
 const CONTENTS_LINE = /(?:\.{2,}|…)\s*\d{1,4}\s*$/;
@@ -259,7 +266,7 @@ export function headingSections(pages: ParsedPage[], toc: TocEntry[]): SectionRa
     if (known.size) return known.get(key)?.level ?? 0;
     // "SECTION III - INTRODUCTION" is taken on its own line: the chapter title under it is not part of it
     if (lines === 1 && SECTION_LINE.test(key)) return 1;
-    return STANDARD_CHAPTERS.some((re) => re.test(key)) ? 2 : 0;
+    return isStandardChapter(key) ? 2 : 0;
   };
   const starts: Start[] = [];
   const current: Record<number, string | null> = { 1: null, 2: null };
@@ -292,7 +299,7 @@ export function bookmarkSections(pages: ParsedPage[], toc: TocEntry[], outline: 
   for (const b of outline) {
     if (!(b.page >= 1 && b.page <= pages.length)) continue;
     const key = titleKey(b.title);
-    const level = known.size ? (known.get(key)?.level ?? 0) : SECTION_LINE.test(key) ? 1 : STANDARD_CHAPTERS.some((re) => re.test(key)) ? 2 : 0;
+    const level = known.size ? (known.get(key)?.level ?? 0) : SECTION_LINE.test(key) ? 1 : isStandardChapter(key) ? 2 : 0;
     if (!level) continue;
     const start: Start = { title: known.get(key)?.title ?? b.title.replace(/\s+/g, ' ').trim(), level, start: b.page, method: 'bookmarks', confirmed: pageStartsWith(pages[b.page - 1], b.title) };
     // A title bookmarked twice (a sub-heading of the same name, or one bookmark for each part of a
@@ -396,11 +403,20 @@ export function sectionOf(sections: SectionRange[], page: number): string | null
 }
 
 /**
- * Section names for every page, from the table of contents and the printed page numbers. Run when a
+ * Section names for every page, from the table of contents and the printed page numbers (with the
+ * numbers of a run found as a sequence for pages the page-number reader left without one). Run when a
  * document is parsed and again when a parse is read back from a cache, so a change to how sections
  * are found applies without parsing (and OCR) again.
  */
-export function assignSections(pages: ParsedPage[], route: SectionRoute = 'auto', outline: OutlineEntry[] = []): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
+export function assignSections(
+  pages: ParsedPage[],
+  route: SectionRoute = 'auto',
+  outline: OutlineEntry[] = [],
+  opts: { pageSequence?: boolean } = {},
+): { printedPageIndex: Record<string, number>; sections: SectionRange[] } {
+  // pages whose number is printed in a form the page-number reader does not know (pageSequence.ts);
+  // `pageSequence: false` is for tests of a document whose page numbers cannot be read at all
+  if (opts.pageSequence !== false) fillPageNumbers(pages);
   const printedPageIndex = printedIndex(pages);
   const sections = findSections(pages, printedPageIndex, route, outline);
   for (const p of pages) p.section = sectionOf(sections, p.pageNo);

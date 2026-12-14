@@ -17,6 +17,7 @@ import { fieldDef, fieldId } from '../catalog/fields';
 import { cleanProse, truncate } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { CONTENTS_PAGE, HEADING_LINES } from '../pdf/sections';
+import { chapterMatches, standardChapter } from '../pdf/standardChapters';
 
 export interface ExtractContext {
   doc: SourceDocument;
@@ -218,7 +219,10 @@ export function headingPage(parsed: ParsedDocument, chapter: RegExp): number | n
       .replace(/^(?:SECTION\s+[IVXLC\d]+\s*[-–—:.]?\s*|\(?[A-Za-z0-9]{1,4}[.)]\s+)/i, '')
       .replace(/(?:\s*\([^()]*\)|\s*[:*#^])+$/, '');
     const m = chapter.exec(bare) ?? chapter.exec(t);
-    return !!m && m[0].length >= bare.length * 0.6;
+    if (m) return m[0].length >= bare.length * 0.6;
+    // the chapter's name worded a little differently ("Summary of Offer Document"): its standard title
+    const std = standardChapter(bare);
+    return std !== null && chapter.test(std);
   };
   const contents = parsed.pages.filter((p) => p.pageNo <= 20 && CONTENTS_PAGE.test(p.text)).map((p) => p.pageNo);
   // the body starts after the contents list, or after the cover and its back where there is none
@@ -273,7 +277,7 @@ export function pagesIn(parsed: ParsedDocument, scope: SearchScope = {}): Parsed
   };
   if (!scope.section) return parsed.pages.filter(within);
   const section = scope.section;
-  const chapter = parsed.pages.filter((p) => p.section && section.test(p.section));
+  const chapter = parsed.pages.filter((p) => p.section && chapterMatches(section, p.section));
   // the chapter is in the map: its pages, as far as the rest of the scope allows
   if (chapter.length) return chapter.filter(within);
   return withoutChapter(parsed, scope).filter(within);
@@ -286,7 +290,7 @@ export function pagesIn(parsed: ParsedDocument, scope: SearchScope = {}): Parsed
  * chapter stays silent where the document has no such chapter.
  */
 export function pagesOfOptionalChapter(parsed: ParsedDocument, section: RegExp): ParsedPage[] {
-  return parsed.pages.filter((p) => p.section && section.test(p.section));
+  return parsed.pages.filter((p) => p.section && chapterMatches(section, p.section));
 }
 
 /** Search page texts (newlines preserved) for a regex; returns hits with the lines they span. */

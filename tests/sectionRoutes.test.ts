@@ -1,7 +1,9 @@
 // Two real offer documents, each with one route to its chapters taken away. The first prints its
-// page numbers with a word ("Page | 92"): read without that rule, no page of it has a number and
-// the contents list cannot be followed. The second is read with its contents page removed. In both
-// the chapters must still be found, on the same pages, and the readers must read the same values.
+// page numbers with a word ("Page | 92"). Read without that rule, its page numbers are still found
+// as a sequence (pageSequence.ts); read without that rule and without the sequence, no page of it
+// has a number and the contents list cannot be followed. The second is read with its contents page
+// removed. In each case the chapters must still be found, on the same pages, and the readers must
+// read the same values.
 // Nothing here states a value of either document: each is compared with its own normal reading.
 //
 // The first run parses the two documents (a minute or two); later runs read the parse cache.
@@ -51,15 +53,31 @@ afterAll(async () => {
 
 describe('a prospectus whose page numbers are printed with a word, read without that rule', () => {
   let L: LoadedDoc;
+  let bySequence: ParsedDocument;
   let without: ParsedDocument;
   beforeAll(async () => {
     L = await load('data/cases/matangi.case.json');
-    const pages: ParsedPage[] = structuredClone(L.parsed.pages);
-    for (const p of pages) p.printedPage = detectPrintedPage(p.lines, p.height, { worded: false });
-    without = { ...L.parsed, pages, ...assignSections(pages, 'auto', L.parsed.outline ?? []) };
+    const read = (pageSequence: boolean): ParsedDocument => {
+      const pages: ParsedPage[] = structuredClone(L.parsed.pages);
+      for (const p of pages) p.printedPage = detectPrintedPage(p.lines, p.height, { worded: false });
+      return { ...L.parsed, pages, ...assignSections(pages, 'auto', L.parsed.outline ?? [], { pageSequence }) };
+    };
+    bySequence = read(true);
+    without = read(false);
   }, 900_000);
 
-  it('has no page number left, so the contents list cannot be followed', () => {
+  it('finds its page numbers as a sequence: the same numbers, and the same chapters from the contents list', () => {
+    const numbers = (d: ParsedDocument) => new Map(d.pages.filter((p) => p.printedPage).map((p) => [p.pageNo, p.printedPage]));
+    const normal = numbers(L.parsed);
+    const seq = numbers(bySequence);
+    expect(seq.size).toBeGreaterThan(L.parsed.pages.length * 0.9);
+    expect([...seq].filter(([pg, n]) => normal.has(pg) && normal.get(pg) !== n)).toEqual([]);
+    expect(bySequence.sections.every((s) => s.method === 'contents')).toBe(true);
+    expect(bySequence.sections.map((s) => `${s.title}@${s.startPage}`)).toEqual(L.parsed.sections.map((s) => `${s.title}@${s.startPage}`));
+    expect(readings(L, bySequence)).toEqual(readings(L, L.parsed));
+  });
+
+  it('without the sequence either, has no page number left, so the contents list cannot be followed', () => {
     const numbered = (pages: ParsedPage[]) => pages.filter((p) => p.printedPage).length;
     expect(numbered(L.parsed.pages)).toBeGreaterThan(L.parsed.pages.length * 0.9);
     expect(numbered(without.pages)).toBeLessThan(L.parsed.pages.length * 0.05);
