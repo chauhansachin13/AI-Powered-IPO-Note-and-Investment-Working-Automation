@@ -10,6 +10,10 @@ export interface OcrWord {
   y1: number; // pixel coordinates, origin top-left
   /** The characters as the OCR read them, each with its own confidence (0 to 100), where it reports them. */
   symbols?: { text: string; conf: number }[];
+  /** a figure the second reading of the page gives the same at this place (ocr/agree.ts) */
+  agreed?: boolean;
+  /** what the second reading gives at this place where it gives another figure; '' where it read nothing */
+  second?: string;
 }
 
 /** How the text lies on the image: a page of running text, or separate pieces scattered on it. */

@@ -1,11 +1,12 @@
 // Load a PDF into the ParsedDocument model: text layer via PDF.js, OCR for scanned pages.
 
 import type { Line, OutlineEntry, ParsedDocument, ParsedPage } from '../types';
-import { platform, OcrPage } from '../platform';
+import { platform, OcrPage, OcrWord } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { compareReadings, readingsOf } from '../ocr/agree';
 import { textLayerKind } from './scan';
 
 export interface PdfParseOptions {
@@ -20,6 +21,13 @@ export interface PdfParseOptions {
    * document may leave the machine (parseDocument asks for it only for a PUBLIC document).
    */
   ocrEngine?: 'local' | 'cloud';
+  /**
+   * A page read by the OCR in the application with English data is read a second time in
+   * sparse-text mode, and the figures the two readings give differently are kept with the page
+   * (ocr/agree.ts). On by default; it about doubles the OCR time of a page with figures, so the
+   * browser offers it as a choice. Off, the page's ocrReadings is null: not compared.
+   */
+  ocrTwice?: boolean;
   maxPages?: number;
   onProgress?: (done: number, total: number, phase: 'text' | 'ocr') => void;
 }
@@ -125,6 +133,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     let source: 'text' | 'ocr' = 'text';
     let ocrConfidence: number | undefined;
     let ocrEngine: 'local' | 'cloud' | undefined;
+    let ocrReadings: ParsedPage['ocrReadings'];
     let needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
     // A page with a usable text layer may still be a scan: one image, with the words a scanner
     // read drawn invisibly over it. That reading is not relied on; the page is read by OCR here.
@@ -159,7 +168,14 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
           const lang = opts.ocrLang ?? 'eng';
           res = await pf.ocr(rendered.image, lang);
           ocrEngine = 'local';
-          if (lang === 'eng') res = await rupeeSecondReading(res, rendered.image, warnings, i);
+          if (lang === 'eng') {
+            // the figures compared with a second reading first, then the rupee signs put right:
+            // the comparison is of the digits both read, and the readers see the corrected words
+            const compared = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i);
+            res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
+            const skew = estimateSkew(res);
+            ocrReadings = compared ? readingsOf(res, (w) => wordBox(w, scale, vp.height, skew)) : null;
+          }
         }
         lines = ocrToLines(res, scale, vp.height);
         text = linesToText(lines);
@@ -174,6 +190,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
             source = 'text';
             ocrConfidence = undefined;
             ocrEngine = undefined;
+            ocrReadings = undefined;
             scannerLayerKept.push(i);
           } else scannerLayerRead.push(i);
         }
@@ -194,6 +211,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       source,
       ocrConfidence,
       ...(source === 'ocr' && ocrEngine ? { ocrEngine } : {}),
+      ...(source === 'ocr' && ocrReadings !== undefined ? { ocrReadings } : {}),
     });
     page.cleanup?.();
   }
@@ -228,6 +246,22 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
   }
 }
 
+/**
+ * The page read a second time in sparse-text mode, and each figure of the first reading marked by
+ * what the second gives at the same place (ocr/agree.ts). Null when the second reading failed: the
+ * page is then as the first reading left it, and the document says so.
+ */
+async function sparseSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number): Promise<OcrPage | null> {
+  if (!res.lines.some((l) => l.words.some((w) => /\d/.test(w.text)))) return res;
+  try {
+    const second = await platform().ocr(image, 'eng', { layout: 'sparse' });
+    return compareReadings(res, second).page;
+  } catch (e) {
+    warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);
+    return null;
+  }
+}
+
 /** Page skew from Tesseract's own line grouping: median least-squares slope of word bottoms. */
 export function estimateSkew(res: OcrPage): number {
   const slopes: number[] = [];
@@ -254,6 +288,20 @@ export function estimateSkew(res: OcrPage): number {
   return Math.abs(m) > 0.0004 && Math.abs(m) < 0.06 ? m : 0;
 }
 
+/** Where an OCR word (pixels, top-left origin) lies on the page in PDF space: left, approximate baseline, width and height, skew corrected. */
+function wordPlace(w: OcrWord, scale: number, pageHeightPt: number, skew: number): { x: number; y: number; w: number; h: number } {
+  const hPx = Math.max(1, w.y1 - w.y0);
+  const yBottom = w.y1 - skew * ((w.x0 + w.x1) / 2); // shear-corrected
+  const y = pageHeightPt - yBottom / scale + (hPx * 0.15) / scale; // approximate baseline
+  return { x: w.x0 / scale, y, w: (w.x1 - w.x0) / scale, h: hPx / scale };
+}
+
+/** An OCR word's box on the page in PDF space, [x0, y0, x1, y1] as a reading's bbox gives it. */
+function wordBox(w: OcrWord, scale: number, pageHeightPt: number, skew: number): [number, number, number, number] {
+  const p = wordPlace(w, scale, pageHeightPt, skew);
+  return [p.x, p.y, p.x + p.w, p.y + p.h];
+}
+
 /** Convert OCR words (pixels, top-left origin) to PDF-space lines and cells, correcting skew. */
 export function ocrToLines(res: OcrPage, scale: number, pageHeightPt: number): Line[] {
   const items: RawItem[] = [];
@@ -262,15 +310,13 @@ export function ocrToLines(res: OcrPage, scale: number, pageHeightPt: number): L
     const words = ln.words.filter((w) => w.text.trim());
     words.forEach((w, k) => {
       const t = w.text.trim();
-      const hPx = Math.max(1, w.y1 - w.y0);
-      const yBottom = w.y1 - skew * ((w.x0 + w.x1) / 2); // shear-corrected
-      const y = pageHeightPt - yBottom / scale + (hPx * 0.15) / scale; // approximate baseline
-      items.push({ str: t, x: w.x0 / scale, y, w: (w.x1 - w.x0) / scale, h: hPx / scale, conf: w.conf });
+      const { x, y, w: width, h } = wordPlace(w, scale, pageHeightPt, skew);
+      items.push({ str: t, x, y, w: width, h, conf: w.conf });
       // explicit spacer so words on the same line join with a space; placed just before the next
       // word, as Tesseract's boxes may touch or overlap ("of" ending where "net" starts)
       const next = words[k + 1];
       const sx = Math.max(w.x0 + 0.5, Math.min(w.x1, next ? next.x0 : w.x1) - 0.05) / scale;
-      items.push({ str: ' ', x: sx, y, w: 0.5, h: hPx / scale });
+      items.push({ str: ' ', x: sx, y, w: 0.5, h });
     });
   }
   return buildLines(items);

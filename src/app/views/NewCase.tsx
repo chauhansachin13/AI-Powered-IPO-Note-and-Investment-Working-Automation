@@ -89,6 +89,9 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   // cloud OCR: offered only where this site has it; off for every new case until turned on
   const [cloudSite, setCloudSite] = useState(false);
   const [cloudOcr, setCloudOcr] = useState(false);
+  // a second OCR reading of each scanned page, to flag figures the two readings give differently:
+  // off by default here, as it about doubles the OCR time in the browser
+  const [ocrTwice, setOcrTwice] = useState(false);
   useEffect(() => {
     let live = true;
     void cloudOcrAvailable().then((ok) => {
@@ -189,6 +192,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         try {
           const parsed = await parseDocument(doc, it.bytes, {
             cloudOcr: cloudSite && cloudOcr,
+            ocrTwice,
             onProgress: (done, total, phase) => upd(it.key, { state: `${phase === 'ocr' ? 'OCR' : 'reading'} page ${done} of ${total}` }),
           });
           upd(it.key, { state: 'extracting' });
@@ -332,6 +336,16 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                 </span>
               </label>
             )}
+            <label className="cloud-ocr">
+              <input type="checkbox" checked={ocrTwice} disabled={busy} onChange={(e) => setOcrTwice(e.target.checked)} />
+              <span>
+                <span className="cloud-ocr-title">Read scanned pages twice in this browser</span>
+                <span className="muted small">
+                  On: each page the browser reads by OCR is read a second time in another layout mode, and a figure the two readings give differently is shown with both, for a person to check on the page image. It about doubles the OCR time. Pages read
+                  with cloud OCR are not affected.
+                </span>
+              </span>
+            </label>
           </div>
           <div className="doc-check">
             <div className="doc-check-head">Documents for a full appraisal</div>

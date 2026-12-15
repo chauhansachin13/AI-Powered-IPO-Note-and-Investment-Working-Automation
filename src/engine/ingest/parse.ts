@@ -17,6 +17,8 @@ export interface ParseOptions {
    * nothing internal or confidential is sent anywhere.
    */
   cloudOcr?: boolean;
+  /** Read each page the OCR in the application reads a second time, to compare the figures (PdfParseOptions.ocrTwice; on unless false). */
+  ocrTwice?: boolean;
   onProgress?: PdfParseOptions['onProgress'];
 }
 
@@ -94,7 +96,7 @@ export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts
     const hint = ocrLanguageFor(doc.fileName);
     const lang = opts.ocrLang !== undefined ? opts.ocrLang : hint.lang;
     const ocr = lang === null ? 'off' : opts.ocr ?? 'auto';
-    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', ocrEngine: cloudOcrAllowed(doc, opts) ? 'cloud' : 'local', onProgress: opts.onProgress });
+    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', ocrEngine: cloudOcrAllowed(doc, opts) ? 'cloud' : 'local', ocrTwice: opts.ocrTwice, onProgress: opts.onProgress });
     doc.pageCount = parsed.pages.length;
     doc.ocrPages = parsed.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNo);
     const cloudPages = parsed.pages.filter((p) => p.source === 'ocr' && p.ocrEngine === 'cloud').map((p) => p.pageNo);

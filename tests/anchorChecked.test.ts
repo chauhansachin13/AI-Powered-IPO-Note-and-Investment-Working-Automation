@@ -144,6 +144,50 @@ describe('anchor table checked by arithmetic', () => {
   });
 });
 
+describe('a scanned letter read twice by OCR (WP8)', () => {
+  // the second row's percentage and amount garbled in the first reading; the second reading of the
+  // page gives them right. Boxes are where the scannedTable helper puts the cells.
+  const garbled = ROWS.map((r, i) => (i === 1 ? { ...r, pct: '9.6S', amount: '37,9Z,000' } : r));
+  const opening = [
+    line(800, [60, 'The Board of Directors has finalised the allocation of 2,48,000 Equity Shares to the Anchor Investors at an']),
+    line(788, [60, 'Anchor Investor Allocation Price of Rs. 158 per Equity Share as follows:']),
+  ];
+  const lines = [...opening, ...scannedTable(700, 85, garbled, TOTAL_LINE)];
+  const second = (differ: { first: string; second: string; box: [number, number, number, number] }[]): ParsedPage => ({ ...page(lines, 1, 'ocr'), ocrReadings: { differ, agreed: [] } });
+  // row 2's figures stand on the line at y = 700 - 30 - 34 - 10 = 626
+  const RIGHT = [
+    { first: '9.6S', second: '9.68', box: [321, 626, 339, 635] as [number, number, number, number] },
+    { first: '37,9Z,000', second: '37,92,000', box: [471, 626, 514, 635] as [number, number, number, number] },
+  ];
+  const doc: SourceDocument = {
+    docId: 'anchor', fileName: 'anchor.pdf', docType: 'ANCHOR_ALLOCATION', title: 'Anchor', versionLabel: '', versionDate: null, sourceOwner: '', confidentiality: 'PUBLIC', checksumSha256: '', sizeBytes: 0,
+    mediaType: 'application/pdf', ingestedAt: '2026-10-29T18:00:00+05:30', ingestedBy: 'u', pageCount: 1, ocrPages: [1], hierarchyRank: 1,
+  };
+  const read = (p: ParsedPage) => {
+    const ctx = newContext(doc, { docId: 'anchor', pages: [p], printedPageIndex: {}, sections: [], warnings: [] });
+    extractAnchor(ctx);
+    return (key: string) => ctx.out.filter((c) => c.fieldKey === key);
+  };
+
+  it('takes the table with the second reading\'s figures where the two readings differ, when only then the rows add up', () => {
+    const get = read(second(RIGHT));
+    expect(get('anchor.investorCount').map((c) => c.value)).toEqual([3]);
+    const alloc = get('anchor.allocations')[0];
+    expect((alloc.value as TableValue).rows.map((r) => r[3])).toEqual([100000, 24000, 124000]);
+    expect(alloc.notes).toContain('Where the two OCR readings of the page give different figures, the figures are taken as the second reading gives them: only so do the rows agree through the price and add up to the total');
+    // the page read once: no table, as before
+    expect(read(page(lines, 1, 'ocr'))('anchor.investorCount')).toEqual([]);
+  });
+
+  it('takes nothing when the second reading\'s figures do not add up either', () => {
+    const wrong = RIGHT.map((d, i) => (i === 1 ? { ...d, second: '37,93,580' } : d));
+    expect(read(second(wrong))('anchor.investorCount')).toEqual([]);
+    // a figure of the second reading placed outside the cell it disputes changes nothing
+    const elsewhere = RIGHT.map((d) => ({ ...d, box: [d.box[0], 400, d.box[2], 409] as [number, number, number, number] }));
+    expect(read(second(elsewhere))('anchor.investorCount')).toEqual([]);
+  });
+});
+
 describe('cross-checks and figures worked out from other figures', () => {
   const cand = (key: string, value: number, derivedFrom?: string[]): Candidate =>
     ({ id: `d/${key}/0`, fieldKey: key, value, unit: 'INR', rawText: String(value), citation: { docId: 'd', fileName: 'letter.pdf', page: 1, excerpt: '' }, confidence: 0.9, method: derivedFrom ? 'derived-in-source' : 'table', hierarchyRank: 1, precision: 0.01, ...(derivedFrom ? { derivedFrom } : {}) }) as unknown as Candidate;

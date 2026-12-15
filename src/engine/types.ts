@@ -140,6 +140,12 @@ export interface ParsedPage {
   ocrConfidence?: number;
   /** Which OCR read the page: the one in the application ('local') or the cloud service. */
   ocrEngine?: 'local' | 'cloud';
+  /**
+   * A page read by the OCR in the application is read twice (ocr/agree.ts): the figures the two
+   * readings disagree on, each with both readings ('' where the second read nothing there), and the
+   * figures they agree on. null when the second reading was not made or failed.
+   */
+  ocrReadings?: { differ: { first: string; second: string; box?: [number, number, number, number] }[]; agreed: string[] } | null;
   section?: string | null;
   /**
    * Set on the copy of a page handed to a reader that asked for a chapter the document's chapter
@@ -312,7 +318,7 @@ export interface Candidate {
 }
 
 /** The plausibility rules a reading or a value can fail. */
-export type PlausibilityRule = 'zero-or-placeholder' | 'part-as-total' | 'scale-vs-heading' | 'column-vs-period';
+export type PlausibilityRule = 'zero-or-placeholder' | 'part-as-total' | 'scale-vs-heading' | 'column-vs-period' | 'ocr-readings-differ';
 
 export interface Doubt {
   rule: PlausibilityRule;

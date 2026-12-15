@@ -7,6 +7,7 @@ import type { Cell, Line, ParsedPage, TableValue } from '../types';
 import { monthNumber, parseDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { readCheckedAllocations } from './anchorChecked';
+import { withSecondFigures } from '../ocr/agree';
 import { add, ExtractContext, firstFlat, intOf, lineBox, money, noteUnread } from './common';
 import { decideLayouts, joinWrapped, Run } from './rowLayout';
 
@@ -362,7 +363,19 @@ export function extractAnchor(ctx: ExtractContext): void {
   // a letter the line reader cannot follow (a scan, or figures printed another way): the table is
   // read figure by figure, each row checked against the allocation price and the total allocated
   const lineReaderAddsUp = !!t0 && main.length > 0 && main.reduce((s, r) => s + r.shares, 0) === t0.shares;
-  const checked = !lineReaderAddsUp && openShares && openPrice ? readCheckedAllocations(pages, openPrice, openShares) : null;
+  let checked = !lineReaderAddsUp && openShares && openPrice ? readCheckedAllocations(pages, openPrice, openShares) : null;
+  // where no table adds up on a scanned letter read twice by OCR, the figures the two readings
+  // disagree on are tried as the second reading gives them; a table is still taken only when its
+  // rows agree through the price and add up exactly to the total allocated
+  let secondFigures = false;
+  if (checked && !checked.table && openShares && openPrice) {
+    const alt = pages.map((p) => withSecondFigures(p) ?? p);
+    const again = alt.some((p, i) => p !== pages[i]) ? readCheckedAllocations(alt, openPrice, openShares) : null;
+    if (again?.table) {
+      checked = again;
+      secondFigures = true;
+    }
+  }
   const ct = checked?.table ?? null;
   if (t0) {
     add(ctx, 'anchor.amount', t0.amount, { raw: t0.line.text, page: t0.page, excerpt: `Anchor allocation — ${t0.line.text}`, bbox: lineBox([t0.line]), confidence: 0.97, method: 'table', precision: 0.01 });
@@ -412,6 +425,7 @@ export function extractAnchor(ctx: ExtractContext): void {
           (other ? `, and ${other} differ more` : ''),
       );
     }
+    if (secondFigures) checks.push('Where the two OCR readings of the page give different figures, the figures are taken as the second reading gives them: only so do the rows agree through the price and add up to the total');
     if (ct.scanned) checks.push(`The names are read from a scanned page${ct.copies.length ? ' (the copy read with more confidence)' : ''} and cannot be checked by arithmetic${agreed ? '; they read the same in both copies' : '; confirm them against the letter'}`);
     checks.push('Categories (mutual fund, insurer, other) are not assigned from this reading');
     checks.push(...ct.doubts);

@@ -290,6 +290,36 @@ On pages that shaped nothing, the in-app OCR read 82.4% of the figures before th
 
 The anchor letter is a different case. It is a scan to which the scanner added its own invisible text, so on the first run no engine sent it to OCR, and the scanner's text held 60 of its 99 figures with the words out of order. Such a page now goes to OCR (section 8). The in-app OCR reads about as many figures from it (58: more on the first page, fewer on the table page), but as lines in reading order with a confidence, and the readers now find the letter's date, price, shares and amount. It still reads only 8 of the 28 rows of the allocation table, so the investor count stays missing. Cloud OCR reads all 99 figures, and with it the three cases score 201 of 201 ([report](holdout/round-f-after-fixes-cloud-ocr.md)).
 
+**Every scanned page read twice (15 December).** A page read by the OCR in the application is now read a second time in sparse-text mode (Tesseract mode 11), which breaks sentences up but reads figures differently. The text the readers work on is still the first reading (mode 4, with the second reading of rupee amounts). The two readings are compared by the position of each word on the page (`src/engine/ocr/agree.ts`). For each figure the first reading gives, the comparison finds one of three things:
+
+- the second reading gives the same figure, perhaps with other group separators ("3,60,000" and "360,000") or with its rupee sign read as a symbol, digit or letters ("₹348" and "3348");
+- it reads nothing there, or only part of the figure;
+- it gives another figure ("6,071.48" and "6,081.48", "3.17" and "317").
+
+How often is the first reading right in each class? This was scored on the hand-listed figures of section 11: six tuning pages, round E's ten pages and round F's ten pages, 1,754 figures on 26 pages. The score counts the figures with separators, decimals or a % sign. These are the amounts, share counts and ratios the readers use: 1,336 figures of the in-app reading, 1,182 of them right (88.5%). `scripts/ocr-bench.ts --agree` scores it the way the loader does.
+
+| What the second reading gives at the figure's place | Figures | First reading right |
+|---|---|---|
+| The same figure | 1,240 | 1,126 (90.8%) |
+| Nothing, or part of the figure | 35 | 30 (85.7%) |
+| Another figure | 61 | 26 (42.6%); the second reading is right in 21, neither in 14 |
+
+So the rule is this. Where the second reading gives another figure, the first is wrong more often than right. Any value read from such a figure carries a doubt naming both readings ("The two OCR readings of page 2 differ on this figure: ..."), and a value read only from such a figure goes to a person. The doubt counts only the disputed figure inside the reading's place on the page. It is not raised when the two readings give the same figure elsewhere on the page, or when the value is worked out in the document from other figures.
+
+Agreement raises no confidence. 114 of the 154 wrong figures were read the same way by both modes, mostly a rupee sign read as a digit in both. A figure the second reading did not read, or read only in part, is not doubted (30 of 35 right).
+
+The rule finds 35 of the 154 wrong figures, at the price of 26 right figures doubted.
+
+A first version doubted every figure the second reading gave in any other form. On the 13 cases it put doubts on 27 readings, 23 of them right ("₹259" against "3259").
+
+- *On the cases.* All 13 cases were parsed again: 52 documents, 187 pages read by the in-app OCR, 179 of them with figures and compared. 4 readings were doubted. Two were misreadings: the market capitalisation in one of Mahanadi Coalfields' advertisements (the value in use comes from the other sources), and Tonbo's offer size in its Hindi edition (₹8,084.83 million for 8,094.83, already set aside as a misread by the cross-check of the editions). In the other two the first reading was right and the second wrong. No value in use was doubted, and the scores did not move: Tonbo 102 of 102, the twelve held-out IPOs 853 of 858, none wrong while presented as reliable.
+- *The anchor tables.* An anchor letter's rows must agree through the allocation price and add up to the total. When the first reading's rows do not, the table is now tried again with the second reading's figure in each disputed place. It is taken only if every row then agrees and the rows add up. A made-up letter shows it working (`tests/anchorChecked.test.ts`). On the three letters whose investor count is still missing it adds nothing. On one, an investor's row and the total line are garbled in both readings. On the other two, neither reading gives enough rows. Cloud OCR reads all three (section 12).
+- *Time.* The second reading takes about as long as the first: 216 seconds against 252 for the 26 pages, so OCR time per scanned page with figures nearly doubles. The command line, and so every score in this document, reads twice. The browser does so only when *Read scanned pages twice* is ticked on the New case screen. It is off by default, since the reference case's 27 scanned pages would take several minutes longer.
+
+**Sharper renders of low-resolution advertisements (15 December).** Six advertisements were scanned at a low resolution: A J Packaging's three, Atomberg's Jansatta page, and FIBE's Jansatta and Loksatta pages. On them, the in-app reading read 435 of 678 hand-listed figures (64.2%) at 2,600 pixels wide. At 3,600 pixels it read 436, and at 5,200 pixels 444 (65.5%), in about 3.4 times the OCR time. The gain was not even: Atomberg's Jansatta page fell from 41 to 27 figures at 5,200. The sparse reading read fewer at both sizes (495 at 2,600, 486 and 485). So the render width was not changed. Binarisation had already read fewer figures (section 12).
+
+**Still to do (WP8 step 3).** A language model's reading of the image of an anchor table or an advertisement table. A figure from it would be taken only if it matches an OCR reading, or if it passes the arithmetic: the rows add up to the total, the row count equals the investor count, or the offer size is shares times price. It is not built yet. Until it is, the three investor counts on scanned anchor tables are read only with cloud OCR.
+
 ## 12. Methods taken from published research
 
 On 13 December 2026 the question was whether published work on OCR, document structure and page retrieval could raise the accuracy of the whole pipeline. The method had three steps. Each idea was first measured on the ten cases already in the repository. The ideas that helped were frozen in one commit (`fb68133`) before any new IPO was opened. Then the engine as it stood before (`767f3de`) and the frozen engine both read round F's three IPOs once (section 8).
@@ -304,7 +334,7 @@ On 13 December 2026 the question was whether published work on OCR, document str
 **Tried and left out.** Each was measured on the same hand-listed figures (241 on the six tuning pages, 762 on round E's ten pages).
 
 - Binarisation before OCR (Sauvola and adaptive thresholds): 192 and 494 figures, against 222 and 520 without it.
-- Larger page renders (the idea behind super-resolution for OCR, Lat and Jawahar 2018), at 3,600 and 4,800 pixels wide: fewer figures read than at 2,600.
+- Larger page renders (the idea behind super-resolution for OCR, Lat and Jawahar 2018), at 3,600 and 4,800 pixels wide: fewer figures read than at 2,600. On the six low-resolution advertisements alone (15 December, section 11), 5,200 pixels read 444 of 678 figures against 435, for 3.4 times the OCR time, and fewer on one page.
 - The English and Hindi models together in one pass: 518 of 762, no gain. The Hindi model alone: 152 of 762.
 - Voting over several page segmentation modes for the whole page: about one point more, for two to three times the OCR time.
 - Sparse-text mode for whole pages. It read the most figures (840 of 1,003 with the rupee rule), but it breaks sentences into pieces, and the nine held-out IPOs fell from 654 to 645 of 657 values, with one amount wrong and three new disagreements. More figures read on a page is not more values right in the note, so the mode is used only for the second reading of rupee amounts.

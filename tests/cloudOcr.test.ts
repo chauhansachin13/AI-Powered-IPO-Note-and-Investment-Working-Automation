@@ -156,8 +156,9 @@ function fakePlatform(opts: { cloud?: 'ok' | 'fails' | 'absent' }) {
       }),
     },
     renderPage: async () => ({ image: new Uint8Array(4), width: 1000, height: 1400 }),
-    ocr: async () => {
-      seen.local++;
+    // a page read by the OCR in the application; its second reading in sparse-text mode (ocr/agree.ts) is not counted
+    ocr: async (_image: unknown, _lang: string, o?: { layout?: string }) => {
+      if (!o?.layout) seen.local++;
       return pageOf('local', ['PRICE', 'BAND', '3105', 'TO', '3111']);
     },
   };

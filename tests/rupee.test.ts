@@ -193,7 +193,8 @@ describe('rupee sign: the second reading in the page loader', () => {
   it('reads the candidate lines again with the Hindi model, as sparse text, and corrects the page', async () => {
     const calls = fakePlatform({});
     const d = await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
-    expect(calls).toEqual([{ lang: 'eng', masked: false }, { lang: RUPEE_SECOND_READING_LANG, masked: true, layout: 'sparse' }]);
+    // the page's second reading in sparse text (ocr/agree.ts), then the candidate lines read again for rupee signs
+    expect(calls).toEqual([{ lang: 'eng', masked: false }, { lang: 'eng', masked: false, layout: 'sparse' }, { lang: RUPEE_SECOND_READING_LANG, masked: true, layout: 'sparse' }]);
     expect(OCR_SPARSE_SEG_MODE).toBe('11');
     expect(d.pages[0].text).toContain('₹105');
     expect(d.pages[0].text).toContain('₹111');
@@ -204,11 +205,11 @@ describe('rupee sign: the second reading in the page loader', () => {
   it('makes no second reading when the page has no candidate', async () => {
     let calls = fakePlatform({ engText: ['Bid', 'Lot', '120', 'shares'] });
     await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
-    expect(calls).toEqual([{ lang: 'eng', masked: false }]);
+    expect(calls).toEqual([{ lang: 'eng', masked: false }, { lang: 'eng', masked: false, layout: 'sparse' }]);
     // amounts the English model was sure of are not candidates
     calls = fakePlatform({ first: 99 });
     const d = await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
-    expect(calls).toEqual([{ lang: 'eng', masked: false }]);
+    expect(calls).toEqual([{ lang: 'eng', masked: false }, { lang: 'eng', masked: false, layout: 'sparse' }]);
     expect(d.pages[0].text).toContain('3105');
   });
 
@@ -218,7 +219,7 @@ describe('rupee sign: the second reading in the page loader', () => {
     expect(calls.map((c) => c.lang)).toEqual(['kan+eng']);
     calls = fakePlatform({ keepRegions: false });
     const d = await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
-    expect(calls.map((c) => c.lang)).toEqual(['eng']);
+    expect(calls.map((c) => c.lang)).toEqual(['eng', 'eng']);
     expect(d.pages[0].text).toContain('3105');
   });
 

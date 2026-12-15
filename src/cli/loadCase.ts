@@ -104,11 +104,14 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   // a cached page read from its text layer that would now be read by OCR (the test for a usable text
   // layer has changed since it was cached): the document is parsed again. A page whose OCR failed is
   // left as cached.
+  // A page read by the OCR in the application before pages were read twice (WP8; it has no
+  // ocrReadings) is parsed again too; documents with no such page keep their cached parse.
   const stale =
     !!c &&
     lang !== 'none' &&
     doc.mediaType === 'application/pdf' &&
-    (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`)));
+    ((c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`))) ||
+      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)));
   if (c && !stale) {
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again

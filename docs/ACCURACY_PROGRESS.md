@@ -16,11 +16,11 @@ Cost limit for live language model runs: **US$15 a run**. A live run needs `ANTH
 | WP5 | A complete IC note on any IPO | done (14 Dec) | Lowest case 94.4% of note sections by the gate's count, which counts the industry proposal before a person confirms it (one click); without it four cases are at 88.9%, all for want of a printed credit rating or outlook. The findings of three independent reviews are fixed. Section "WP5" below |
 | WP6 | A policy reader for a policy we did not write | done (14 Dec, `fff3103`), item 5 waiting for people | Items 1 to 4 built and tested on made-up policies; the folder for policy variants and its runner are ready, but no variant exists yet (people write them). Two independent reviews: 8 and 9 findings, all fixed with tests that fail on the old code. Section "WP6" below |
 | WP7 | A review queue cleared in 15 minutes | done (15 Dec) | One screen with every decision a person must make on a case, beside its page, with keys, one reason for all checked AI suggestions and never a conflict in bulk; a scripted run through it on Tonbo records every decision on a verified chain. Two independent reviews (11 problems and 4 test gaps, then 4 more problems, a nit and test gaps), all fixed with tests that fail on the old code. The 15 minutes is not measured with an analyst yet (WP11). Section "WP7" below |
-| WP8 | Read scanned pages twice | todo | Measured on 13 Dec (section 12 of EVALUATION.md, to be written): sparse mode for whole pages lowers the held-out score, binarisation and larger renders read fewer figures; a second reading of rupee amounts and optional cloud OCR are in place |
+| WP8 | Read scanned pages twice | steps 1, 2 and 4 done (15 Dec); step 3 next | Every page read by the in-app OCR is read again in sparse mode and the figures compared by position: a value from a figure the second reading gives as another figure carries a doubt (the first reading is wrong in 35 of 61 such places), agreement raises nothing; anchor tables are tried with the second figures. Larger renders of low-resolution advertisements: +9 of 678 figures for 3.4 times the time, not kept. Scores unchanged. Step 3, a model reading of table images accepted by arithmetic, is not built. Section "WP8" below |
 | WP9 | New first-run rounds | waiting for people | Round F (three Mainboard IPOs of 13 Dec) was run on a frozen engine: first run 166/201, after fixes 200/201. Its answer keys were written by one reader and not checked by a second. People still choose and key the next round. The checklist for rounds G and H (`docs/accuracy-kit/NEW_ROUND_CHECKLIST.md`, kept on this machine) and `scripts/gold-template.ts` are ready (14 Dec): the script writes an empty answer key into `data/gold-drafts/` (kept out of git) and checks a filled one; it refuses any path into `data/gold/` |
 | WP10 | The bank's data package | waiting for people | `data/package/` does not exist |
 | WP11 | Measured time saving | todo | Needs people for the timed trial |
-| WP12 | Compare versions | todo | |
+| WP12 | Compare versions | done (15 Dec) | Any two versions of a case side by side on the Audit screen: values and calculations that differ with who changed them and why, case-wide actions, note sections, the policy outcome; masked by role, and written into the audit export on request. Section "WP12" below |
 | WP13 | Ready for the live test | todo | |
 
 ## Baseline (13 Dec 2026, commit `abcef5a` plus the kit)
@@ -204,6 +204,7 @@ Not done here, and why:
 
 ## Log
 
+
 - **13 Dec 2026.** WP0. Kit copied in; rules, Stop hook and the `data/package/` ignore entry set up; the gate ran without any change to its parsing and passed on the first run; baseline recorded. Nothing failed before any code change.
 - **13 Dec 2026.** WP1 done. Bookmarks read from the file (`readOutline`), one chapter map from the contents list, bookmarks and page headings with the route kept on each chapter, a fallback for a reader whose chapter is not in the map (heading in the body, else the whole document, confidence capped at 0.6), a "Section not found" exception, Document health on Overview and in the holdout report, more wordings of chapter titles accepted, and a reader fault on capitalisation statements fixed. A second reader reviewed the diff: no blocker, six things to fix, all fixed with tests before the commit (listed under "WP1" above). Gate passed with 380 tests; baseline updated with `--update-baseline` (matangi and maxwell improved, nothing lower).
 - **14 Dec 2026.** WP2 done. The summary-table reader (`summaryTables.ts`), the abridged prospectus read for the first time, second readings from the accounting ratios and the shareholding pattern, agreement between the prospectus and the abridged prospectus as internal consistency, the fallback test (`VERIIPO_STATEMENTS=off`, holdout report only). The independent review found two blockers and seven smaller faults; all fixed with tests. Gate passes with one deliberate lower figure, recorded with its reason: Matangi 74 of 75 (the abridged prospectus prints another net asset value per share than the prospectus, so the field is a disagreement for a person).
@@ -251,6 +252,12 @@ Not done here, and why:
     - Not measured: whether the 32,000 and 16,000 output limits of gap filling with several values and of image readings are enough (a reply cut off is marked, not retried); how many large bodies at once the free plan's memory takes.
   - Azure only, at the owner's request: Netlify is no longer used. The connection answers only the two Azure sites (the App Service, now the main address, and the Static Web App), and the README names them. The Netlify copy keeps the build of earlier that day and is not updated; its AI steps do not work, as they call the old connection in East Asia.
   - Layout: the Documents table fits the page with no sideways scrolling. Type is shown with version, and class with rank, and the text wraps; source keys stay whole (S10 no longer breaks into S1 and 0) and the class chips fit their column. A "Hide menu" button folds the case menu to a strip of step numbers with their counts, remembered in the browser and named in full for screen readers. The IC note's prospectus tables wrap their headings: the litigation table needed 2,013 pixels and now fits. The page viewer fits inside its frame. Checked in the browser on all ten case screens at 1470 and 1280 pixels wide, with the menu shown: nothing scrolls sideways; the Documents table also with the menu folded. Gate passes, numbers unchanged (holdout 853 of 858, 0 wrong); 946 tests in 38 files after the third review.
+- **15 Dec 2026.** WP8 steps 1, 2 and 4 and WP12 built.
+  - Every scanned page is read twice and a figure the two readings give differently carries a doubt.
+  - Larger renders of low-resolution pages were measured and not kept.
+  - Any two versions of a case can be compared on the Audit screen and in the audit export.
+  - Scores are unchanged: Tonbo 102/102, held-out 853/858, 0 wrong while reliable.
+  - WP8 step 3 (a model reading of table images) is next.
 
 ## WP3: fill the gaps with checked AI readings (14 Dec 2026)
 
@@ -442,6 +449,56 @@ The bank's policy for the finale may not be the sample policy. Every policy belo
 **Reviews.** The first independent review found 8 problems: limits read from the wrong clause (a definition, the issue size before the market capitalisation, an item read for its lead-in's subject, a deadline in days, a promoter pledge, "below 6%" in a condition), "not in this policy" decided by a word list without checking the pages were read, "(i)" after "(h) Limits:" misnumbered, a threshold typed on the Fields screen without its clause settling a check, the confirm reason filled in for the person, the holding wording decided twice, wording shaped to the sample policy, and running heads that could swallow a wrapped amount. The second review of the fixes found 9 more: a figure given to the wrong subject when its subject follows it, a minimum public holding read as the bank's holding, "not in this policy" said for age wordings outside the word list ("the MIS", "the books as on a date"), the set-aside change reaching offer documents, deadlines still read as ages, limits lost when another part of the clause names promoters or explains itself with "which means", an amount in words split at "Rs.", "(i)" read under "(h)" when "(j)" follows, and a "not in this policy" record possible without typing the pages. All 17 are fixed with tests that fail on the old code (16 tests for the first review, 11 for the second).
 
 **Known limits.** The reader is tested on made-up policies written in many wordings, not on a second real policy; that is what item 5's variants are for. A limit it cannot read goes to a person (the check waits), and a policy that states two values sends both to a person.
+
+## WP8: every scanned page read twice (15 Dec 2026)
+
+**What it does.** A page the in-app OCR reads with English data is read a second time in sparse-text mode (Tesseract mode 11), and the two readings are compared word by word by position (`src/engine/ocr/agree.ts`, `src/engine/pdf/load.ts`). The text the readers work on is still the first reading. The page keeps the figures the two read differently, with their place on the page (`ocrReadings`).
+
+A figure is classed as the same (separators or a rupee sign read otherwise), not read or read in part, or another figure. A value read from a figure of the last class carries a doubt naming both readings (`ocrReadingDoubts` in `extract/common.ts`, rule `ocr-readings-differ`). When it is the only reading of the value, it goes to a person.
+
+An anchor table whose rows do not add up with the first reading's figures is tried again with the second reading's figures in the disputed places (`anchor.ts`). It is taken only if every row then agrees through the price and the rows add up to the total.
+
+The browser reads twice only when *Read scanned pages twice* is ticked on New case (off by default: it nearly doubles the OCR time). The command line always does, and a cached page without the comparison is parsed again.
+
+**Measured** (EVALUATION.md section 11; `scripts/ocr-bench.ts --agree` on the 1,754 hand-listed figures of 26 scanned pages; scored on the 1,336 figures with separators, decimals or %):
+
+| What the second reading gives | Figures | First reading right |
+|---|---|---|
+| The same figure | 1,240 | 1,126 (90.8%) |
+| Nothing, or part of the figure | 35 | 30 (85.7%) |
+| Another figure | 61 | 26 (42.6%) |
+
+- On the 13 cases: 179 pages compared and 4 readings doubted, 2 of them misreadings. No value in use was doubted. Tonbo is 102/102 and the held-out IPOs 853/858, both unchanged.
+- The three missing anchor investor counts stay missing. One letter has an investor's row and its total line garbled in both readings; on the other two, neither reading gives enough rows.
+- Time: the second reading takes about as long as the first (216 s against 252 s on the 26 pages).
+
+**Step 2, larger renders of low-resolution pages.** On the six low-resolution advertisements (678 figures) the in-app reading read 435 figures at 2,600 pixels, 436 at 3,600 and 444 at 5,200. The 5,200 render took 3.4 times the time, and one page fell from 41 to 27. Not kept.
+
+**Not built: step 3**, a language model's reading of anchor and advertisement table images, accepted only by an OCR match or by arithmetic. It needs a new image prompt and a relay deploy, and its live measurement needs a key. Until then those counts are read only with cloud OCR.
+
+**Tests.** `tests/ocrAgree.test.ts` (13: the comparison, the three classes, the loader reading twice, failure, the option off, the doubt and where it is not raised, the place on the page, the flag), and 2 in `tests/anchorChecked.test.ts`. The first fails on the code before it.
+
+## WP12: compare two versions of a case (15 Dec 2026)
+
+**What a person sees.** On the Audit screen, *Compare versions*: choose two version numbers and press Compare. The case is computed again at both versions from the event log (`runCase` over the events up to each), and `compareVersions` (`src/engine/review/compare.ts`) lists:
+- the values and calculations that differ, with their status before and after, and the actions on that value between the two versions (who, role, when, reason);
+- the case-wide actions between them (documents added or removed, snapshots approved or rejected, parameters changed, AI readings recorded, exposure confirmed) for a change that no action on the value explains;
+- the note sections whose approval differs, with the action that changed it;
+- the note status in each version;
+- the indicative policy outcome in each, with the rules whose status changed.
+
+**Masking.** The comparison is masked for the reader's role, as the audit export is (`maskComparison`). Restricted values and confidential policy text show as masked to the business viewer, and so does the reason of an action on them.
+
+**Export.** *Audit export with this comparison* writes it into the audit export (`versionComparison`, file name `..._compare_v<from>_v<to>.json`).
+
+**Checked** on Tonbo in the browser: from version 1 to 21, it shows 2 values, 0 calculations and 0 sections changed, each value with its actions or the case-wide actions; as the business viewer, the exposure values and the policy outcome are masked. `tests/compareVersions.test.ts` (4 tests) covers:
+- a value corrected by the reviewer, with who and why;
+- a section approved;
+- a parameter change that moves calculations and the policy outcome;
+- a version compared with itself;
+- the wrong order;
+- masking;
+- the export with and without the comparison.
 
 ## WP7: a review queue the analyst clears in 15 minutes (15 Dec 2026)
 

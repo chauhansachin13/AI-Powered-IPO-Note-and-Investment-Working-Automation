@@ -1,0 +1,26 @@
+data/sources/foodlink/nse_anchor_foodlink/ANCHOR_FOODLINK/Anchor Intimation Letter.pdf|1|round-d/foodlink-anchor-p1.json
+data/sources/foodlink/nse_ratios_foodlink/RATIOS_FOODLINK/FOODLINK Price Band ad.pdf|1|round-d/foodlink-ad-p1.json
+data/sources/watrana/nse_anchor_watrana/ANCHOR_WATRANA/Company Letter - Watrana.pdf|1|round-d/watrana-anchor-p1.json
+data/sources/watrana/nse_anchor_watrana/ANCHOR_WATRANA/Company Letter - Watrana.pdf|2|round-d/watrana-anchor-p2.json
+data/sources/mahacoal/nse_ratios_mahacoal/RATIOS_MAHACOAL/FINANCIAL EXPRESS-MUMBAI-ENGLISH-MAHANADI COALFIELDS LTD-PRICE BAND AD.pdf|1|round-d/mahacoal-fe-p1.json
+data/sources/crystal/nse_anchor_crystalcp/ANCHOR_CRYSTALCP/CCPL Anchor Intimation letter.pdf|1|round-d/crystal-anchor-p1.json
+data/sources/matangi/nse_anchor_matangi/ANCHOR_MATANGI/Anchor Letter - Exchange.pdf|1|round-e/matangi-anchor-p1.json
+data/sources/ajpack/nse_anchor_ajpack/ANCHOR_AJPACK/Company_ANCHOR.pdf|1|round-e/ajpack-anchor-p1.json
+data/sources/ajpack/nse_anchor_ajpack/ANCHOR_AJPACK/Company_ANCHOR.pdf|2|round-e/ajpack-anchor-p2.json
+data/sources/swara/nse_ratios_swara/RATIOS_SWARA/Swara Baby PB ad FE .pdf|1|round-e/swara-fe-p1.json
+data/sources/swara/nse_ratios_swara/RATIOS_SWARA/Swara Baby PB ad Naidunia.pdf|1|round-e/swara-fe-p1.json
+data/sources/matangi/nse_ratios_matangi/RATIOS_MATANGI/Matangi_Price band AD.pdf|1|round-e/matangi-ad-p1.json
+data/sources/matangi/nse_ratios_matangi/RATIOS_MATANGI/Delhi-20261123_4 hindi.pdf|1|round-e/matangi-ad-p1.json
+data/sources/ajpack/nse_ratios_ajpack/RATIOS_AJPACK/Financial Express.pdf|1|round-e/ajpack-ad-p1.json
+data/sources/ajpack/nse_ratios_ajpack/RATIOS_AJPACK/Jansatta.pdf|1|round-e/ajpack-ad-p1.json
+data/sources/ajpack/nse_ratios_ajpack/RATIOS_AJPACK/Mana Telangana.pdf|1|round-e/ajpack-ad-p1.json
+data/sources/lalbaba/nse_ratios_lalbaba/RATIOS_LALBABA/FINANCIAL EXPRESS-MUMBAI-ENGLISH-LALBABA ENGINEERING LTD-PRICE BAND AD.pdf|1|round-f/lalbaba-ad-p1.json
+data/sources/lalbaba/nse_ratios_lalbaba/RATIOS_LALBABA/JANSATTA-DELHI-HINDI-LALBABA ENGINEERING LTD-PRICE BAND AD.pdf|1|round-f/lalbaba-ad-p1.json
+data/sources/lalbaba/nse_ratios_lalbaba/RATIOS_LALBABA/DAINIK STATESMAN-KOLKATA-BENGALI-LALBABA ENGINEERING LTD-PRICE BAND AD.pdf|1|round-f/lalbaba-ad-p1.json
+data/sources/lalbaba/nse_anchor_lalbaba/ANCHOR_LALBABA/Lalbaba- Anchor Allocation Intimation.pdf|1|round-f/lalbaba-anchor-p1.json
+data/sources/lalbaba/nse_anchor_lalbaba/ANCHOR_LALBABA/Lalbaba- Anchor Allocation Intimation.pdf|3|round-f/lalbaba-anchor-p3.json
+data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg PB ad FE .pdf|1|round-f/atomberg-ad-p1.json
+data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg stata d Jansatta .pdf|1|round-f/atomberg-ad-p1.json
+data/sources/atomberg/nse_ratios_atomberg/RATIOS_ATOMBERG/Atomberg stat ad Navshakti.pdf|1|round-f/atomberg-ad-p1.json
+data/sources/fibe/nse_ratios_fibe/RATIOS_FIBE/Social Worth Technologies Limited_Jansatta .pdf|1|round-f/fibe-ad-p1.json
+data/sources/fibe/nse_ratios_fibe/RATIOS_FIBE/Social Worth Technologies Limited_Loksatta.pdf|1|round-f/fibe-ad-p1.json

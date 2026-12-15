@@ -19,6 +19,7 @@ import { fieldDef, fieldId } from '../catalog/fields';
 import { cleanProse, truncate } from '../util/text';
 import { MoneyScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { CONTENTS_PAGE, HEADING_LINES } from '../pdf/sections';
+import { comparedFigure, figureOf } from '../ocr/agree';
 import { chapterMatches, standardChapter } from '../pdf/standardChapters';
 
 export interface ExtractContext {
@@ -111,6 +112,47 @@ export function doubt(rule: PlausibilityRule, text: string): Doubt {
   return { rule, text };
 }
 
+/** The scales a figure on a page may be converted by into a value (rupees from crore, lakh or million; a per cent as a fraction). */
+const SCALES = [1, 0.01, 100, 1e3, 1e5, 1e6, 1e7, 1e9];
+
+/** Whether a printed figure can give this value at one of the scales a reader converts by. */
+function figureGives(figure: string, value: number): boolean {
+  const n = Number(figure.replace(/,/g, '').replace(/%$/, ''));
+  if (!Number.isFinite(n)) return false;
+  return SCALES.some((s) => Math.abs(n * s - value) <= 1e-9 * Math.max(1, Math.abs(value)));
+}
+
+const boxesMeet = (a: BBox, b: BBox) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
+
+/**
+ * Doubts on a number read from a scanned page that the OCR in the application read twice
+ * (ocr/agree.ts): one for each figure of the reading's text that gives the value and that the
+ * second reading gives as another figure (comparedFigure: not the same figure with the rupee sign
+ * or the separators read otherwise, and not a part of it), naming both, so a person sees both
+ * before the value is used. Where the second reading read nothing or only part of the figure there
+ * is no doubt: the first reading is mostly right there (EVALUATION.md section 11). When the
+ * reading has its place on the page, only a disputed figure inside it counts; without one, a figure
+ * the two readings give the same elsewhere on the page is not doubted. A value worked out from
+ * other readings is not doubted here (they carry their own doubts).
+ */
+export function ocrReadingDoubts(page: ParsedPage | null | undefined, raw: string, value: FieldValue, method: ExtractionMethod, bbox?: BBox | null): Doubt[] {
+  const r = page?.source === 'ocr' ? page.ocrReadings : null;
+  if (!page || !r?.differ.length || typeof value !== 'number' || method === 'derived-in-source') return [];
+  const inRaw = new Set(raw.split(/\s+/).filter((t) => /\d/.test(t)).map(figureOf));
+  // figures the two readings give alike: as stored, and those whose second reading has the rupee
+  // sign read otherwise or different group separators (comparedFigure)
+  const agreed = new Set([...r.agreed, ...r.differ.filter((d) => comparedFigure(d.first, d.second) === 'same').map((d) => figureOf(d.first))]);
+  const out: Doubt[] = [];
+  for (const d of r.differ) {
+    const f = figureOf(d.first);
+    if (comparedFigure(d.first, d.second) !== 'differ' || !f || !inRaw.has(f) || !figureGives(f, value)) continue;
+    if (bbox && d.box ? !boxesMeet(bbox, d.box) : agreed.has(f)) continue;
+    const text = `The two OCR readings of page ${page.pageNo} differ on this figure: "${d.first}" and "${d.second}". Check it on the page image`;
+    if (!out.some((x) => x.text === text)) out.push(doubt('ocr-readings-differ', text));
+  }
+  return out;
+}
+
 /** The doubts of several readings and sources, each text once. */
 export function mergeDoubts(...lists: (readonly Doubt[] | null | undefined)[]): Doubt[] {
   const out: Doubt[] = [];
@@ -158,7 +200,7 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
   if (o.reader) c.reader = o.reader;
   if (typeof o.atFloor === 'number' && Number.isFinite(o.atFloor)) c.atFloor = o.atFloor;
   // a value worked out from doubted readings is no surer than they are
-  const doubts = mergeDoubts(o.doubts, ...(o.basedOn ?? []).map((b) => (b && 'fieldKey' in b ? b.doubts : null)));
+  const doubts = mergeDoubts(o.doubts, ocrReadingDoubts(o.page, o.raw, value, o.method, o.bbox), ...(o.basedOn ?? []).map((b) => (b && 'fieldKey' in b ? b.doubts : null)));
   if (doubts.length) c.doubts = doubts;
   ctx.out.push(c);
   return c;
