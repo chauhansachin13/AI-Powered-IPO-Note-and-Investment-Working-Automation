@@ -14,12 +14,14 @@
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AiReading, FieldRecord } from '../../engine/types';
 import { AiError } from '../../engine/ai/claude';
-import { type FillProgress, acceptanceEvents, costUsd, estimateTokens, fieldsToAsk, fillGaps, gapFields, hasCheckedReading, planRequests, readingsEvent } from '../../engine/ai/fill';
+import { type FillProgress, acceptanceEvents, costUsd, estimateTokens, fieldsToAsk, gapFields, hasCheckedReading, planRequests, readingsEvent } from '../../engine/ai/fill';
+import { fillWithTable, planAnchorTable } from '../../engine/ai/anchorTable';
 import { periodLabel } from '../../engine/catalog/periods';
 import { citeLabel } from '../../engine/output/noteModel';
 import { Chip, Cite, Row, showValue, useKeys } from '../ui';
 import { useWs } from '../workspace';
 import { loadCorpus } from './corpus';
+import { browserPageImages } from './pageImages';
 import { aiCall, aiReady, modelName, outputTokensFor, useAiPrefs } from './settings';
 import { AiConnectionModal } from './ui';
 import { type Unsaved, recordRun, runGate, runSummary } from './runRecord';
@@ -79,7 +81,9 @@ export function FillGapsProvider({ children }: { children: ReactNode }) {
         const w = latest.current;
         const by = w.user;
         const corpus = await loadCorpus(w.data, w.latest.docs, w.latest.state.excludedDocIds);
-        const run = await fillGaps(corpus, w.latest, aiCall(prefs), {
+        // the anchor table of a scanned letter is copied from its page images when the count is still missing
+        const run = await fillWithTable(corpus, w.latest, aiCall(prefs), {
+          pageImages: browserPageImages(w.fileUrl),
           // a value whose checked reading still waits for a person is not asked again
           fields: fieldsToAsk(w.latest),
           parallel: o.parallel,
@@ -149,7 +153,7 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
   const [limit, setLimit] = useState('5');
   const [parallel, setParallel] = useState('4');
   const [setup, setSetup] = useState(false);
-  const [plan, setPlan] = useState<{ requests: number; pages: number; usd: number | null } | null>(null);
+  const [plan, setPlan] = useState<{ requests: number; pages: number; usd: number | null; table: number } | null>(null);
   const [planning, setPlanning] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -173,9 +177,10 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
     setPlanning(true);
     try {
       const corpus = await loadCorpus(data, latest.docs, latest.state.excludedDocIds);
-      const first = planRequests(corpus, toAsk, latest.fields).requests;
+      const table = planAnchorTable(corpus, latest.fields, toAsk);
+      const first = [...planRequests(corpus, toAsk, latest.fields).requests, ...(table?.requests ?? [])];
       const est = price ? first.reduce((a, q) => a + (costUsd(estimateTokens(q), price) ?? 0), 0) : null;
-      setPlan({ requests: first.length, pages: first.reduce((a, q) => a + q.pages.length, 0), usd: est });
+      setPlan({ requests: first.length, pages: first.reduce((a, q) => a + (q.pages.length || q.hits.length), 0), usd: est, table: table?.pages.length ?? 0 });
     } catch {
       setPlan(null);
     } finally {
@@ -257,6 +262,8 @@ export function FillGapsPanel({ onOpen }: { onOpen: (fieldId: string) => void })
             <p className="small">
               Plan: {plan.requests} request{plan.requests === 1 ? '' : 's'} carrying {plan.pages} pages{plan.usd !== null ? `, about ${usd(plan.usd)} at list prices` : ''}. A value that is not found, or whose answer fails a check, is asked once more with the pages of its whole chapter, which can
               about double this.
+              {plan.table > 0 &&
+                ` The plan includes ${plan.table} page image${plan.table === 1 ? '' : 's'} of the scanned anchor letter, sent only if the search leaves the number of anchor investors unread: the model copies the allocation table, and the count is taken only if the rows add up.`}
             </p>
           )}
           {(fill.running || p) && (

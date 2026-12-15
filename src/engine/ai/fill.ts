@@ -77,10 +77,12 @@ export interface GapRequest {
   imageTokens?: number;
   /** the order its pages are kept in when they do not all fit in its task's limit (indices into pages; by default the order they come in) */
   keep?: number[];
+  /** the task, where it is not the one the fields and images give (taskOf) */
+  task?: SiteTask;
 }
 
 /** The task a request is sent as, for its limits (SITE_TASKS). */
-export const taskOf = (r: Pick<GapRequest, 'fields' | 'imageTokens'>): SiteTask => (r.imageTokens ? 'image' : r.fields.length === 1 ? 'find' : 'find-many');
+export const taskOf = (r: Pick<GapRequest, 'fields' | 'imageTokens' | 'task'>): SiteTask => r.task ?? (r.imageTokens ? 'image' : r.fields.length === 1 ? 'find' : 'find-many');
 
 /**
  * The request as it is sent: its pages trimmed to its task's limit on text (findRoom), in the order

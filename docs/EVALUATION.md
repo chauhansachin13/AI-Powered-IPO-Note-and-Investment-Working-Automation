@@ -318,7 +318,18 @@ A first version doubted every figure the second reading gave in any other form. 
 
 **Sharper renders of low-resolution advertisements (15 December).** Six advertisements were scanned at a low resolution: A J Packaging's three, Atomberg's Jansatta page, and FIBE's Jansatta and Loksatta pages. On them, the in-app reading read 435 of 678 hand-listed figures (64.2%) at 2,600 pixels wide. At 3,600 pixels it read 436, and at 5,200 pixels 444 (65.5%), in about 3.4 times the OCR time. The gain was not even: Atomberg's Jansatta page fell from 41 to 27 figures at 5,200. The sparse reading read fewer at both sizes (495 at 2,600, 486 and 485). So the render width was not changed. Binarisation had already read fewer figures (section 12).
 
-**Still to do (WP8 step 3).** A language model's reading of the image of an anchor table or an advertisement table. A figure from it would be taken only if it matches an OCR reading, or if it passes the arithmetic: the rows add up to the total, the row count equals the investor count, or the offer size is shares times price. It is not built yet. Until it is, the three investor counts on scanned anchor tables are read only with cloud OCR.
+**The anchor table copied by the model (WP8 step 3, 15 December).** When *Fill gaps with AI* leaves the number of anchor investors unread and the anchor letter is a scanned public document, each scanned page of the letter is sent as an image (one request a page, at most six pages). The model is asked only to copy the allocation table, row by row, as printed: serial number, name, shares, percentage and amount. It does no sum.
+
+The code then takes the table only if:
+- every row agrees by arithmetic: shares x the allocation price = the amount, or shares / the shares allocated = the percentage;
+- the rows add up exactly to the shares allocated, a value the engine read from the letter, and the copied total line gives the same;
+- where every row has a serial number, the numbers run 1, 2, 3 with no gap.
+
+The count is then the number of rows, counted by the code, and it waits for a person like any reading of *Fill gaps with AI*. A table printed twice is taken once. Two different tables that both add up are left to a person.
+
+It is tested with a stand-in model on a made-up letter (`tests/anchorTable.test.ts`, 12 tests). A row missing, repeated or misread, a serial number skipped, a total line that differs, a page that fails, the cost limit and a non-public letter all leave the count unsuggested.
+
+How well a live model copies these three letters is not measured yet: there is no key on this machine. The plan of that run (`npm run holdout -- --case crystal --case lalbaba --case watrana --ai --live --dry-run --ai-task gaps`) sends 3, 5 and 2 page images, inside an estimate of about US$10.51 for the three cases if every value were asked twice. Until it is run, those counts are read only with cloud OCR. Advertisement tables are not copied this way: no value of an advertisement is missing on the thirteen cases.
 
 ## 12. Methods taken from published research
 

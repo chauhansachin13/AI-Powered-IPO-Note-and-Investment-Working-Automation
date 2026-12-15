@@ -76,6 +76,8 @@ export const SITE_TASKS = {
   'find-many': { outputTokens: 32_000, inputChars: 650_000 },
   draft: { outputTokens: 32_000, inputChars: 200_000 },
   image: { outputTokens: 16_000, inputChars: 30_000 },
+  // the anchor allocation table of one scanned page, copied row by row (anchorTable.ts)
+  table: { outputTokens: 16_000, inputChars: 30_000 },
   'connection-test': { outputTokens: CONNECTION_TEST_TOKENS, inputChars: 200 },
 } as const;
 export type SiteTask = keyof typeof SITE_TASKS;

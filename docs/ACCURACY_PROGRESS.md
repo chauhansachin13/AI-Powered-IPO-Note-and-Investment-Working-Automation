@@ -16,7 +16,7 @@ Cost limit for live language model runs: **US$15 a run**. A live run needs `ANTH
 | WP5 | A complete IC note on any IPO | done (14 Dec) | Lowest case 94.4% of note sections by the gate's count, which counts the industry proposal before a person confirms it (one click); without it four cases are at 88.9%, all for want of a printed credit rating or outlook. The findings of three independent reviews are fixed. Section "WP5" below |
 | WP6 | A policy reader for a policy we did not write | done (14 Dec, `fff3103`), item 5 waiting for people | Items 1 to 4 built and tested on made-up policies; the folder for policy variants and its runner are ready, but no variant exists yet (people write them). Two independent reviews: 8 and 9 findings, all fixed with tests that fail on the old code. Section "WP6" below |
 | WP7 | A review queue cleared in 15 minutes | done (15 Dec) | One screen with every decision a person must make on a case, beside its page, with keys, one reason for all checked AI suggestions and never a conflict in bulk; a scripted run through it on Tonbo records every decision on a verified chain. Two independent reviews (11 problems and 4 test gaps, then 4 more problems, a nit and test gaps), all fixed with tests that fail on the old code. The 15 minutes is not measured with an analyst yet (WP11). Section "WP7" below |
-| WP8 | Read scanned pages twice | steps 1, 2 and 4 done (15 Dec); step 3 next | Every page read by the in-app OCR is read again in sparse mode and the figures compared by position: a value from a figure the second reading gives as another figure carries a doubt (the first reading is wrong in 35 of 61 such places), agreement raises nothing; anchor tables are tried with the second figures. Larger renders of low-resolution advertisements: +9 of 678 figures for 3.4 times the time, not kept. Scores unchanged. Step 3, a model reading of table images accepted by arithmetic, is not built. Section "WP8" below |
+| WP8 | Read scanned pages twice | done (15 Dec), the live measurement of step 3 pending (no key) | Every page read by the in-app OCR is read again in sparse mode and the figures compared by position: a value from a figure the second reading gives as another figure carries a doubt (the first reading is wrong in 35 of 61 such places); agreement raises nothing; anchor tables are tried with the second figures. Larger renders of low-resolution advertisements: +9 of 678 figures for 3.4 times the time, not kept. Step 3: a scanned anchor table copied by the model from the page images, taken only when every row agrees by arithmetic and the rows add up. Scores unchanged. Section "WP8" below |
 | WP9 | New first-run rounds | waiting for people | Round F (three Mainboard IPOs of 13 Dec) was run on a frozen engine: first run 166/201, after fixes 200/201. Its answer keys were written by one reader and not checked by a second. People still choose and key the next round. The checklist for rounds G and H (`docs/accuracy-kit/NEW_ROUND_CHECKLIST.md`, kept on this machine) and `scripts/gold-template.ts` are ready (14 Dec): the script writes an empty answer key into `data/gold-drafts/` (kept out of git) and checks a filled one; it refuses any path into `data/gold/` |
 | WP10 | The bank's data package | waiting for people | `data/package/` does not exist |
 | WP11 | Measured time saving | todo | Needs people for the timed trial |
@@ -257,7 +257,7 @@ Not done here, and why:
   - Larger renders of low-resolution pages were measured and not kept.
   - Any two versions of a case can be compared on the Audit screen and in the audit export.
   - Scores are unchanged: Tonbo 102/102, held-out 853/858, 0 wrong while reliable.
-  - WP8 step 3 (a model reading of table images) is next.
+  - WP8 step 3 built the same day: a scanned anchor table is copied by the model from the page images. It is taken only when it adds up, and its live measurement waits for a key.
 
 ## WP3: fill the gaps with checked AI readings (14 Dec 2026)
 
@@ -474,7 +474,22 @@ The browser reads twice only when *Read scanned pages twice* is ticked on New ca
 
 **Step 2, larger renders of low-resolution pages.** On the six low-resolution advertisements (678 figures) the in-app reading read 435 figures at 2,600 pixels, 436 at 3,600 and 444 at 5,200. The 5,200 render took 3.4 times the time, and one page fell from 41 to 27. Not kept.
 
-**Not built: step 3**, a language model's reading of anchor and advertisement table images, accepted only by an OCR match or by arithmetic. It needs a new image prompt and a relay deploy, and its live measurement needs a key. Until then those counts are read only with cloud OCR.
+**Step 3, the anchor table copied by the model** (`src/engine/ai/anchorTable.ts`).
+
+When it runs: *Fill gaps with AI* leaves the number of anchor investors unread, and the letter is a scanned public document. The allocation price and the shares allocated must be values in use.
+
+What is sent: each scanned page of the letter, as an image. That is one request per page, at most six pages, under the new site task `table` with its own system prompt (relay prompt list written again).
+
+The model copies the rows as printed. The code takes the table only if:
+- every row agrees by arithmetic (shares x price = amount, or shares / total = percentage);
+- the rows add up exactly to the shares allocated, and a copied total line gives the same;
+- the serial numbers run 1, 2, 3 with no gap.
+
+The count is the number of rows, counted by the code, and is offered for a person to accept. Every such outcome is tested on a made-up letter (`tests/anchorTable.test.ts`, 12 tests).
+
+On the command line it runs only with `--live` (the stand-in reads no pixels). The dry-run plan for Crystal, Lalbaba and Watrana sends 3, 5 and 2 page images, within about US$10.51 for the three cases. The live measurement waits for a key.
+
+Advertisement tables are not copied this way: no advertisement value is missing on the 13 cases.
 
 **Tests.** `tests/ocrAgree.test.ts` (13: the comparison, the three classes, the loader reading twice, failure, the option off, the doubt and where it is not raised, the place on the page, the flag), and 2 in `tests/anchorChecked.test.ts`. The first fails on the code before it.
 

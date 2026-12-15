@@ -39,7 +39,8 @@ import { type CaseResult, runCase } from '../engine/pipeline';
 import { DEMO_USERS, makeEvent } from '../engine/review/events';
 import { AI_DEFAULTS, type AiCall, type AiEffort, callClaude, modelName } from '../engine/ai/claude';
 import { buildCorpus, buildPagesFile, type CorpusPage } from '../engine/ai/corpus';
-import { PRICES, type FillRun, type GapRequest, acceptanceEvents, costUsd, estimateTokens, fillGaps, gapFields, hasCheckedReading, planRequests, planRetry, readingsEvent } from '../engine/ai/fill';
+import { PRICES, type FillRun, type GapRequest, acceptanceEvents, costUsd, estimateTokens, gapFields, hasCheckedReading, planRequests, planRetry, readingsEvent } from '../engine/ai/fill';
+import { fillWithTable, planAnchorTable } from '../engine/ai/anchorTable';
 import { CaseCorpus, findItem, findPrompt } from '../engine/ai/tasks';
 import { datesIn } from '../engine/ai/text';
 import { citeLabel, sourceKeys } from '../engine/output/noteModel';
@@ -291,9 +292,12 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** The estimate of a plan: its first requests, and on top of them the retry of every field (every value asked twice). */
 function estimate(corpus: CaseCorpus, r: CaseResult, gaps: FieldRecord[], price: [number, number] | null): { first: GapRequest[]; firstUsd: number | null; mostUsd: number | null } {
-  const first = planRequests(corpus, gaps, r.fields).requests;
+  // the page images of a scanned anchor letter, sent when the search leaves its count unread (live runs only)
+  const table = planAnchorTable(corpus, r.fields, gaps)?.requests ?? [];
+  const text = planRequests(corpus, gaps, r.fields).requests;
+  const first = [...text, ...table];
   const sent = new Map<string, CorpusPage[]>();
-  for (const q of first) for (const f of q.fields) sent.set(f.id, q.pages);
+  for (const q of text) for (const f of q.fields) sent.set(f.id, q.pages);
   const retry = planRetry(corpus, gaps, r.fields, sent);
   const sum = (qs: GapRequest[]) => qs.reduce((a, q) => a + (costUsd(estimateTokens(q), price) ?? 0), 0);
   return { first, firstUsd: price ? sum(first) : null, mostUsd: price ? sum(first) + sum(retry) : null };
@@ -311,7 +315,9 @@ export function caseCorpus(built: BuiltCase, r: CaseResult): CaseCorpus {
 
 /** The plan of a case in words: its first requests and their pages, and the estimated cost. */
 function planText(est: ReturnType<typeof estimate>, model: string): string {
-  return `Planned: ${est.first.length} first ${plural(est.first.length, 'request', 'requests')} carrying ${est.first.reduce((a, q) => a + q.pages.length, 0)} pages. Estimated cost on ${modelName(model)} at list prices: about ${usd(est.firstUsd)} for the first requests, about ${usd(est.mostUsd)} if every value were asked again.`;
+  const images = est.first.filter((q) => q.task === 'table').length;
+  const table = images ? `, and ${images} ${plural(images, 'page image', 'page images')} of the scanned anchor letter, each in a request of its own, sent only if the search leaves the number of anchor investors unread` : '';
+  return `Planned: ${est.first.length} first ${plural(est.first.length, 'request', 'requests')} carrying ${est.first.reduce((a, q) => a + q.pages.length, 0)} pages${table}. Estimated cost on ${modelName(model)} at list prices: about ${usd(est.firstUsd)} for the first requests, about ${usd(est.mostUsd)} if every value were asked again.`;
 }
 
 export interface AiPlan {
@@ -457,7 +463,9 @@ export async function scoreAi(input: {
   try {
     let run: FillRun;
     try {
-      run = await fillGaps(corpus, r, call, { fields: gaps, parallel: o.parallel, price: o.live ? price : null, costLimitUsd: o.live ? o.leftUsd : null });
+      // a live run also copies a scanned anchor table from its page images; the stand-in reads no pixels
+      const pageImages = o.live ? (await import('./nodePlatform')).nodePageImages(built.files) : undefined;
+      run = await fillWithTable(corpus, r, call, { fields: gaps, parallel: o.parallel, price: o.live ? price : null, costLimitUsd: o.live ? o.leftUsd : null, pageImages });
     } finally {
       await close?.();
     }

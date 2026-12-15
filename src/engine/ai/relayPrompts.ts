@@ -10,6 +10,7 @@
 // requests also keep to.
 
 import { CONNECTION_TEST_SYSTEM, SITE_TASKS, type AiEffort, type SiteTask } from './claude';
+import { TABLE_SYSTEM } from './anchorTable';
 import { IMAGE_SYSTEM, TILES } from './second';
 import { ASK_SYSTEM, DRAFT_SYSTEM, FIND_MANY_SYSTEM, FIND_SYSTEM } from './tasks';
 
@@ -44,5 +45,6 @@ export const SITE_PROMPTS: readonly SitePrompt[] = [
   site('find-many', FIND_MANY_SYSTEM),
   site('draft', DRAFT_SYSTEM),
   site('image', IMAGE_SYSTEM, TILES),
+  site('table', TABLE_SYSTEM, TILES),
   site('connection-test', CONNECTION_TEST_SYSTEM, 0, ['low']),
 ];

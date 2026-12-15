@@ -69,6 +69,18 @@
         "medium",
         "high"
       ]
+    },
+    {
+      "task": "table",
+      "sha256": "ed9ab4ab4a2ca515cf5ca69aa87becb9d86047417469a5c7f4370c832ce3e90a",
+      "maxOutputTokens": 16000,
+      "maxInputChars": 30000,
+      "maxImages": 4,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ]
     }
   ]
 }
