@@ -7,6 +7,8 @@ import { ROLE_LABELS, maskEvent } from '../../engine/security/access';
 import { describeParameters } from '../../engine/params';
 import type { ReviewEvent } from '../../engine/types';
 import { ExportPanel } from './Overview';
+import { runCase } from '../../engine/pipeline';
+import { compareVersions, maskComparison, type ComparedEvent, type VersionComparison } from '../../engine/review/compare';
 
 const TYPE_LABEL: Record<ReviewEvent['type'], string> = {
   'case-created': 'Case created',
@@ -126,6 +128,8 @@ export function Audit() {
         <ExportPanel kinds={['audit-json', 'audit-events', 'ipo-working']} title="Audit exports" />
       </div>
 
+      <CompareVersions />
+
       <div className="filters">
         <select value={type} onChange={(e) => setType(e.target.value)}>
           <option value="all">All events</option>
@@ -243,5 +247,191 @@ export function Audit() {
         </Modal>
       )}
     </div>
+  );
+}
+
+const STATUS_TEXT: Record<string, string> = {
+  'not-applicable': 'not applicable',
+  'manual-review': 'manual review',
+};
+const statusText = (s: string) => STATUS_TEXT[s] ?? s.replace(/-/g, ' ');
+
+/** Who did it and why, for one event the comparison names. */
+function byLine(e: ComparedEvent): string {
+  return `${e.by} (${e.role}), ${TYPE_LABEL[e.type].toLowerCase()} in version ${e.version}${e.reason ? `: ${e.reason}` : ''}`;
+}
+
+/**
+ * Two versions of the case side by side (WP12): the values and calculations that differ, with who
+ * changed them and why; the note sections whose approval differs; the policy outcome in each. Both
+ * versions are rebuilt from the event log, as "View case" does.
+ */
+function CompareVersions() {
+  const { result, events, user } = useWs();
+  const versions = useMemo(() => [...new Set(events.map((e) => e.version))].sort((a, b) => a - b), [events]);
+  const last = versions[versions.length - 1] ?? 0;
+  const [from, setFrom] = useState<number>(versions.length > 1 ? versions[versions.length - 2] : last);
+  const [to, setTo] = useState<number>(last);
+  const [shown, setShown] = useState<VersionComparison | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const run = () => {
+    setErr(null);
+    try {
+      const [a, b] = from <= to ? [from, to] : [to, from];
+      const at = (v: number) => runCase(result.data, events.filter((e) => e.version <= v));
+      setShown(compareVersions(at(a), at(b), events));
+    } catch (e) {
+      setShown(null);
+      setErr(String((e as Error).message ?? e));
+    }
+  };
+  // shown as the role may see it, with the masks of the audit export
+  const c = shown ? maskComparison(shown, result, user.role) : null;
+  const values = c?.values.filter((v) => v.kind === 'value') ?? [];
+  const calcs = c?.values.filter((v) => v.kind === 'calculation') ?? [];
+  const pick = (value: number, set: (v: number) => void, label: string) => (
+    <label className="small">
+      {label}{' '}
+      <select value={value} onChange={(e) => set(Number(e.target.value))}>
+        {versions.map((v) => (
+          <option key={v} value={v}>
+            version {v}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const valueTable = (rows: VersionComparison['values'], what: string) =>
+    rows.length === 0 ? (
+      <p className="muted small">No {what} changed.</p>
+    ) : (
+      <div className="table-scroll">
+        <table className="grid small">
+          <thead>
+            <tr>
+              <th>{what === 'values' ? 'Value' : 'Calculation'}</th>
+              <th>Version {c!.from}</th>
+              <th>Version {c!.to}</th>
+              <th>Who and why</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((v) => (
+              <tr key={v.id}>
+                <td>
+                  {v.label}
+                  <div className="muted mono">{v.id}</div>
+                </td>
+                <td>
+                  {v.before}
+                  <div className="muted">{statusText(v.statusBefore)}</div>
+                </td>
+                <td>
+                  {v.after}
+                  <div className="muted">{statusText(v.statusAfter)}</div>
+                </td>
+                <td>
+                  {v.events.map((e) => (
+                    <div key={e.eventId}>{byLine(e)}</div>
+                  ))}
+                  {v.byCaseEvents && <div className="muted">No action names this value: it changed through the case-wide actions listed below.</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  return (
+    <section className="panel compare">
+      <h3>Compare versions</h3>
+      <div className="filters">
+        {pick(from, setFrom, 'From')}
+        {pick(to, setTo, 'to')}
+        <button type="button" className="btn-small" onClick={run} disabled={!versions.length}>
+          Compare
+        </button>
+        {c && (
+          <span className="muted small">
+            {values.length} {values.length === 1 ? 'value' : 'values'}, {calcs.length} {calcs.length === 1 ? 'calculation' : 'calculations'} and {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'} changed from version {c.from} to version {c.to}
+          </span>
+        )}
+      </div>
+      {err && <p className="error">{err}</p>}
+      {c && (
+        <>
+          <h4>Values</h4>
+          {valueTable(values, 'values')}
+          <h4>Calculations</h4>
+          {valueTable(calcs, 'calculations')}
+          {c.caseEvents.length > 0 && (
+            <>
+              <h4>Case-wide actions between the two versions</h4>
+              <ul className="small">
+                {c.caseEvents.map((e) => (
+                  <li key={e.eventId}>{byLine(e)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h4>Note sections</h4>
+          {c.sections.length === 0 ? (
+            <p className="muted small">No section's approval changed.</p>
+          ) : (
+            <table className="grid small">
+              <thead>
+                <tr>
+                  <th>Section</th>
+                  <th>Version {c.from}</th>
+                  <th>Version {c.to}</th>
+                  <th>By and why</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.sections.map((s) => (
+                  <tr key={s.id}>
+                    <td>{s.title}</td>
+                    <td>{statusText(s.before)}</td>
+                    <td>{statusText(s.after)}</td>
+                    <td>{s.by ? `${s.by}${s.reason ? `: ${s.reason}` : ''}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="small">
+            The note: {statusText(c.note.before)} in version {c.from}, {statusText(c.note.after)} in version {c.to}.
+          </p>
+          <h4>Policy outcome</h4>
+          <dl className="kv small">
+            <dt>Version {c.from}</dt>
+            <dd>{c.policy.before.outcome}</dd>
+            <dt>Version {c.to}</dt>
+            <dd>{c.policy.after.outcome}</dd>
+          </dl>
+          {c.policy.rules.length > 0 && (
+            <table className="grid small">
+              <thead>
+                <tr>
+                  <th>Rule</th>
+                  <th>Version {c.from}</th>
+                  <th>Version {c.to}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.policy.rules.map((r) => (
+                  <tr key={r.ruleId}>
+                    <td>{r.rule}</td>
+                    <td>{statusText(r.before)}</td>
+                    <td>{statusText(r.after)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <ExportPanel kinds={['audit-json']} title="Audit export with this comparison" comparison={shown!} />
+        </>
+      )}
+    </section>
   );
 }

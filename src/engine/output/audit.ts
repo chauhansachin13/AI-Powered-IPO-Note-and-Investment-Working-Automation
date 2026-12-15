@@ -8,6 +8,7 @@ import { AccessIndex, canSee, maskEvent, maskText, ROLE_LABELS } from '../securi
 import { citeLabel, sourceKeys, type ExportUser } from './noteModel';
 import { EXCEPTION_TYPE_LABELS } from '../exceptions/build';
 import { sha256Hex } from '../util/hash';
+import { maskComparison, type VersionComparison } from '../review/compare';
 
 /** JSON with object keys sorted, so the same content always hashes the same. */
 export function canonicalJson(v: unknown): string {
@@ -124,7 +125,11 @@ export async function recordedOnEarlierCopy(caseEvents: ReviewEvent[], local: Re
   return v.ok;
 }
 
-export async function buildAuditExport(result: CaseResult, user: ExportUser, generatedAt: string): Promise<Record<string, unknown>> {
+/**
+ * The audit export. With `comparison`, it also holds the comparison of two versions the person
+ * chose on the Audit screen (WP12), masked for their role as the rest of the file is.
+ */
+export async function buildAuditExport(result: CaseResult, user: ExportUser, generatedAt: string, comparison?: VersionComparison): Promise<Record<string, unknown>> {
   const idx = new AccessIndex(result);
   const keys = sourceKeys(result.docs);
   // the links stored when each event was recorded, so an edit made in storage shows in the export
@@ -201,6 +206,7 @@ export async function buildAuditExport(result: CaseResult, user: ExportUser, gen
       return { id: e.id, type: e.type, severity: e.severity, status: e.status, title: visible ? e.title : maskText(idx.exception(e)), detail: visible ? e.detail : null, resolution: e.resolution ?? null, citations: visible ? e.citations.map((c) => citeLabel(c, keys)) : [] };
     }),
     fields: fieldValues,
+    ...(comparison ? { versionComparison: maskComparison(comparison, result, user.role) } : {}),
   };
 }
 

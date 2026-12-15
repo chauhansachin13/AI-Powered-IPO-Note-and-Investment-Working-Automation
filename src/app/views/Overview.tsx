@@ -9,6 +9,7 @@ import { EXCEPTION_TYPE_LABELS } from '../../engine/exceptions/build';
 import type { CaseParameters } from '../../engine/types';
 import { documentHealth, type HealthLevel } from '../../engine/health';
 import { PARAM_LABELS, checkParameters, formatParam } from '../../engine/params';
+import type { VersionComparison } from '../../engine/review/compare';
 
 export function ParametersModal({ onClose }: { onClose: () => void }) {
   const { result, data, record } = useWs();
@@ -110,7 +111,7 @@ const EXPORTS: { kind: OutputKind; label: string; note: string }[] = [
   { kind: 'audit-events', label: 'Event log (.csv)', note: 'Every review action in order' },
 ];
 
-export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]; title?: string } = {}) {
+export function ExportPanel({ kinds, title = 'Outputs', comparison }: { kinds?: OutputKind[]; title?: string; comparison?: VersionComparison } = {}) {
   const { result, user, record, can, asOfVersion, logBroken, earlier } = useWs();
   const list = kinds ? EXPORTS.filter((x) => kinds.includes(x.kind)) : EXPORTS;
   // while the log fails its integrity check, only the files an auditor needs to look into it are
@@ -125,7 +126,7 @@ export function ExportPanel({ kinds, title = 'Outputs' }: { kinds?: OutputKind[]
     setErr(null);
     try {
       const at = new Date().toISOString();
-      const files = await generateOutputs(result, user, at, [kind]);
+      const files = await generateOutputs(result, user, at, [kind], { comparison });
       for (const f of files) download(f.bytes, f.name, f.mime);
       const t = can('outputs-generated') ? 'outputs-generated' : can('export') ? 'export' : null;
       if (t && asOfVersion === null) await record(t, { target: { kind: 'case', id: result.data.caseId }, payload: { files: files.map((f) => ({ name: f.name, sha256: f.sha256, bytes: f.bytes.length })), caseVersion: result.version, role: user.role } });
