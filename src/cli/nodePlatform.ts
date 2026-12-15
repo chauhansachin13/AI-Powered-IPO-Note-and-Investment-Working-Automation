@@ -108,11 +108,11 @@ export function nodePlatform(): Platform {
     // The same assets the browser loads from /pdfjs/: without wasmUrl, PDF.js cannot decode JBIG2
     // or JPEG 2000 images, so a scan stored that way renders blank and OCR reads nothing useful.
     pdfjsOptions: {
-      standardFontDataUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'standard_fonts') + path.sep,
-      cMapUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'cmaps') + path.sep,
+      standardFontDataUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'standard_fonts').replaceAll('\\', '/') + '/',
+      cMapUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'cmaps').replaceAll('\\', '/') + '/',
       cMapPacked: true,
-      wasmUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'wasm') + path.sep,
-      iccUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'iccs') + path.sep,
+      wasmUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'wasm').replaceAll('\\', '/') + '/',
+      iccUrl: path.join(REPO_ROOT, 'node_modules', 'pdfjs-dist', 'iccs').replaceAll('\\', '/') + '/',
       useSystemFonts: false,
     },
     async renderPage(page: any, scale: number): Promise<RenderedPage> {

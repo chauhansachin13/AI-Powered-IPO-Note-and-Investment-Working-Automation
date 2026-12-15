@@ -338,7 +338,7 @@ function engineSources(root: string): { file: string; text: string }[] {
           if (e.isDirectory()) return e.name === 'node_modules' ? [] : walk(p);
           return /\.(?:tsx?|m?js|json)$/.test(e.name) && !/package(?:-lock)?\.json$/.test(e.name) ? [p] : [];
         });
-  out = ['src/engine', 'api/src'].flatMap((d) => walk(path.join(root, d))).map((f) => ({ file: path.relative(root, f), text: fs.readFileSync(f, 'utf8') }));
+  out = ['src/engine', 'api/src'].flatMap((d) => walk(path.join(root, d))).map((f) => ({ file: path.relative(root, f).replaceAll('\\', '/'), text: fs.readFileSync(f, 'utf8') }));
   sourceCache.set(root, out);
   return out;
 }
