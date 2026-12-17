@@ -885,6 +885,19 @@ function capitalStructure(ctx: ExtractContext) {
   employeeTrustRow(ctx);
   shareholdingTotal(ctx);
   promoterTableTotal(ctx);
+  // Some prospectuses state the Promoters' combined holding in prose before their build-up table:
+  // "As on the date of this Red Herring Prospectus, our Promoters hold 1,23,45,678 equity shares ... equivalent to 59.97%"
+  if (!ctx.out.some((c) => c.fieldKey === 'cap.promoterPrePct')) {
+    const ph = firstFlat(
+      P,
+      /our Promoters hold ([\d,]{7,}) equity shares[^.]{0,80}?equivalent to (\d{1,3}\.\d{2})%\s+of the issued,?\s+subscribed and paid[- ]up equity share capital/i,
+      S,
+    );
+    if (ph && isWholeGroupedNumber(ph.match[1])) {
+      addHit(ctx, 'cap.promoterPreShares', intOf(ph.match[1]), ph, 0.92, { method: 'pattern' });
+      addHit(ctx, 'cap.promoterPrePct', +ph.match[2], ph, 0.92, { method: 'pattern', precision: 0.01 });
+    }
+  }
   postIssueFromFreshIssue(ctx);
 }
 
@@ -1556,7 +1569,12 @@ function basisForOfferPrice(ctx: ExtractContext) {
   const H_PE = heading(String.raw`Price\s*(?:\/\s*)?Earning`);
   // "Industry Peer Group P/E ratio", "Industry Peer Group Price / Earnings (P/E) ratio"
   const H_PEERPE = heading(String.raw`Industry (?:Peer Group )?(?:P\/E|Price\s*\/?\s*Earnings?\b)`, true);
-  const H_RONW = heading('Return on Net Worth');
+  // "Return on Net Worth as per Restated Financial Statements" can appear with no (d)/4. prefix;
+  // allow marker-less headings only when the line is short and free of sentence punctuation/verbs.
+  const H_RONW_PLAIN = /^Return on Net Worth\b(?:\s+(?:as per|\(|:|$))/i;
+  const H_RONW = {
+    test: (t: string) => heading('Return on Net Worth').test(t) || (t.length <= 75 && H_RONW_PLAIN.test(t) && !/[.,;]|\b(?:is|was|are|has|have|computed|calculated|derived|divided|shall|means)\b/i.test(t)),
+  };
   const H_NAV = heading('Net Asset Value');
   const H_PEERS = heading('Comparison of accounting ratios', true);
   const H_KPI = heading('Key Performance Indicators', true);

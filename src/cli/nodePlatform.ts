@@ -11,7 +11,8 @@ import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { type PageImages, type PageTile, pageImageScale, tileBoxes } from '../engine/ai/second';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
+import { OCR_BLOCK_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +31,8 @@ function workerFor(lang: string, layout: OcrLayout = 'page'): Promise<Worker> {
   let w = workers.get(key);
   if (!w) {
     w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any).then(async (worker) => {
-      await worker.setParameters({ tessedit_pageseg_mode: (layout === 'sparse' ? OCR_SPARSE_SEG_MODE : ocrPageSegMode()) as any });
+      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : ocrPageSegMode();
+      await worker.setParameters({ tessedit_pageseg_mode: psm as any });
       return worker;
     });
     workers.set(key, w);
@@ -125,8 +127,21 @@ export function nodePlatform(): Platform {
       return { image: canvas.toBuffer('image/png'), width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
+      let input = image as Buffer;
+      if (opts?.preprocess === 'thin-rules') {
+        const img = await loadImage(input);
+        const canvas = createCanvas(img.width, img.height);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height);
+        const out = ctx.createImageData(canvas.width, canvas.height);
+        out.data.set(cleaned);
+        ctx.putImageData(out, 0, 0);
+        input = canvas.toBuffer('image/png');
+      }
       const worker = await workerFor(lang, opts?.layout);
-      const res = await worker.recognize(image as Buffer, {}, { text: true, blocks: true } as any);
+      const res = await worker.recognize(input, {}, { text: true, blocks: true } as any);
       const d: any = res.data;
       // image size: derive from the largest word box when not provided
       return tesseractToOcrPage(d, 0, 0);

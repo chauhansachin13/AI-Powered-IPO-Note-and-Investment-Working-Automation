@@ -27,7 +27,7 @@
 import type { OcrLine, OcrPage, OcrWord } from '../platform';
 
 /** Characters the English model prints for a rupee sign in front of digits. */
-export const RUPEE_LOOKALIKES = '237T%¥';
+export const RUPEE_LOOKALIKES = '237T%¥£';
 /** The first character is open to correction only when the English model's confidence in it is at most this (0 to 100). */
 export const RUPEE_MAX_FIRST_CHAR_CONFIDENCE = 97;
 /** Confidence given to a word whose first character was replaced, on the 0 to 100 scale. */

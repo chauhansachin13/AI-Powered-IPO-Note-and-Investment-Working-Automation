@@ -146,6 +146,18 @@ export interface ParsedPage {
    * figures they agree on. null when the second reading was not made or failed.
    */
   ocrReadings?: { differ: { first: string; second: string; box?: [number, number, number, number] }[]; agreed: string[] } | null;
+  /**
+   * Companion OCR view from the thin-rule-cleaned sparse-text second pass (kept on anchor letters
+   * and price-band ads only). Lets arithmetic-verified table readers and missing-field fallbacks
+   * use the second pass directly without breaking running prose lines.
+   */
+  ocrAlt?: { lines: Line[]; text: string };
+  /**
+   * Conditional third OCR view from thin-rule-cleaned uniform-block mode (PSM 6), run ONLY on
+   * anchor letters whose allocation table fails to add up after Pass 1, Pass 2, and ROVER fusion.
+   * null means rescue was attempted and failed (prevents re-OCRing on cached loads).
+   */
+  ocrBlock?: { lines: Line[]; text: string } | null;
   section?: string | null;
   /**
    * Set on the copy of a page handed to a reader that asked for a chapter the document's chapter
@@ -328,7 +340,7 @@ export interface Doubt {
 
 /** A doubt on a value in use: every reading behind the value carries it, or a rule on the value itself raised it. */
 export interface FieldFlag {
-  rule: PlausibilityRule | 'zero-without-print';
+  rule: PlausibilityRule | 'zero-without-print' | 'anchor-price-outside-band';
   text: string;
   /** the readings behind the value that the doubt is about */
   candidateIds: string[];

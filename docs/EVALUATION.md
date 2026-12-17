@@ -372,6 +372,45 @@ On today's engine neither method changes a value: 853 of 858 on the twelve held-
 
 Sources: Hegghammer, "OCR with Tesseract, Amazon Textract, and Google Document AI: a benchmarking experiment", Journal of Computational Social Science 5 (2022), [link](https://link.springer.com/10.1007/s42001-021-00149-1). Fiscus, "A post-processing system to yield reduced word error rates: Recognizer Output Voting Error Reduction (ROVER)", 1997, [link](https://www.nist.gov/node/643126). Lund, Kennard and Ringger, "Combining Multiple Thresholding Binarization Values to Improve OCR Output", 2013, [link](https://dblp.org/rec/conf/drr/LundKR13). Reul et al., "Improving OCR Accuracy on Early Printed Books by combining Pretraining, Voting, and Active Learning", 2018, [link](https://arxiv.org/pdf/1802.10038). Lat and Jawahar, "Enhancing OCR Accuracy with Super Resolution", ICPR 2018, [link](https://cdn.iiit.ac.in/cdn/cvit.iiit.ac.in/images/ConferencePapers/2018/ocr_Ankit_Lat_ICPR_2018.pdf). On image preprocessing before OCR, including Sauvola's binarisation: [arXiv 2105.07983](https://arxiv.org/pdf/2105.07983). Déjean and Meunier, "Versatile page numbering analysis", Document Recognition and Retrieval XV, SPIE 6815 (2008). On matching labels to a standard vocabulary: [arXiv 2105.11879](https://arxiv.org/abs/2105.11879), [arXiv 1708.08721](https://arxiv.org/abs/1708.08721), [arXiv 2604.05966](https://arxiv.org/abs/2604.05966). The FinTOC shared tasks on the structure of financial documents: [2019](https://aclanthology.org/W19-6407/), [2020](https://aclanthology.org/2020.fnp-1.2/), [2021](https://aclanthology.org/2021.fnp-1.21), [2022](https://aclanthology.org/2022.fnp-1.12). Cormack, Clarke and Büttcher, "Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods", SIGIR 2009, [link](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf). Azure AI Document Intelligence, Read model, [documentation](https://learn.microsoft.com/azure/ai-services/document-intelligence/concept-read).
 
+## 13. Round 3: Dual-View Consensus OCR, ROVER Row Fusion & Self-Consistent Verification (17–18 December 2026)
+
+### 13.1 OCR Preprocessing Ablation (26 hand-listed pages, 1,754 figures)
+
+Starting from the `round-d` (6p, 241 figures), `round-e` (10p, 762 figures), and held-out `round-f` (10p, 751 figures) corpus, intensity filters (gamma, soft Sauvola, contrast normalization + unsharp mask, `tessdata_best` float32 LSTM) and higher render widths (`3600px`) were screened on four low-DPI/ruled `round-e` broadsheets (raw `307/505 = 60.8%`): every intensity filter degraded OCR (`240–259/505`, generating 630–792 fake diacritics or erasing decimal dots), and `tessdata_best` scored `301/505` (`round-d 220/241`).
+
+Removing only long, thin straight horizontal and vertical table rules (`src/engine/ocr/preprocess.ts`, pure TypeScript, zero native dependencies, `minHorizontal=55`, `minVertical=55`, `darkThreshold=175`, `maxThickness=4`) paired with sparse-text mode (`PSM 11`) improved figure recall super-additively (`H` alone `+16`, `V` alone `+12`, `H+V` `+41`, `H+V+PSM11` **`+76`** → `383/505 = 75.8%`). On the full 26-page benchmark:
+
+| Pipeline | `round-d` (6p, tuning) | `round-e` (10p, tuning) | `round-f` (10p, **held-out**) | Total (26p, 1,754) |
+|---|---|---|---|---|
+| Baseline in-app (`raw PSM 4`) | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| Baseline (`raw PSM 11`) | 225/241 (93.4%) | 591/762 (77.6%) | 603/751 (80.3%) | 1,419/1,754 (80.9%) |
+| `noline2 + PSM 4` (rejected) | 210/241 (87.1%) | 590/762 (77.4%) | 582/751 (77.5%) | 1,382/1,754 (78.8%) |
+| `noline2 + PSM 3` (rejected) | 206/241 (85.5%) | 617/762 (81.0%) | 587/751 (78.2%) | 1,410/1,754 (80.4%) |
+| `noline5 + PSM 11` (side-verified, `thr=195`) | **234/241 (97.1%)** | 627/762 (82.3%) | 658/751 (87.6%) | 1,519/1,754 (86.6%) |
+| **`noline2 + PSM 11` (Pass 2 `ocrAlt`)** | 228/241 (94.6%) | **636/762 (83.5%)** | **669/751 (89.1%)** | **1,533/1,754 (87.4%, +8.0 pp)** |
+
+`Lalbaba` Anchor (p1+p3) jumped from `59/99` to `94/99 (94.9%)`, and dropped figures fell to `2/1,754 (0.11%)`. Note that `raw PSM 4` stays Pass 1 so prose sentences remain intact; `thin-rules + PSM 11` runs as Pass 2 (replacing the previous Pass 2 with **zero extra OCR calls**), storing `ocrAlt` only on `ANCHOR_ALLOCATION` and `PRICE_BAND_AD` documents and leaving original color pages untouched for Azure DI and Claude.
+
+### 13.2 Multi-View Fusion, Bootstrap Skew, Block Rescue & Algebraic Verification
+
+- **ROVER multi-view row fusion (`readCheckedAllocationsFused`, `anchorChecked.ts`).** Combines arithmetic-verified anchor rows from Pass 1 (`raw PSM 4`) and Pass 2 (`thin-rules PSM 11`) by page and vertical position, accepting a table only when non-overlapping rows sum exactly to `openShares`. Solved `APPL Containers` (`68/68 = 100.0%`).
+- **Bootstrap residual skew estimation (`anchorChecked.ts`).** When `0.7×H` yields `< 3` matched pairs due to slight scan skew across wide columns (e.g. `1.5°` = `~6pt` across `235pt`), bootstraps slope from `1.6×H` strictly gated by exact `shares × price = amount` arithmetic before re-running at `0.7×H`. Solved `Mahanadi Coalfields` (`76/76 = 100.0%`) with zero extra OCR.
+- **Conditional 3rd-pass table-block rescue (`thin-rules + PSM 6`).** Runs only on scanned `ANCHOR_ALLOCATION` letters whose table still fails to sum after Pass 1, Pass 2, `withSecondFigures`, and ROVER fusion (`ocrBlock` cached as `null` when attempted and failed to prevent re-OCR loops). Solved `Veritas Finance` (`61/61 = 100.0%`, `18/18` rows exact).
+- **Price-verified rupee-digit repair & `anchorPriceInBand()`.** Strips a leading rupee-lookalike digit from `anchor.price` only when an allocation table verifies strictly more rows via `shares × candPrice = amount` (rejects shift-invariant share-premium differences alone). Any remaining out-of-band anchor price and derived amount are flagged `low-confidence`. Solved blind `Svatantra Microfin` (`59/71, 2 wrong` → `71/71 = 100.0%`, `38/38` rows exact).
+- **Price-band ad market-cap sanity lock (`priceBandAd.ts`).** Rejects garbled rows whose floor/cap market-cap ratio exceeds `2.5×` (SEBI ICDR caps `cap/floor ≤ 1.20`) while keeping valid un-repaired amounts whose adjacent share column was OCR-truncated.
+
+### 13.3 End-to-End Verification (`1,497/1,503 = 99.6%` across 21 IPOs, `0` wrong)
+
+On the current code (`npm run typecheck`, `1,007/1,007` tests including `tests/leak.test.ts` and 15 tests in `tests/round3Ocr.test.ts`, `npm run build`), 100% local Tesseract.js OCR achieved:
+
+- **Tonbo reference case:** `102/102 (100.0%)`, `24/24` calcs, `44/44` re-derived, `328/328 (100.0%)` traceability, `26/26` policy, `100.0%` note sections, `99.3%` mandatory, `35/35` cross-checks, `88.0%` estimated productivity gain.
+- **All 12 repository dev IPOs:** `857/858 (99.9%)`, `0 wrong`, `0 missing` (vs `853/858` on `86538df`; all 4 previously missing scanned anchor counts — `lalbaba` `70/70`, `crystal` `79/79`, `mahacoal` `76/76`, `watrana` `72/72` — solved locally; `swara` `71/71`; only `matangi` `74/75` due to a real abridged-vs-RHP conflict).
+- **7 prior unseen Dec 2026 IPOs (local OCR):** `467/472 (98.9%)`, `0 wrong`, `0 missing` in catalogue (vs `458/472 = 97.0%` local and `464/472 = 98.3%` Azure DI on `86538df`).
+- **Blind holdout `Svatantra Microfin` (`71` values):** `71/71 (100.0%)`, `0 wrong` (vs initial blind `59/71`, `2 wrong reliable`).
+- **Azure DI cached check (`applcontnr`, `veritasfin`):** `129/129 (100.0%)`, `0 wrong`, `0 missing`.
+
+Remaining non-100% items across all 21 IPOs: `matangi` (1 real abridged-vs-RHP conflict), `sfabtech` (2 real internal RHP conflicts: p118 KPI table vs p72/p234 Restated P&L for `fin.pat`), `ujinpharma` (2 conflicts: internal RHP anchor date p549 vs Cover + BRLMs), and `sillverton` (1 gold key `kpi.debtToEquity` not present in `src/engine/catalog/fields.ts`).
+
 ## What is not measured here
 
 - More IPOs. Thirteen cases (ten Mainboard, three SME) are a small sample, and on their first runs the twelve not used to build the engine found between 23.6% and 97.2% of their hand-checked values (56.6%, 57.8% and 82.6% for rounds D, E and F, each run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern, as Matangi Rubber's page numbers did. Such a field mostly shows up as missing, with an exception; on the first runs, 17 of 858 values were wrong.

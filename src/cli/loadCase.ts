@@ -11,6 +11,7 @@ import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { type SectionRoute, assignSections } from '../engine/pdf/sections';
 import { detectPrintedPage } from '../engine/pdf/layout';
 import { outlineOf, textLayerNeedsOcr } from '../engine/pdf/load';
+import { needsAnchorBlockRescue } from '../engine/extract/anchor';
 
 export interface ManifestDoc {
   path: string;
@@ -106,12 +107,15 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   // left as cached.
   // A page read by the OCR in the application before pages were read twice (WP8; it has no
   // ocrReadings) is parsed again too; documents with no such page keep their cached parse.
+  const wantsAlt = doc.docType === 'ANCHOR_ALLOCATION' || doc.docType === 'PRICE_BAND_AD';
   const stale =
     !!c &&
     lang !== 'none' &&
     doc.mediaType === 'application/pdf' &&
     ((c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`))) ||
-      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)));
+      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)) ||
+      (lang === 'eng' && wantsAlt && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrAlt === undefined)) ||
+      (lang === 'eng' && doc.docType === 'ANCHOR_ALLOCATION' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrBlock === undefined) && needsAnchorBlockRescue(c.parsed.pages as ParsedPage[])));
   if (c && !stale) {
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again

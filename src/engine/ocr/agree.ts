@@ -32,7 +32,7 @@ const digitsOf = (t: string) => t.replace(/\D/g, '');
 /** The decimal part of a figure: the digits after its last point when there are one or two of them ("3.17"), else ''. A point before three digits is a misread group separator ("5,417,615.000"). */
 const decimalsOf = (t: string) => /\.(\d{1,2})%?$/.exec(t)?.[1] ?? '';
 /** What OCR makes of a rupee sign at the head of a figure, in either reading: a symbol, a 3 or 7 (with a stray 0), or letters run into the figure. */
-const RUPEE_LIKE = /^(?:[₹%XxTt¥$zZ?FR]|0?[37]|[A-Za-z]{1,4})$/;
+const RUPEE_LIKE = /^(?:[₹£%XxTt¥$zZ?FR]|0?[37]|[A-Za-z]{1,4})$/;
 
 /**
  * How the second reading's text at the place of a figure stands to the first reading's:

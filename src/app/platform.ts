@@ -7,7 +7,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
+import { OCR_BLOCK_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { canvasToJpeg, readPageInCloud } from './cloudOcr';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -36,7 +37,8 @@ async function ocrWorker(lang: string, layout: OcrLayout = 'page') {
         workerBlobURL: false,
         logger: () => {},
       } as any);
-      await worker.setParameters({ tessedit_pageseg_mode: (layout === 'sparse' ? OCR_SPARSE_SEG_MODE : OCR_PAGE_SEG_MODE) as any });
+      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : OCR_PAGE_SEG_MODE;
+      await worker.setParameters({ tessedit_pageseg_mode: psm as any });
       return worker;
     });
     ocrWorkers.set(key, w);
@@ -60,8 +62,23 @@ export function browserPlatform(): Platform {
       return { image: canvas, width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
+      let input: unknown = image;
+      if (opts?.preprocess === 'thin-rules') {
+        const src = image as HTMLCanvasElement;
+        const canvas = document.createElement('canvas');
+        canvas.width = src.width;
+        canvas.height = src.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(src, 0, 0);
+        const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height);
+        const out = ctx.createImageData(canvas.width, canvas.height);
+        out.data.set(cleaned);
+        ctx.putImageData(out, 0, 0);
+        input = canvas;
+      }
       const worker = await ocrWorker(lang, opts?.layout);
-      const res = await worker.recognize(image, {}, { text: true, blocks: true });
+      const res = await worker.recognize(input, {}, { text: true, blocks: true });
       return tesseractToOcrPage(res.data, 0, 0);
     },
     async keepRegions(image: unknown, boxes) {

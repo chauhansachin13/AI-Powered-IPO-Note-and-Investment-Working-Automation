@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T15:22:58.681Z",
+  "updatedAt": "2026-12-17T20:24:35.018Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -86,11 +86,11 @@
       },
       "crystal": {
         "gold": 79,
-        "correct": 78,
+        "correct": 79,
         "wrongReliable": 0,
         "wrongFlagged": 0,
         "disagree": 0,
-        "missing": 1,
+        "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
         "sectionsPct": 100,
@@ -121,7 +121,7 @@
         "flaggedWrong": 0,
         "sectionsPct": 100,
         "calcsComputed": 111,
-        "criticalMissing": 1
+        "criticalMissing": 0
       },
       "foodlink": {
         "gold": 71,
@@ -138,11 +138,11 @@
       },
       "lalbaba": {
         "gold": 70,
-        "correct": 69,
+        "correct": 70,
         "wrongReliable": 0,
         "wrongFlagged": 0,
         "disagree": 0,
-        "missing": 1,
+        "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
         "sectionsPct": 100,
@@ -151,11 +151,11 @@
       },
       "mahacoal": {
         "gold": 76,
-        "correct": 75,
+        "correct": 76,
         "wrongReliable": 0,
         "wrongFlagged": 0,
         "disagree": 0,
-        "missing": 1,
+        "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
         "sectionsPct": 94.4,
@@ -203,11 +203,11 @@
       },
       "watrana": {
         "gold": 72,
-        "correct": 71,
+        "correct": 72,
         "wrongReliable": 0,
         "wrongFlagged": 0,
         "disagree": 0,
-        "missing": 1,
+        "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
         "sectionsPct": 100,
@@ -263,6 +263,10 @@
     },
     {
       "at": "2026-12-14T15:22:58.681Z",
+      "event": "raised"
+    },
+    {
+      "at": "2026-12-17T20:24:35.019Z",
       "event": "raised"
     }
   ]

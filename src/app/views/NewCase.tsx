@@ -341,7 +341,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
               <span>
                 <span className="cloud-ocr-title">Read scanned pages twice in this browser</span>
                 <span className="muted small">
-                  On: each page the browser reads by OCR is read a second time in another layout mode, and a figure the two readings give differently is shown with both, for a person to check on the page image. It about doubles the OCR time. Pages read
+                  On: each page the browser reads by OCR is read a second time with thin table rules removed in sparse-text mode. This catches ruled anchor tables and ad figures the first pass missed, and shows both readings whenever they disagree on a figure. It about doubles the OCR time. Pages read
                   with cloud OCR are not affected.
                 </span>
               </span>

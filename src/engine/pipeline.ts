@@ -6,7 +6,7 @@ import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord
 import { referenceTimeOf, resolveFields, ResolveOutput, setAsideReason } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
 import { deriveIndustry } from './resolve/industry';
-import { flagDoubtful, zeroWithoutPrint } from './resolve/plausibility';
+import { anchorPriceInBand, flagDoubtful, zeroWithoutPrint } from './resolve/plausibility';
 import { applySecondReadings } from './resolve/secondReading';
 import { CrossCheckResult, runCrossChecks } from './resolve/crossChecks';
 import { computeMetrics } from './calc/metrics';
@@ -127,6 +127,7 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   // person, before the checks (a check never confirms them) and before the exposure is linked
   flagDoubtful(fields);
   zeroWithoutPrint(fields, docs);
+  anchorPriceInBand(fields);
   linkExposure(fields);
   const checks = runCrossChecks(fields, resolved.periods);
   const { metrics } = computeMetrics(fields, resolved.periods, params);

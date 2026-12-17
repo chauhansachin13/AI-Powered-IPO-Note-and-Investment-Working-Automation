@@ -209,27 +209,42 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
     if (ex.length) put('issue.exchanges', ex, h, ocrConf(h));
   }
   h = one(/QIB PORTION:\s*NOT MORE THAN (\d{1,2})%[^|]*?\|\s*NON-INSTITUTIONAL PORTION:\s*NOT LESS THAN (\d{1,2})%[^.]*?RETAIL PORTION:\s*NOT LESS THAN (\d{1,2})%/i);
-  if (h) {
+  let portionParts: [number, number, number] | null = h ? [+h.match[1], +h.match[2], +h.match[3]] : null;
+  if (!h) {
+    // SME Chapter IX / line-separated wording: "QIB PORTION NOT MORE THAN 50.00% OF THE NET ISSUE"
+    // with "INDIVIDUAL INVESTOR PORTION" (or "RETAIL") and "NON-INSTITUTIONAL PORTION" in either order.
+    const hA = one(/QIB PORTION:?\s*NOT MORE THAN (\d{1,2}(?:\.\d{1,2})?)%\s*OF THE NET (?:ISSUE|OFFER)\s+(?:RETAIL|INDIVIDUAL(?: INVESTOR)?) PORTION:?\s*NOT LESS THAN (\d{1,2}(?:\.\d{1,2})?)%\s*OF THE NET (?:ISSUE|OFFER)\s+NON[- ]INSTITUTIONAL PORTION:?\s*NOT LESS THAN (\d{1,2}(?:\.\d{1,2})?)%/i);
+    const hB = hA ? null : one(/QIB PORTION:?\s*NOT MORE THAN (\d{1,2}(?:\.\d{1,2})?)%\s*OF THE NET (?:ISSUE|OFFER)\s+NON[- ]INSTITUTIONAL PORTION:?\s*NOT LESS THAN (\d{1,2}(?:\.\d{1,2})?)%\s*OF THE NET (?:ISSUE|OFFER)\s+(?:RETAIL|INDIVIDUAL(?: INVESTOR)?) PORTION:?\s*NOT LESS THAN (\d{1,2}(?:\.\d{1,2})?)%/i);
+    if (hA) {
+      h = hA;
+      portionParts = [+hA.match[1], +hA.match[3], +hA.match[2]];
+    } else if (hB) {
+      h = hB;
+      portionParts = [+hB.match[1], +hB.match[2], +hB.match[3]];
+    }
+  }
+  if (h && portionParts) {
     // The three portions of the net offer add up to 100%. A single dropped digit is restored
     // only when the other two readings fix it exactly.
-    const parts = [+h.match[1], +h.match[2], +h.match[3]];
+    const parts = portionParts;
     const keys = ['issue.qibPortionPct', 'issue.niiPortionPct', 'issue.retailPortionPct'];
     const total = parts[0] + parts[1] + parts[2];
     let fixIdx = -1;
     let fixVal = 0;
-    if (total !== 100) {
+    if (Math.abs(total - 100) > 0.01) {
       const fixes = parts
-        .map((p, i) => ({ i, v: 100 - (total - p) }))
-        .filter((x) => x.v > 0 && x.v < 100 && String(x.v).endsWith(String(parts[x.i])) && String(x.v) !== String(parts[x.i]));
+        .map((p, i) => ({ i, v: Math.round((100 - (total - p)) * 100) / 100 }))
+        .filter((x) => Number.isInteger(parts[x.i]) && x.v > 0 && x.v < 100 && String(x.v).endsWith(String(parts[x.i])) && String(x.v) !== String(parts[x.i]));
       if (fixes.length === 1) {
         fixIdx = fixes[0].i;
         fixVal = fixes[0].v;
       }
     }
+    const exact100 = Math.abs(total - 100) <= 0.01;
     parts.forEach((p, i) => {
       if (i === fixIdx)
         put(keys[i], fixVal, h!, 0.5, { notes: [`OCR repair: read ${p}% but the portions must total 100% (${parts.join(' + ')} = ${total}); restored ${fixVal}%`] });
-      else if (total === 100 || fixIdx >= 0) put(keys[i], p, h!, ocrConf(h!));
+      else if (exact100 || fixIdx >= 0) put(keys[i], p, h!, ocrConf(h!));
       else put(keys[i], p, h!, Math.min(0.4, ocrConf(h!)), { notes: [`Portions read as ${parts.join(' + ')} = ${total}%, not 100%`] });
     });
   }
@@ -412,26 +427,42 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     const withShares = mcap.match.length > 3 && mcap.match[3] !== undefined && mcap.match[4] !== undefined;
     const floorRaw = withShares ? mcap.match[2] : mcap.match[1];
     const capRaw = withShares ? mcap.match[4] : mcap.match[2];
-    for (const [key, raw, shRaw, px] of [
-      ['val.mcapAtFloor', floorRaw, withShares ? mcap.match[1] : null, floor],
-      ['val.mcapAtCap', capRaw, withShares ? mcap.match[3] : null, cap],
-    ] as const) {
-      const a = amountOf(raw);
-      // Causal-audit guard: when OCR punctuation was repaired (e.g. ":" decimal or dot grouping),
-      // require agreement with shares x price at the stated scale when both are present.
-      if (a.repaired && shRaw && px) {
-        const s = sharesOf(shRaw).value;
-        const exp = (s * px) / scaleDiv;
-        if (Math.abs(a.value - exp) > Math.max(0.5, 0.001 * exp)) continue;
+    const parsedFloor = amountOf(floorRaw);
+    const parsedCap = amountOf(capRaw);
+    // SEBI ICDR caps the price band at 120% of floor: a market-cap row where one end is >2.5x the
+    // other is a truncated OCR fragment (e.g. "45.67" for "123,445.67").
+    const ratioBad =
+      parsedFloor.value > 0 &&
+      parsedCap.value > 0 &&
+      Math.max(parsedFloor.value, parsedCap.value) / Math.min(parsedFloor.value, parsedCap.value) > 2.5;
+    if (ratioBad) {
+      noteUnread(
+        ctx,
+        ['val.mcapAtFloor', 'val.mcapAtCap'],
+        `Market capitalisation row read as "${floorRaw}" and "${capRaw}" (${Math.max(parsedFloor.value, parsedCap.value) / Math.min(parsedFloor.value, parsedCap.value) >= 10 ? Math.round(Math.max(parsedFloor.value, parsedCap.value) / Math.min(parsedFloor.value, parsedCap.value)) : (Math.max(parsedFloor.value, parsedCap.value) / Math.min(parsedFloor.value, parsedCap.value)).toFixed(1)}x apart), likely a truncated OCR figure; not used.`,
+      );
+    } else {
+      for (const [key, a, shRaw, px] of [
+        ['val.mcapAtFloor', parsedFloor, withShares ? mcap.match[1] : null, floor],
+        ['val.mcapAtCap', parsedCap, withShares ? mcap.match[3] : null, cap],
+      ] as const) {
+        // Causal-audit guard: when OCR punctuation was repaired (e.g. ":" decimal or dot grouping),
+        // require tight agreement (0.1%) with shares x price. When un-repaired, keep valid amounts
+        // whose adjacent share-count column was truncated (e.g. "34.567" for "1,34,56,789").
+        if (a.repaired && shRaw && px) {
+          const s = sharesOf(shRaw).value;
+          const exp = (s * px) / scaleDiv;
+          if (exp > 0 && Math.abs(a.value - exp) > Math.max(0.5, 0.001 * exp)) continue;
+        }
+        const m = money(String(a.value), scale)!;
+        put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), {
+          precision: m.precision,
+          doubts: scaleDoubt,
+          notes: a.repaired ? [`OCR repair: ${a.repaired}${shRaw && px ? ' (verified against shares x price)' : ''}`] : undefined,
+        });
       }
-      const m = money(String(a.value), scale)!;
-      put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), {
-        precision: m.precision,
-        doubts: scaleDoubt,
-        notes: a.repaired ? [`OCR repair: ${a.repaired}${shRaw && px ? ' (verified against shares x price)' : ''}`] : undefined,
-      });
+      if (withShares) capShares(mcap, 'cap.postIssueShares', 'Post-offer shares');
     }
-    if (withShares) capShares(mcap, 'cap.postIssueShares', 'Post-offer shares');
   }
 }
 

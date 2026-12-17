@@ -31,6 +31,8 @@ interface RowRule {
    * the lines under it are the figure.
    */
   figuresOnly?: boolean;
+  /** Optional check against the raw (un-normalised) label, e.g. to require a trailing "(A)" marker. */
+  rawTest?: RegExp;
 }
 
 export type BsSection = 'non-current assets' | 'current assets' | 'equity' | 'non-current liabilities' | 'current liabilities';
@@ -112,6 +114,16 @@ export const STATEMENT_RULES: RowRule[] = [
       spec: { any: [`cash flow from ${a} activities`, `cash flows from ${a} activities`], not: ['before', 'after', 'change', 'adjust'] },
     }),
   ),
+  // NBFC cash flows occasionally label the operating total "Cash generated from/(used in) operations (A)";
+  // rawTest requires "(A)" so the pre-tax subtotal line of the same wording is never taken.
+  {
+    key: 'fin.cfo',
+    stmt: 'CF',
+    fallback: true,
+    figuresOnly: true,
+    rawTest: /\(\s*A\s*\)\s*$/i,
+    spec: { any: ['cash generated from used in operations', 'cash generated from operations'], not: ['before', 'after', 'change', 'adjust'] },
+  },
   { key: 'fin.capex', stmt: 'CF', spec: { any: ['payments for purchase of property, plant and equipment', 'payments for purchase of intangible assets and capital work in progress', 'purchase of property, plant and equipment'], not: ['right of use', 'proceeds', 'sale'], minScore: 0.8 }, sum: true },
   {
     key: 'fin.closingCash',
@@ -313,7 +325,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
     for (const st of tables) {
       if (st.stmt !== rule.stmt) continue;
       const t = st.table;
-      let matches = t.rows.filter((r) => score(r) > 0);
+      let matches = t.rows.filter((r) => score(r) > 0 && (!rule.rawTest || rule.rawTest.test(r.label)));
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
       if (rule.figuresOnly) matches = matches.filter((r) => hasFigures(t, r));
       // each line read, with the caption it is printed under when the caption has no figure itself
