@@ -1,4 +1,4 @@
-// npx tsx tests/freshIpos/round3.ts [--detail]     (needs the parsed prospectuses in .cache/r3parsed)
+// npx tsx tests/freshIpos/round3.ts [sme] [--detail]     (needs the parsed prospectuses in .cache/r3parsed, r4parsed)
 // Six Mainboard prospectuses of December 2026 from SEBI's site, to test the row finder
 // (src/engine/extract/rowFinder.ts). APPL and VERITAS are two a teammate had also tried; the other four
 // were drawn at random (seed 20261217) from twelve on SEBI's list. The engine was frozen first (4875a33).
@@ -34,16 +34,26 @@ const KEYS: Record<string, Key> = {
   ORAVEL: { u: MN, fy: FY, one: { 'issuer.cin': 'U63090GJ2012PLC107088', 'issue.rhpDate': '2026-12-05', 'issue.openDate': '2026-12-11', 'issue.closeDate': '2026-12-15', 'issue.anchorBidDate': '2026-12-10', 'issue.board': 'Mainboard', 'issue.exchanges': BOTH, 'issue.registrar': MUFG, 'issue.brlms': ['Axis Capital Limited', 'Citigroup Global Markets India Private Limited', 'Goldman Sachs (India) Securities Private Limited', 'ICICI Securities Limited', 'InCred Capital Financial Services Limited', 'Intensive Fiscal Services Private Limited', 'JM Financial Limited', 'SBI Capital Markets Limited'], 'issue.faceValue': 1, 'issue.type': 'Fresh issue', 'val.navPerShare@FY2026': 4.51, 'val.peerPeHigh': 65.97, 'val.peerPeLow': 43.22, 'val.peerPeAvg': 55.44 }, money: { 'fin.revenue': [93579.84, 62528.31, 53887.89], 'fin.pbt': [3989.33, -4893.16, 2358.2], 'fin.pat': [9941.84, 2448.22, 2295.79], 'fin.totalAssets': [200199, 166953.23, 64434.73], 'fin.cfo': [25112.12, 3212.52, 5982.25] }, ratio: { 'fin.epsBasic': [0.68, 0.18, 0.17], 'val.ronw': [15.17, 5.18, 11.82] } },
 };
 
+// Three SME prospectuses of 2026 from BSE's SME site, drawn at random (seed 20261218) from seven found there.
+// The engine was frozen at 636ba9f and this key committed before it read them. Left out: MOTHERAGRI's earnings
+// per share of two years, printed both before and after a bonus, and its shares before the issue.
+const SME: Record<string, Key> = {
+  LAPL: { u: LAKH, fy: FY, one: { 'issuer.cin': 'U34300MH2004PLC149728', 'issue.rhpDate': '2026-07-29', 'issue.openDate': '2026-08-06', 'issue.closeDate': '2026-08-10', 'issue.anchorBidDate': '2026-08-05', 'issue.board': 'SME', 'issue.exchanges': ['BSE'], 'issue.registrar': 'Maashitla Securities Private Limited', 'issue.brlms': ['GYR Capital Advisors Private Limited'], 'issue.faceValue': 10, 'issue.type': 'Fresh issue', 'issue.freshIssueShares': 3446400, 'cap.preIssueShares': 9089818, 'cap.postIssueShares': 12536218, 'val.navPerShare@FY2026': 28.7, 'val.peerPeHigh': 45.35, 'val.peerPeLow': 23.77, 'val.peerPeAvg': 34.56 }, money: { 'fin.revenue': [9325.17, 6597.53, 6073.48], 'fin.pbt': [1167.95, 687.01, 312.21], 'fin.pat': [862.69, 503.45, 217.37], 'fin.totalAssets': [6267.75, 4434.19, 3279.26], 'fin.cfo': [195.4, 264.11, 349.51] }, ratio: { 'fin.epsBasic': [9.8, 5.72, 2.47], 'val.ronw': [34.16, 30.28, 18.75] } },
+  BLACKOPAL: { u: LAKH, fy: FY, one: { 'issuer.cin': 'U68100DL2020PLC369011', 'issue.rhpDate': '2026-09-22', 'issue.openDate': '2026-09-29', 'issue.closeDate': '2026-10-01', 'issue.anchorBidDate': '2026-09-28', 'issue.board': 'SME', 'issue.exchanges': ['BSE'], 'issue.registrar': 'Skyline Financial Services Private Limited', 'issue.brlms': ['Khambatta Securities Limited'], 'issue.faceValue': 10, 'issue.type': MIX, 'issue.freshIssueShares': 2238000, 'issue.ofsShares': 558000, 'issue.totalOfferShares': 2796000, 'cap.preIssueShares': 8339190, 'cap.postIssueShares': 10577190, 'val.navPerShare@FY2026': 39.17 }, money: { 'fin.revenue': [4196.56, 3286.08, 1975.24], 'fin.pbt': [1649.37, 1537.06, 580.63], 'fin.pat': [1220.41, 1147.68, 432.27], 'fin.totalAssets': [5962.27, 2243.89, 1313.53], 'fin.cfo': [1580.74, -65.47, 560.29] }, ratio: { 'fin.epsBasic': [14.65, 13.76, 5.18], 'val.ronw': [37.4, 56.24, 48.41] } },
+  MOTHERAGRI: { u: LAKH, fy: FY, one: { 'issuer.cin': 'U46209GJ2023PLC144912', 'issue.rhpDate': '2026-12-01', 'issue.openDate': '2026-12-08', 'issue.closeDate': '2026-12-10', 'issue.anchorBidDate': '2026-12-07', 'issue.board': 'SME', 'issue.exchanges': ['BSE'], 'issue.registrar': 'Purva Sharegistry (India) Private Limited', 'issue.brlms': ['Finshore Management Services Limited'], 'issue.faceValue': 10, 'issue.type': 'Fresh issue', 'issue.freshIssueShares': 6327000, 'val.navPerShare@FY2026': 15.99, 'val.peerPeHigh': 34.93, 'val.peerPeLow': 12.79, 'val.peerPeAvg': 23.86 }, money: { 'fin.revenue': [15422.64, 12767.6, 8779.81], 'fin.pbt': [960.93, 784.34, 607.69], 'fin.pat': [711.14, 586.61, 450.65], 'fin.totalAssets': [4213.89, 3037.47, 2431.77], 'fin.cfo': [-228.76, -303.01, 338.86] }, ratio: { 'fin.epsBasic': [4.83, null, null], 'val.ronw': [30.19, 35.7, 43.24] } },
+};
+
 const tb: any = JSON.parse(fs.readFileSync('public/cases/tonbo/case.json', 'utf8'));
 const simple = (s: unknown) => String(s).toLowerCase().replace(/\b(?:private|pvt|limited|ltd)\b\.?/g, '').replace(/\badvisors\b/g, 'advisory').replace(/[^a-z0-9]/g, '');
 const same = (w: unknown, v: unknown): boolean =>
   typeof w === 'number' ? typeof v === 'number' && Math.abs(v - w) <= Math.max(Math.abs(w) * 1e-7, 1e-6) : Array.isArray(w) ? Array.isArray(v) && w.map(simple).sort().join() === v.map(simple).sort().join() : simple(v) === simple(w);
-const set = KEYS;
+const sme = process.argv[2] === 'sme';
+const set = sme ? SME : KEYS;
 const at = (y: number | string) => (typeof y === 'number' ? `FY${y}` : y);
 const t = { right: 0, asks: 0, wrong: 0, blank: 0, n: 0 };
 for (const [name, k] of Object.entries(set)) {
   const doc: any = { ...tb.docs.find((d: any) => d.docType === 'RHP'), docId: `rhp-${name}`, key: 'S1', fileName: `${name}_RHP.pdf`, versionDate: null, versionLabel: null, publishedAt: null };
-  const ctx = extractDocument(doc, JSON.parse(fs.readFileSync(`.cache/r3parsed/${name}.json`, 'utf8')));
+  const ctx = extractDocument(doc, JSON.parse(fs.readFileSync(`.cache/${sme ? 'r4parsed' : 'r3parsed'}/${name}.json`, 'utf8')));
   const board = k.one['issue.board'] === 'SME' ? 'SME' : 'MAINBOARD';
   const r = runCase({ caseId: name, title: name, createdAt: tb.createdAt, createdBy: tb.createdBy, docs: [doc], candidates: ctx.out, docNotes: {}, fieldNotes: { [doc.docId]: ctx.fieldNotes ?? [] }, baseParams: { ...DEFAULT_PARAMS, ...tb.baseParams, board, appraisalDate: '2026-12-31' }, events: [] });
   const want: [string, unknown][] = Object.entries(k.one);
