@@ -9,6 +9,7 @@ import { EXCEPTION_TYPE_LABELS } from '../../engine/exceptions/build';
 import type { CaseParameters } from '../../engine/types';
 import { documentHealth, type HealthLevel } from '../../engine/health';
 import { PARAM_LABELS, checkParameters, formatParam } from '../../engine/params';
+import { IpoSummary, RedFlagPanel } from './RedFlags';
 import type { VersionComparison } from '../../engine/review/compare';
 
 export function ParametersModal({ onClose }: { onClose: () => void }) {
@@ -229,19 +230,32 @@ export function Overview({ go }: { go: (tab: string, q?: string) => void }) {
 
       {unhealthy.length > 0 && (
         <div className="banner banner-bad">
-          <strong>The documents were not read as expected.</strong> {unhealthy.map((l) => l.label).join(', ')}: see Document health below before relying on any value.
+          {unhealthy.every((l) => l.id === 'coverage') ? (
+            <>
+              <strong>Many values are still missing.</strong> The documents were read in order; what they do not state (often the price band, the lot size and the rating) comes from another document: add it, or enter the value with its source.
+            </>
+          ) : (
+            <>
+              <strong>The documents were not read as expected.</strong> {unhealthy.map((l) => l.label).join(', ')}: see Document health below before relying on any value.
+            </>
+          )}
         </div>
       )}
 
       <div className={`banner banner-${tone}`}>
         <strong>Policy outcome (indicative):</strong> {see('CONFIDENTIAL') ? pol.summary.indicativeOutcome : maskText('CONFIDENTIAL')}
-        {see('CONFIDENTIAL') && pol.summary.blockReasons.length > 0 && (
+        {see('CONFIDENTIAL') && pol.summary.blockReasons.length > 1 && (
           <ul>
             {pol.summary.blockReasons.map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
         )}
+      </div>
+
+      <div className="cols">
+        <IpoSummary />
+        <RedFlagPanel go={go} />
       </div>
 
       <div className="tiles">

@@ -161,6 +161,13 @@ export function autoWidths(columns: string[], rows: (string | Run[])[][], budget
     min.push(Math.min(word, 22) + 1.5);
     want.push(Math.max(Math.min(word, 22), Math.min(Math.max(p80, h.length * 0.7), 60)) + 1.5);
   });
+  // a narrow column ("Age", "Page") keeps its heading, set in bold, on one line
+  columns.forEach((h, i) => {
+    if (h.length <= 6) {
+      min[i] = Math.max(min[i], h.length + 3);
+      want[i] = Math.max(want[i], h.length + 3);
+    }
+  });
   const total = want.reduce((a, b) => a + b, 0);
   if (total <= budget) return want;
   const slack = want.map((w, i) => w - min[i]);

@@ -20,4 +20,5 @@ export const SET_ASIDE_WORDS: Record<SetAsideCandidate['reason'], string> = {
   excluded: 'Document excluded',
   'ocr-outlier': 'OCR reading outvoted by better sources',
   'chapter-not-found': 'Read without its chapter, against a reading made in its chapter',
+  'other-board': 'Stated in the policy for issues on the other board',
 };

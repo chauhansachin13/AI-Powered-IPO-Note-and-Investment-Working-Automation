@@ -755,6 +755,10 @@ input.narrow {
 .cols > .panel {
   margin-bottom: 20px;
 }
+.ipo-summary p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
 /* the figures of the case in one strip, joined by hairlines */
 .tiles {
   display: grid;

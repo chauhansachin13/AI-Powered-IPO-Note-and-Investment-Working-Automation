@@ -68,7 +68,7 @@ export function detectDocType(fileName: string, firstText = ''): DocType {
   const n = fileName.toLowerCase();
   const t = firstText.toLowerCase();
   if (n.endsWith('.json')) return 'PUBLIC_SNAPSHOT';
-  if (/(cme|exposure)/.test(n) && /\.(xlsx|csv)$/.test(n)) return 'EXPOSURE_SUMMARY';
+  if (/(cme|exposure|capital[ _-]*market)/.test(n) && /\.(xlsx|csv|pptx)$/.test(n)) return 'EXPOSURE_SUMMARY';
   if (/template/.test(n)) return 'OUTPUT_TEMPLATE';
   if (/policy/.test(n) || /investment policy/.test(t)) return 'INVESTMENT_POLICY';
   if (/anchor/.test(n) && !/parameter/.test(n)) return 'ANCHOR_ALLOCATION';

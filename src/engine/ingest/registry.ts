@@ -28,6 +28,7 @@ export function mediaTypeOf(fileName: string): string {
   if (n.endsWith('.pdf')) return 'application/pdf';
   if (n.endsWith('.json')) return 'application/json';
   if (n.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (n.endsWith('.pptx')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   if (n.endsWith('.csv')) return 'text/csv';
   if (n.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (n.endsWith('.png')) return 'image/png';

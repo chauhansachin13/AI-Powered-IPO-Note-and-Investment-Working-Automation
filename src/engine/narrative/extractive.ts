@@ -87,10 +87,7 @@ export function draftNarrative(sectionId: string, ctx: NarrativeContext): NoteIt
   const at = (k: string, p: string | null) => (p ? `${k}@${p}` : k);
   switch (sectionId) {
     case 'summary': {
-      const type = d.raw('issue.type');
-      const ofsOnly = /offer for sale/i.test(String(type ?? '')) && !/fresh/i.test(String(type ?? ''));
-      d.say(['The initial public offer of ', d.f('issuer.name'), ` is ${ofsOnly ? 'an offer for sale' : type ? `a ${lcFirst(String(type))}` : 'an offer'} of `, d.f('issue.totalOfferShares'), ' equity shares at a price band of ', d.f('issue.priceBandLow'), ' to ', d.f('issue.priceBandHigh'), ' per share.'], ['issuer.name', 'issue.totalOfferShares', 'issue.type', 'issue.priceBandLow', 'issue.priceBandHigh']);
-      d.say(['The bid period runs from ', d.f('issue.openDate'), ' to ', d.f('issue.closeDate'), '; the offer is worth ', d.m('offerSizeAtCap'), ' at the cap.'], ['issue.openDate', 'issue.closeDate', 'metric:offerSizeAtCap']);
+      // the offer itself is told by the IPO summary, which comes before this (ipoSummary.ts)
       d.say(['The proposal is to bid for ', d.m('proposedShares'), ' shares at ', d.m('bidPrice'), ' (', d.m('proposedInvestment'), ') in the QIB category, equal to ', d.m('bankHoldingPct', 4), ' of post-issue capital.'], ['metric:proposedShares', 'metric:bidPrice', 'metric:proposedInvestment', 'metric:bankHoldingPct']);
       const fails = ctx.policy.records.filter((r) => r.status === 'fail');
       if (fails.length) d.say([`The policy checks find ${fails.length} breach${fails.length > 1 ? 'es' : ''}: ${fails.map((r) => `the ${lcFirst(r.rule)} (${lcFirst(r.clause)})`).join('; ')}.`], fails.map((r) => `rule:${r.ruleId}`));

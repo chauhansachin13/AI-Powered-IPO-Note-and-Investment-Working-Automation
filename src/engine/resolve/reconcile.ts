@@ -236,6 +236,8 @@ export function setAsideReason(c: Candidate, doc: SourceDocument | undefined, ex
   return null;
 }
 
+const boardWords = (b: Board) => (b === 'SME' ? 'SME' : 'mainboard');
+
 export function resolveFields(input: ResolveInput): ResolveOutput {
   const { docs, params } = input;
   const docMap = new Map(docs.map((d) => [d.docId, d]));
@@ -273,9 +275,17 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
     const all = (byId.get(id) ?? []).slice().sort(byAuthority);
     const setAside: SetAsideCandidate[] = [];
     const usable: Candidate[] = [];
+    // a limit the policy states for this board goes before a general one; one for the other board is never used
+    const ownBoard = all.some((c) => c.board === params.board && !excluded.has(c.citation.docId));
     for (const c of all) {
       const aside = setAsideReason(c, docMap.get(c.citation.docId), excluded, refTime);
       if (aside) setAside.push(aside);
+      else if (c.board ? c.board !== params.board : ownBoard && c.citation.docType === 'INVESTMENT_POLICY')
+        setAside.push({
+          candidateId: c.id,
+          reason: 'other-board',
+          detail: c.board ? `The policy states ${fmtValue(c.value, def.unit)} for ${boardWords(c.board)} issues (${c.citation.locator ?? 'the policy'}${c.citation.page ? `, page ${c.citation.page}` : ''}); this is ${params.board === 'SME' ? 'an SME' : 'a mainboard'} issue` : `General limit of the policy; it states another one for ${boardWords(params.board)} issues, which is used`,
+        });
       else usable.push(c);
     }
 
@@ -503,7 +513,8 @@ export function resolveFields(input: ResolveInput): ResolveOutput {
   const anchorFiled = docs.some((d) => d.docType === 'ANCHOR_ALLOCATION' && !excluded.has(d.docId));
   // what a document in use states not to exist
   const absent = docs.filter((d) => !excluded.has(d.docId)).flatMap((d) => (input.fieldNotes?.[d.docId] ?? []).filter((n) => n.absent));
-  applyApplicability(fields, params.board, refMs, anchorFiled, absent);
+  const seen = docs.filter((d) => !excluded.has(d.docId)).flatMap((d) => (input.fieldNotes?.[d.docId] ?? []).filter((n) => !n.absent && n.board === params.board));
+  applyApplicability(fields, params.board, refMs, anchorFiled, absent, seen);
   applyStaleness(fields, docMap, refTime);
   return { fields, periods, referenceTime: refTime, docUse };
 }
@@ -517,7 +528,7 @@ function num(fields: Record<string, FieldRecord>, id: string): number | null {
   return typeof v === 'number' ? v : null;
 }
 
-function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number, anchorFiled: boolean, absent: FieldNote[] = []) {
+function applyApplicability(fields: Record<string, FieldRecord>, board: Board, refMs: number, anchorFiled: boolean, absent: FieldNote[] = [], seen: FieldNote[] = []) {
   const openDate = fields['issue.openDate']?.value as string | null;
   const listing = fields['mkt.listingDate'];
   const listed = listing && typeof listing.value === 'string' && toTime(listing.value) <= refMs && listing.status !== 'missing';
@@ -561,6 +572,11 @@ function applyApplicability(fields: Record<string, FieldRecord>, board: Board, r
         na = stated.text;
         rec.statedAbsent = true;
       }
+    }
+    // the policy states it, for issues on the other board only: for this one it has no such limit
+    if (!na && rec.status === 'missing' && rec.setAside?.length && rec.setAside.every((s) => s.reason === 'other-board') && !seen.some((n) => n.keys.includes(rec.fieldKey))) {
+      na = `Not in this policy for ${boardWords(board)} issues: it is stated for ${boardWords(board === 'SME' ? 'MAINBOARD' : 'SME')} issues only`;
+      rec.statedAbsent = true;
     }
     if (na) {
       rec.applicability = na;

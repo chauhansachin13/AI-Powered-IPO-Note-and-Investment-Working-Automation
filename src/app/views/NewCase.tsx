@@ -48,7 +48,7 @@ const CHECKLIST: { type: DocType; use: string; required?: boolean }[] = [
   { type: 'INVESTMENT_POLICY', use: 'Needed for the policy checks' },
   { type: 'EXPOSURE_SUMMARY', use: 'Needed for the exposure limits' },
 ];
-const READABLE = /\.(pdf|json|xlsx)$/i;
+const READABLE = /\.(pdf|json|xlsx|pptx)$/i;
 let n = 0;
 
 /** A case that was built while some files could not be read: it opens only when the analyst says so. */
@@ -78,7 +78,8 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [amount, setAmount] = useState('20');
-  const [board, setBoard] = useState<'MAINBOARD' | 'SME'>('MAINBOARD');
+  // until the analyst picks one, the board is the one the prospectus states
+  const [board, setBoard] = useState<'AUTO' | 'MAINBOARD' | 'SME'>('AUTO');
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -111,7 +112,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
     const add: Item[] = [];
     const no: string[] = [];
     for (const f of Array.from(files)) {
-      if (!READABLE.test(f.name)) no.push(`${f.name}: only PDF, JSON and XLSX files can be read`);
+      if (!READABLE.test(f.name)) no.push(`${f.name}: only PDF, JSON, XLSX and PPTX files can be read`);
       else if (f.size === 0) no.push(`${f.name}: the file is empty`);
       else add.push(makeItem(f.name, new Uint8Array(await f.arrayBuffer())));
     }
@@ -169,7 +170,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         const seq = events.length + 1;
         events.push({ id: `${caseId}-seed-${seq}`, seq, version: seq, ...e });
       };
-      const params = { ...DEFAULT_PARAMS, appraisalDate: date, proposedAmountInr: amount ? Math.round(Number(amount) * 1e7) : null, board };
+      const params = { ...DEFAULT_PARAMS, appraisalDate: date, proposedAmountInr: amount ? Math.round(Number(amount) * 1e7) : null, board: board === 'SME' ? ('SME' as const) : ('MAINBOARD' as const) };
       ev({ type: 'case-created', at: createdAt, actor, target: { kind: 'case', id: caseId }, reason: title || 'New IPO case', payload: { parameters: params } });
       for (const it of items) {
         upd(it.key, { state: 'registering', error: undefined });
@@ -221,6 +222,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         }
       }
       if (!docs.length) throw new Error('None of the files could be read. The reason is shown against each file.');
+      if (board === 'AUTO' && candidates.find((c) => c.fieldKey === 'issue.board')?.value === 'SME') params.board = 'SME';
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
       const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, fieldNotes, baseParams: params, events: await sealEvents([], events), pageText };
@@ -292,7 +294,8 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Row>
           <Row label="Board and note template">
-            <select value={board} onChange={(e) => setBoard(e.target.value as 'MAINBOARD' | 'SME')}>
+            <select value={board} onChange={(e) => setBoard(e.target.value as 'AUTO' | 'MAINBOARD' | 'SME')}>
+              <option value="AUTO">As the prospectus says</option>
               <option value="MAINBOARD">Mainboard</option>
               <option value="SME">SME</option>
             </select>
@@ -309,7 +312,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.json,.xlsx"
+                  accept=".pdf,.json,.xlsx,.pptx"
                   hidden
                   disabled={busy}
                   onChange={(e) => {

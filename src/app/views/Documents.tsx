@@ -27,6 +27,7 @@ const SET_ASIDE_TEXT: Record<string, string> = {
   excluded: 'document excluded',
   'ocr-outlier': 'OCR outlier',
   'chapter-not-found': 'read without its chapter',
+  'other-board': 'for the other board',
 };
 
 function ActionModal({ doc, type, onClose }: { doc: SourceDocument; type: ReviewEventType; onClose: () => void }) {

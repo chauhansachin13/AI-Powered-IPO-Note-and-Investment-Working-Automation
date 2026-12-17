@@ -17,7 +17,7 @@ import { METHOD_WORDS, SET_ASIDE_WORDS } from '../../engine/catalog/words';
 import { RULES } from '../../engine/policy/engine';
 
 /** the thresholds of the policy checks: set with their clause on the Policy screen, never here */
-const POLICY_THRESHOLDS = new Set(RULES.flatMap((r) => r.params));
+const POLICY_THRESHOLDS = new Set(RULES.flatMap((r) => [...r.params, ...(r.share ? [r.share] : []), ...(r.relaxed ? [r.relaxed] : [])]));
 
 const METHOD: Record<string, string> = METHOD_WORDS;
 const SET_ASIDE: Record<string, string> = SET_ASIDE_WORDS;

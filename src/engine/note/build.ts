@@ -2,6 +2,7 @@
 // facts (with source and page), system calculations (with formula) and drafted narrative.
 // Missing and not-applicable items are listed, never filled in.
 
+import { raised, type RedFlagCheck } from '../redflags/detect';
 import type { Board, CaseParameters, Citation, ComplianceRecord, ComplianceSummary, ContentLabel, ExceptionRecord, FieldRecord, MetricRecord, NoteItem, NoteSection, NoteTable, SourceDocument, TableValue } from '../types';
 import type { CaseData } from '../pipeline';
 import type { CaseState } from '../review/events';
@@ -52,6 +53,8 @@ export interface NoteInput {
   exceptions: ExceptionRecord[];
   periods: CasePeriods;
   checks: CrossCheckResult[];
+  redFlags: RedFlagCheck[];
+  summary: NoteItem[];
 }
 
 function citationsOf(r: FieldRecord): Citation[] {
@@ -68,7 +71,7 @@ function citationsOf(r: FieldRecord): Citation[] {
 }
 
 /** fields shown as a table of quoted statements, and the table that shows each */
-const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'risk.litigationSummary': 'litigation-summary', 'risk.contingentTable': 'contingent-liabilities' };
+const QUOTED_TABLES: Record<string, string> = { 'issuer.industryMarket': 'industry-market', 'issuer.strengths': 'strengths', 'issuer.directors': 'directors', 'issue.underwriters': 'underwriters', 'risk.litigationSummary': 'litigation-summary', 'risk.contingentTable': 'contingent-liabilities' };
 
 /** The person behind a value they corrected, selected or entered, as a citation. */
 function personCitation(ov: NonNullable<FieldRecord['override']>): Citation {
@@ -238,6 +241,61 @@ export function buildNote(input: NoteInput): IcNote {
     // statements quoted from the offer document, each row citing its own page
     'industry-market': () => quotedRows('issuer.industryMarket', 'Market size and growth (Industry Overview)'),
     strengths: () => quotedRows('issuer.strengths', 'Strengths, as the offer document words them'),
+    // the board in the document's own words, each row citing the page of the profile
+    directors: () => {
+      const t = f('issuer.directors');
+      if (!t || !OK.has(t.status) || !t.value || !t.primary) return null;
+      const v = t.value as TableValue;
+      const age = v.columns.indexOf('Age');
+      return {
+        title: 'Board of directors',
+        columns: v.columns,
+        rows: v.rows.map((r) => {
+          const page = Number(r[r.length - 1]);
+          return { cells: r.map((x, i) => (x === null || x === '' ? (i === age ? 'not read' : '-') : String(x))), refs: [t.id], ...tableRowSource(t, Number.isFinite(page) ? page : null, String(r[4] ?? r[0] ?? '').replace(/\s\[\.\.\.\]$/, '')) };
+        }),
+        note: t.primary.notes?.find((n) => /^The document states a board of/.test(n)),
+      };
+    },
+    underwriters: () => {
+      const t = f('issue.underwriters');
+      if (!t || !OK.has(t.status) || !t.value || !t.primary) return null;
+      const v = t.value as TableValue;
+      return { title: 'Underwriters', columns: v.columns, rows: v.rows.map((r) => ({ cells: r.map((x, i) => (typeof x === 'number' && i === 1 ? fmtIndian(x, 0) : String(x ?? '-'))), refs: [t.id], ...tableRowSource(t, Number(r[2]) || null, String(r[0] ?? '')) })) };
+    },
+    // every check the proposal does not meet, with the clause, the limit and by how much
+    deviations: () => {
+      const fails = policy.records.filter((r) => r.status === 'fail');
+      const open = policy.records.filter((r) => r.status === 'manual-review' || r.status === 'conditional');
+      return {
+        title: fails.length ? `${fails.length} deviation${fails.length > 1 ? 's' : ''} from the policy` : 'No deviation found in the checks made',
+        columns: ['Check', 'Clause', 'Policy requires', 'Proposal', 'Deviation', 'Needs'],
+        rows: fails.length
+          ? fails.map((r) => ({ cells: [r.rule, r.clause, r.threshold, r.actual || '-', r.finding ?? r.reasons[0] ?? '-', r.utilisation ? 'IC exception approval, or a lower amount' : 'IC exception approval'], label: 'policy-check' as ContentLabel, emphasis: true, refs: [`rule:${r.ruleId}`], citations: r.inputs.filter((i) => i.ref.startsWith('pol.')).flatMap((i) => (i.citation ? [i.citation] : [])).slice(0, 1) }))
+          : [{ cells: ['None', '-', '-', '-', 'No check made finds the proposal outside the policy', '-'], label: 'policy-check' as ContentLabel, refs: [] }],
+        note: open.length ? `${open.length} check${open.length > 1 ? 's are' : ' is'} not settled yet: ${open.map((r) => r.rule).join('; ')}.` : undefined,
+      };
+    },
+    // what the bid would be allotted at different levels of subscription: arithmetic, not a forecast
+    'expected-allotment': () => {
+      const shares = metrics.proposedShares;
+      const price = metrics.bidPrice;
+      const post = f('cap.postIssueShares');
+      if (shares?.status !== 'ok' || price?.status !== 'ok' || !shares.value || !price.value) return null;
+      const qib = f('mkt.subscriptionQib');
+      const now = qib && OK.has(qib.status) && typeof qib.value === 'number' && qib.value > 0 ? qib.value : null;
+      const total = post && OK.has(post.status) && typeof post.value === 'number' ? post.value : null;
+      const rows = [1, 2, 5, 10, 25, 50, 100].map((t) => ({ t, actual: false })).concat(now ? [{ t: now, actual: true }] : []).sort((a, b) => a.t - b.t);
+      return {
+        title: 'Expected allotment at different levels of subscription',
+        columns: ['QIB portion subscribed', 'Shares allotted', 'Amount at the bid price (₹ crore)', 'Part of the bid allotted', 'Share of post-issue capital'],
+        rows: rows.map(({ t, actual }) => {
+          const got = Math.floor(shares.value! / Math.max(1, t));
+          return { cells: [`${fmtIndian(t, Number.isInteger(t) ? 0 : 2)} times${actual ? ' (subscription as read)' : ''}`, fmtIndian(got, 0), fmtIndian((got * price.value!) / 1e7, 2), fmtPct((got / shares.value!) * 100, 1), total ? fmtPct((got / total) * 100, 3) : 'n/a'], label: 'system-calculation' as ContentLabel, emphasis: actual, refs: ['metric:proposedShares', 'metric:bidPrice', ...(total ? ['cap.postIssueShares'] : []), ...(actual ? ['mkt.subscriptionQib'] : [])] };
+        }),
+        note: 'Arithmetic, not a forecast: the bid divided by the number of times the QIB portion is subscribed, as QIB allotment is proportionate. The part first reserved for mutual funds is left out, so a bank may be allotted slightly less. The limit checks use the full bid.',
+      };
+    },
     'fresh-issue-use': () => {
       const t = f('objects.freshIssueUse');
       if (!t || !OK.has(t.status) || !t.value) return null;
@@ -255,7 +313,7 @@ export function buildNote(input: NoteInput): IcNote {
         citations: kind === 'f' ? allP.flatMap((p) => (f(`${key}@${p}`)?.primary ? [f(`${key}@${p}`)!.primary!.citation] : [])).slice(0, 1) : [],
       });
       return {
-        title: 'Financial summary (restated consolidated; ₹ crore unless stated)',
+        title: 'Financial summary (restated; ₹ crore unless stated)',
         columns: ['Item', ...allP.map(periodLabel)],
         rows: [
           row('Revenue from operations', 'f', 'fin.revenue', 'INR'),
@@ -343,6 +401,20 @@ export function buildNote(input: NoteInput): IcNote {
           refs: [t.id],
           citations: t.primary ? [t.primary.citation] : [],
         })),
+      };
+    },
+    // the Red Flag Detector: what it raised, with the rule and the page, and what it could not check
+    'red-flags': () => {
+      const up = raised(input.redFlags);
+      const names = (status: RedFlagCheck['status']) => input.redFlags.filter((x) => x.status === status).map((x) => x.title.charAt(0).toLowerCase() + x.title.slice(1)).join('; ');
+      const [open, clear] = [names('open'), names('clear')];
+      return {
+        title: `Red flags: ${up.length} of ${input.redFlags.length} checks raised`,
+        columns: ['Red flag', 'Level', 'What was found', 'Rule applied'],
+        rows: up.length
+          ? up.map((x) => ({ cells: [x.title, x.level ?? '', x.finding, x.rule], label: 'system-calculation' as ContentLabel, emphasis: x.level === 'high', refs: x.refs, citations: x.citations }))
+          : [{ cells: ['None raised', '-', 'No check made found a red flag', '-'], label: 'system-calculation' as ContentLabel, refs: [] }],
+        note: `${open ? `Not checked, because the documents did not give what the check needs: ${open}. ` : ''}${clear ? `Checked and not raised: ${clear}. ` : ''}The levels are VeriIPO's own screening levels, not limits of the Investment Policy. A flag is a prompt to look, not a decision.`,
       };
     },
     'top-risks': () => {
@@ -466,6 +538,7 @@ export function buildNote(input: NoteInput): IcNote {
       const any = ['mkt.subscriptionOverall', 'mkt.listingPriceNse', 'mkt.cmp', 'mkt.gmp'].some((k) => f(k) && OK.has(f(k)!.status));
       if (!any) return 'No market information applies at the appraisal date';
     }
+    if (id === 'allotment' && params.bidCategory !== 'QIB') return 'Proportionate allotment applies to a bid in the QIB category';
     if (id === 'rating' && params.board === 'SME' && !f('rating.longTerm')?.value) return 'SME issuer without a credit rating';
     return null;
   };
@@ -514,6 +587,7 @@ export function buildNote(input: NoteInput): IcNote {
       if (x && x.rows.length > 0) tbls.push({ ...x, id: t });
     }
     let narrative: NoteItem[] = spec.narrative && !na ? draftNarrative(spec.id, { fields, metrics, periods, policy, proposedAmountInr: params.proposedAmountInr }) : [];
+    if (spec.id === 'summary') narrative = [...input.summary, ...narrative];
     const edited = state.narrative[spec.id];
     if (edited)
       narrative = [

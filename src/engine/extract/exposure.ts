@@ -6,10 +6,14 @@ import type { TableValue } from '../types';
 import { parseDate } from '../util/dates';
 import { detectScale, MoneyScale, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { add, ExtractContext } from './common';
+import { extractExposureSlides, withoutSerials } from './exposureSlides';
 import type { WbCell, WbRow, WbSheet, WorkbookData } from '../ingest/workbook';
 
 const LABELS: [RegExp, string][] = [
   [/^net worth/i, 'exp.netWorth'],
+  [/^(?:tier\s*(?:i|1)\s+capital|(?:total\s+)?capital\s+funds?|eligible\s+capital\s+base)\b/i, 'exp.capitalBase'],
+  [/^(?:total\s+)?exposure\s+to\s+the\s+issuer(?:'s)?\s+group\b/i, 'exp.borrowerGroupTotal'],
+  [/^(?:total\s+)?exposure\s+to\s+the\s+issuer\b/i, 'exp.borrowerTotal'],
   [/^direct capital market exposure/i, 'exp.directCme'],
   [/^aggregate capital market exposure/i, 'exp.aggregateCme'],
   [/^ipo investments made in (?:fy|the financial year)|year to date/i, 'exp.ipoYtd'],
@@ -58,6 +62,11 @@ export function extractExposure(ctx: ExtractContext): void {
     ctx.notes.push('Exposure summary is not a readable workbook.');
     return;
   }
+  if (wb.slides) {
+    extractExposureSlides(ctx, wb, LABELS);
+    for (const s of wb.sheets) readBooks(ctx, withoutSerials(s));
+    return;
+  }
   let asOfDone = false;
   for (const sheet of wb.sheets) {
     // as-on date
@@ -102,41 +111,45 @@ export function extractExposure(ctx: ExtractContext): void {
         notes: basis ? [`Basis: ${basis}`] : undefined,
       });
     }
-    // books by industry / group / issuer
-    for (let i = 0; i < sheet.rows.length; i++) {
-      for (const [re, key, label] of [
-        [/^industry$/i, 'exp.industryBook', 'Industry'],
-        [/^business group$|^group$/i, 'exp.groupBook', 'Business group'],
-        [/^issuer$|^company$/i, 'exp.issuerBook', 'Issuer'],
-      ] as const) {
-        const t = readTable(sheet, i, re);
-        if (!t || !t.rows.length) continue;
-        const amtCell = t.header.cells.find((c) => scaleOf(c.text));
-        const sc = amtCell ? scaleOf(amtCell.text)! : 'CRORE';
-        const sharesCell = t.header.cells.find((c) => /shares/i.test(c.text));
-        const countCell = t.header.cells.find((c) => /holdings|count/i.test(c.text));
-        const table: TableValue = {
-          columns: [label, 'Outstanding (INR)', key === 'exp.issuerBook' ? 'Shares held' : 'Holdings', 'Cell'],
-          rows: t.rows.map((r) => {
-            const amt = amtCell ? num(r.cells.find((c) => c.c === amtCell.c)) : null;
-            const other = sharesCell ? num(r.cells.find((c) => c.c === sharesCell.c)) : countCell ? num(r.cells.find((c) => c.c === countCell.c)) : null;
-            const ac = amtCell ? r.cells.find((c) => c.c === amtCell.c) : undefined;
-            return [r.cells[0].text, amt === null ? null : shiftDecimal(amt, SCALE_EXP[sc]), other, ac ? loc(sheet, ac) : loc(sheet, r.cells[0])];
-          }),
-        };
-        add(ctx, key, table, {
-          raw: `${t.rows.length} rows`,
-          page: null,
-          excerpt: `${sheet.name}: ${t.header.cells.map((c) => c.text).join(' | ')} (${t.rows.length} rows)`,
-          locator: `'${sheet.name}'!A${t.header.r}:${String.fromCharCode(64 + Math.max(...t.header.cells.map((c) => c.c)))}${t.rows[t.rows.length - 1].r}`,
-          confidence: 0.99,
-          method: 'spreadsheet',
-        });
-      }
-    }
+    readBooks(ctx, sheet);
   }
   const all = wb.sheets.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c) => c.text))).join(' ');
   if (/synthetic sample/i.test(all)) ctx.notes.push('Workbook is marked as a synthetic sample.');
+}
+
+/** The books by industry, business group and issuer. */
+function readBooks(ctx: ExtractContext, sheet: WbSheet): void {
+  for (let i = 0; i < sheet.rows.length; i++) {
+    for (const [re, key, label] of [
+      [/^industry$/i, 'exp.industryBook', 'Industry'],
+      [/^business group$|^group$/i, 'exp.groupBook', 'Business group'],
+      [/^issuer$|^company$/i, 'exp.issuerBook', 'Issuer'],
+    ] as const) {
+      const t = readTable(sheet, i, re);
+      if (!t || !t.rows.length) continue;
+      const amtCell = t.header.cells.find((c) => scaleOf(c.text));
+      const sc = amtCell ? scaleOf(amtCell.text)! : 'CRORE';
+      const sharesCell = t.header.cells.find((c) => /shares/i.test(c.text));
+      const countCell = t.header.cells.find((c) => /holdings|count/i.test(c.text));
+      const table: TableValue = {
+        columns: [label, 'Outstanding (INR)', key === 'exp.issuerBook' ? 'Shares held' : 'Holdings', 'Cell'],
+        rows: t.rows.map((r) => {
+          const amt = amtCell ? num(r.cells.find((c) => c.c === amtCell.c)) : null;
+          const other = sharesCell ? num(r.cells.find((c) => c.c === sharesCell.c)) : countCell ? num(r.cells.find((c) => c.c === countCell.c)) : null;
+          const ac = amtCell ? r.cells.find((c) => c.c === amtCell.c) : undefined;
+          return [r.cells[0].text, amt === null ? null : shiftDecimal(amt, SCALE_EXP[sc]), other, ac ? loc(sheet, ac) : loc(sheet, r.cells[0])];
+        }),
+      };
+      add(ctx, key, table, {
+        raw: `${t.rows.length} rows`,
+        page: null,
+        excerpt: `${sheet.name}: ${t.header.cells.map((c) => c.text).join(' | ')} (${t.rows.length} rows)`,
+        locator: `'${sheet.name}'!A${t.header.r}:${String.fromCharCode(64 + Math.max(...t.header.cells.map((c) => c.c)))}${t.rows[t.rows.length - 1].r}`,
+        confidence: 0.99,
+        method: 'spreadsheet',
+      });
+    }
+  }
 }
 
 /** Find a row of a book table by name, with spelling normalised (defense/defence, &/and). */

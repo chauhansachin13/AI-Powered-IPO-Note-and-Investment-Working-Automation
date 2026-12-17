@@ -199,7 +199,7 @@ describe("a check of VeriIPO's own that the policy may not have", () => {
 
   it('never for a check of the problem statement', () => {
     const { ctx } = readPolicy(PARA);
-    expect((ctx.fieldNotes ?? []).filter((x) => x.absent).flatMap((x) => x.keys)).toEqual(['pol.exposureMaxAgeDays']);
+    expect((ctx.fieldNotes ?? []).filter((x) => x.absent).flatMap((x) => x.keys)).toEqual(['pol.exposureMaxAgeDays', 'pol.maxStatHolding', 'pol.singleBorrowerPct', 'pol.groupBorrowerPct', 'pol.defaulterCheck', 'pol.trackRecordYears', 'pol.noLitigation', 'pol.defaultYears', 'pol.noConflict', 'pol.listing', 'pol.entityEquityPct', 'pol.allEquityPct']);
   });
 });
 
@@ -252,6 +252,14 @@ describe('policy checks on a policy we did not write', () => {
     // the limit checks are not held on the age of the data, and say how old it is
     expect(rec(res, 'R8').reasons.join(' ')).toMatch(/the policy sets no limit on the age of exposure data/);
     expect(res.exceptions.some((e) => e.ruleId === 'R13')).toBe(false);
+  });
+
+  it('counts a breach of the total IPO limit the policy states in the conclusion', () => {
+    const texts = [...PARA[0].lines.map((l) => l.text), '(z) The outstanding IPO book shall not exceed Rs. 150 crore at any point of time.'];
+    const res = runCase(withPolicy([page(1, texts), PARA[1]]));
+    const r12 = rec(res, 'R12');
+    expect([r12.status, r12.mandatory]).toEqual(['fail', true]);
+    expect(rec(runCase(withPolicy(PARA)), 'R12').mandatory).toBe(false);
   });
 
   it('keeps a check of the problem statement blocking when its threshold is not read', () => {

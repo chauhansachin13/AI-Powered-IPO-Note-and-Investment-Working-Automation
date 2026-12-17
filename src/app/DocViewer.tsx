@@ -10,6 +10,7 @@ import { DOC_TYPE_LABELS } from '../engine/catalog/sources';
 import { fmtDate, fmtDateTime } from '../engine/util/dates';
 import { canSee, maskText } from '../engine/security/access';
 import { readWorkbook, type WorkbookData } from '../engine/ingest/workbook';
+import { readSlides } from '../engine/ingest/slides';
 
 const pdfCache = new Map<string, Promise<any>>();
 function loadPdf(url: string) {
@@ -165,7 +166,7 @@ function SnapshotView({ url, rawText }: { url: string; rawText?: string }) {
   );
 }
 
-function SheetView({ url, locator }: { url: string; locator?: string }) {
+function SheetView({ url, locator, slides }: { url: string; locator?: string; slides?: boolean }) {
   const [wb, setWb] = useState<WorkbookData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const m = /^'?([^'!]+)'?!\$?([A-Z]+)\$?(\d+)/.exec(locator ?? '');
@@ -173,7 +174,7 @@ function SheetView({ url, locator }: { url: string; locator?: string }) {
   useEffect(() => {
     fetch(url)
       .then((r) => r.arrayBuffer())
-      .then((b) => readWorkbook(new Uint8Array(b)))
+      .then((b): Promise<WorkbookData> => (slides ? readSlides(new Uint8Array(b)) : readWorkbook(new Uint8Array(b))))
       .then((w) => {
         setWb(w);
         if (!sheet) setSheet(w.sheets[0]?.name ?? null);
@@ -249,7 +250,7 @@ export function DocViewer() {
   const live = result.docs.find((d) => d.docId === doc.docId);
   const isPdf = doc.mediaType === 'application/pdf';
   const isJson = doc.mediaType === 'application/json';
-  const isSheet = /spreadsheet/.test(doc.mediaType);
+  const isSheet = /spreadsheet|presentationml/.test(doc.mediaType);
   const showBox = viewer.page === page ? viewer.bbox : null;
 
   return (
@@ -292,7 +293,7 @@ export function DocViewer() {
           ) : isJson ? (
             <SnapshotView url={url} rawText={viewer.rawText} />
           ) : isSheet ? (
-            <SheetView url={url} locator={viewer.locator} />
+            <SheetView url={url} locator={viewer.locator} slides={/presentationml/.test(doc.mediaType)} />
           ) : (
             <p>
               <a href={url} download={doc.fileName}>

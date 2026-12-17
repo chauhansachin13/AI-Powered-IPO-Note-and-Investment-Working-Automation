@@ -38,6 +38,12 @@ export const FIELDS: FieldDef[] = [
     compare: 'none',
     description: 'The qualitative factors of "Basis for Offer Price", else the competitive strengths of "Our Business", as the offer document words them, with their pages.',
   }),
+  f('issuer.directors', 'Directors and their profiles', 'issuer', 'TABLE', 'non-critical', {
+    compare: 'none',
+    description: 'The board as "Our Management" states it: name, designation, DIN, age and the brief profile in the document\'s own words, with its page.',
+  }),
+  f('issue.underwriting', 'Underwriting', 'issue', 'TEXT', 'non-critical', { compare: 'none', description: 'What the offer document says of the underwriting agreement. Its table is as a rule completed only in the Prospectus.' }),
+  f('issue.underwriters', 'Underwriters and shares underwritten', 'issue', 'TABLE', 'optional', { compare: 'none' }),
   f('issuer.industry', 'Industry (bank classification)', 'issuer', 'TEXT', 'critical', {
     classified: true,
     // a name from the bank's own exposure book: never sent to a model
@@ -231,6 +237,7 @@ export const FIELDS: FieldDef[] = [
   f('risk.contingentTable', 'Summary of contingent liabilities (table)', 'risk', 'TABLE', 'non-critical', { compare: 'none', description: 'The items of "Summary of Contingent Liabilities" with their amounts, in each column the offer document prints, as printed.' }),
   f('risk.litigation', 'Outstanding litigation summary', 'risk', 'TEXT', 'non-critical', { compare: 'none' }),
   f('risk.litigationSummary', 'Summary of outstanding litigation (SEBI table)', 'risk', 'TABLE', 'non-critical', { compare: 'none', description: 'The table SEBI requires of cases by and against the issuer, its subsidiaries, directors, promoters and managers, by kind of case, with the amounts involved, as printed.' }),
+  f('risk.signals', 'What the offer document says on notices, pledges, audit remarks, dues, defaults and customers', 'risk', 'TABLE', 'optional', { compare: 'none', description: 'Sentences of the offer document, as printed, that say such a matter has happened or has not. The Red Flag Detector reads them.' }),
   f('risk.materialityThreshold', 'Litigation materiality threshold', 'risk', 'INR', 'optional'),
 
   // ---------------------------------------------------------------- investment policy (internal, confidential)
@@ -250,11 +257,38 @@ export const FIELDS: FieldDef[] = [
   f('pol.ipoSubLimit', 'IPO book sub-limit (outstanding)', 'policy', 'INR', 'non-critical', { confidentiality: 'CONFIDENTIAL' }),
   f('pol.stopLossPct', 'Stop-loss from acquisition price', 'policy', 'PCT', 'critical', { confidentiality: 'CONFIDENTIAL' }),
   f('pol.exposureMaxAgeDays', 'Maximum age of the exposure summary (days)', 'policy', 'COUNT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  // limits a policy can state as a share of the bank's net worth or capital, in place of a rupee amount or beside it
+  f('pol.maxIndustryGroupPct', 'Industry / group allotment limit (% of net worth)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.maxIssuerPct', 'Single issuer IPO limit (% of net worth)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.annualLimitPct', 'Annual IPO investment limit (% of net worth)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.ipoSubLimitPct', 'IPO book sub-limit (% of net worth)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  // checks made only where the policy states them
+  f('pol.maxStatHolding', 'Statutory limit on the holding in a company', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.singleBorrowerPct', 'Single borrower exposure limit (% of capital)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.groupBorrowerPct', 'Group borrower exposure limit (% of capital)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.defaulterCheck', 'Defaulter list check', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.techProfitRule', 'Profit rule for technology-led issuers', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.trackRecordYears', 'Years of track record asked of the issuer', 'policy', 'COUNT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.noLitigation', 'No material legal cases against the issuer', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.defaultYears', 'Years without a default asked of the issuer', 'policy', 'COUNT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.noConflict', 'No conflict of interest with the issuer', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.listing', 'Listing on a recognised stock exchange', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.entityEquityPct', 'Ceiling on the equity investment in one entity (% of capital and reserves)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('pol.allEquityPct', 'Ceiling on all equity investments (% of capital and reserves)', 'policy', 'PCT', 'optional', { confidentiality: 'CONFIDENTIAL' }),
+  f('chk.trackRecord', 'Track record of the issuer (Met / Not met)', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL', description: 'Recorded by the person who looked into it. VeriIPO never fills it in.' }),
+  f('chk.litigation', 'No material legal cases (Met / Not met)', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL', description: 'Recorded by the person who looked into it. VeriIPO never fills it in.' }),
+  f('chk.pastDefault', 'No past default (Met / Not met)', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL', description: 'Recorded by the person who looked into it. VeriIPO never fills it in.' }),
+  f('chk.conflict', 'No conflict of interest (Met / Not met)', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL', description: 'Recorded by the person who looked into it. VeriIPO never fills it in.' }),
+  f('chk.defaulter', 'Result of the defaulter list check (Not listed / Listed)', 'policy', 'TEXT', 'optional', { confidentiality: 'CONFIDENTIAL', description: 'Recorded by the person who checked the lists. VeriIPO never fills it in.' }),
   f('pol.clauses', 'Policy clauses (as read)', 'policy', 'TABLE', 'optional', { confidentiality: 'CONFIDENTIAL' }),
 
   // ---------------------------------------------------------------- bank exposure (internal, restricted)
   f('exp.asOf', 'Exposure data as on', 'exposure', 'DATE', 'critical', { confidentiality: 'RESTRICTED' }),
   f('exp.netWorth', 'Bank net worth (for CME limits)', 'exposure', 'INR', 'critical', { confidentiality: 'RESTRICTED' }),
+  f('exp.capitalBase', 'Bank capital funds / Tier I capital (for borrower limits)', 'exposure', 'INR', 'optional', { confidentiality: 'RESTRICTED' }),
+  f('exp.equityTotal', 'All equity investments of the bank counted under the ceiling (current)', 'exposure', 'INR', 'optional', { confidentiality: 'RESTRICTED' }),
+  f('exp.borrowerTotal', 'Total exposure to the issuer, credit and investment (current)', 'exposure', 'INR', 'optional', { confidentiality: 'RESTRICTED' }),
+  f('exp.borrowerGroupTotal', 'Total exposure to the issuer group, credit and investment (current)', 'exposure', 'INR', 'optional', { confidentiality: 'RESTRICTED' }),
   f('exp.directCme', 'Direct capital market exposure (current)', 'exposure', 'INR', 'critical', { confidentiality: 'RESTRICTED' }),
   f('exp.aggregateCme', 'Aggregate capital market exposure (current)', 'exposure', 'INR', 'critical', { confidentiality: 'RESTRICTED' }),
   f('exp.ipoYtd', 'IPO investments in the financial year to date', 'exposure', 'INR', 'critical', { confidentiality: 'RESTRICTED' }),

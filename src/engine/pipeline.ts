@@ -2,7 +2,9 @@
 // calculations, policy checks, exceptions and the draft IC note. Pure and deterministic: the
 // same inputs and events always give the same result, in the browser and in Node.
 
-import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, ReviewEvent, SourceDocument } from './types';
+import { detectRedFlags, type RedFlagCheck } from './redflags/detect';
+import { ipoSummary } from './narrative/ipoSummary';
+import type { CaseParameters, Candidate, ExceptionRecord, FieldNote, FieldRecord, MetricRecord, NoteItem, ReviewEvent, SourceDocument } from './types';
 import { referenceTimeOf, resolveFields, ResolveOutput, setAsideReason } from './resolve/reconcile';
 import { linkExposure } from './resolve/link';
 import { deriveIndustry } from './resolve/industry';
@@ -79,6 +81,10 @@ export interface CaseResult {
   metrics: Record<string, MetricRecord>;
   policy: PolicyOutput;
   exceptions: ExceptionRecord[];
+  /** the checks of the Red Flag Detector, each with its outcome */
+  redFlags: RedFlagCheck[];
+  /** the IPO in a few plain sentences */
+  summary: NoteItem[];
   note: IcNote;
   stats: CaseStats;
   version: number;
@@ -132,9 +138,11 @@ export function runCase(data: CaseData, eventsOverride?: ReviewEvent[]): CaseRes
   const { metrics } = computeMetrics(fields, resolved.periods, params);
   const policy = evaluatePolicy({ fields, metrics, periods: resolved.periods, params, rules: data.rules, reviewerNotes: state.ruleNotes, exposureConfirmation: state.exposureConfirmation });
   const exceptions = buildExceptions({ docs, resolved, checks, metrics, policy, state, fieldNotes: data.fieldNotes });
-  const note = buildNote({ data, docs, params, state, fields, metrics, policy, exceptions, periods: resolved.periods, checks });
+  const redFlags = detectRedFlags({ fields, metrics, periods: resolved.periods });
+  const summary = ipoSummary({ fields, metrics, periods: resolved.periods, redFlags });
+  const note = buildNote({ data, docs, params, state, fields, metrics, policy, exceptions, periods: resolved.periods, checks, redFlags, summary });
   const stats = computeStats(fields, metrics, exceptions, checks, note);
-  return { data, events, state, params, docs, resolved, fields, checks, metrics, policy, exceptions, note, stats, version: state.version, engineVersion: ENGINE_VERSION };
+  return { data, events, state, params, docs, resolved, fields, checks, metrics, policy, exceptions, redFlags, summary, note, stats, version: state.version, engineVersion: ENGINE_VERSION };
 }
 
 function computeStats(fields: Record<string, FieldRecord>, metrics: Record<string, MetricRecord>, exceptions: ExceptionRecord[], checks: CrossCheckResult[], note: IcNote): CaseStats {

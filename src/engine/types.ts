@@ -266,6 +266,8 @@ export interface FieldNote {
    * value for is then not applicable, with this text as the reason, and not a gap.
    */
   absent?: boolean;
+  /** the note holds for issues on this board only */
+  board?: Board;
 }
 
 export interface Candidate {
@@ -300,6 +302,8 @@ export interface Candidate {
    * from the pages under a heading of that name or from a search of the whole document: its name.
    */
   chapterNotFound?: string;
+  /** The Investment Policy states this value for issues on one board only. */
+  board?: Board;
   /**
    * The reader that made the reading, where a second reading by the same reader says nothing more.
    * The summary-table reader knows a row by its label alone, so the same table printed again (in
@@ -508,7 +512,7 @@ export interface SecondReadingResult {
 
 export interface SetAsideCandidate {
   candidateId: string;
-  reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier' | 'chapter-not-found';
+  reason: 'post-dated' | 'not-approved' | 'excluded' | 'ocr-outlier' | 'chapter-not-found' | 'other-board';
   detail: string;
 }
 

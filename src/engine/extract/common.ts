@@ -36,9 +36,9 @@ export function newContext(doc: SourceDocument, parsed: ParsedDocument): Extract
 }
 
 /** A document note about fields a reading was seen for but not used; their exceptions quote it. */
-export function noteUnread(ctx: ExtractContext, keys: string[], text: string): void {
+export function noteUnread(ctx: ExtractContext, keys: string[], text: string, board?: FieldNote['board']): void {
   ctx.notes.push(text);
-  (ctx.fieldNotes ??= []).push({ keys, text });
+  (ctx.fieldNotes ??= []).push({ keys, text, ...(board ? { board } : {}) });
 }
 
 /**

@@ -31,7 +31,7 @@ function noteWithout(ids: string[], uncomputed: string[] = []) {
   for (const id of ids) fields[id] = { ...fields[id], status: 'missing', value: null, primary: null, candidates: [], confidence: 0 } as FieldRecord;
   const metrics: Record<string, MetricRecord> = { ...r.metrics };
   for (const id of uncomputed) metrics[id] = { ...metrics[id], status: 'missing-input', value: null } as MetricRecord;
-  return buildNote({ data, docs: r.docs, params: r.params, state: r.state, fields, metrics, policy: r.policy, exceptions: r.exceptions, periods: r.resolved.periods, checks: r.checks });
+  return buildNote({ data, docs: r.docs, params: r.params, state: r.state, fields, metrics, policy: r.policy, exceptions: r.exceptions, periods: r.resolved.periods, checks: r.checks, redFlags: r.redFlags, summary: r.summary });
 }
 
 describe('the analyst recommendation section', () => {
@@ -273,7 +273,7 @@ describe('the summary of contingent liabilities in the key risks', () => {
 
 describe('tables shown as the offer document prints them', () => {
   const noteWith = (changed: Record<string, FieldRecord>) =>
-    buildNote({ data, docs: r.docs, params: r.params, state: r.state, fields: { ...r.fields, ...changed }, metrics: r.metrics, policy: r.policy, exceptions: r.exceptions, periods: r.resolved.periods, checks: r.checks });
+    buildNote({ data, docs: r.docs, params: r.params, state: r.state, fields: { ...r.fields, ...changed }, metrics: r.metrics, policy: r.policy, exceptions: r.exceptions, periods: r.resolved.periods, checks: r.checks, redFlags: r.redFlags, summary: r.summary });
   const table = (res: ReturnType<typeof noteWith>, id: string) => res.sections.find((s) => s.id === 'risks')!.tables.find((t) => t.id === id)!;
 
   it('cite each row on the page it is printed on', () => {

@@ -4,7 +4,7 @@ import { Chip, Cite, Modal, ReadOnlyNote, Row, StatusChip, inputText, showValue,
 import { formatValue } from '../../engine/util/format';
 import { daysBetween, fmtDate } from '../../engine/util/dates';
 import { maskText } from '../../engine/security/access';
-import { RULES } from '../../engine/policy/engine';
+import { RULES, type RuleConfig } from '../../engine/policy/engine';
 import { normRating } from '../../engine/extract/policy';
 import type { Candidate, ComplianceRecord, FieldRecord, FieldValue } from '../../engine/types';
 
@@ -230,6 +230,60 @@ function NotInPolicyModal({ f, onClose }: { f: FieldRecord; onClose: () => void 
   );
 }
 
+/** Record what a person found on a condition VeriIPO cannot check itself (legal cases, defaults, conflicts of interest). */
+function ResultModal({ f, rule, onClose }: { f: FieldRecord; rule: RuleConfig; onClose: () => void }) {
+  const { record, can } = useWs();
+  const list = f.id === 'chk.defaulter';
+  const options = list ? ['Not listed', 'Listed'] : ['Met', 'Not met'];
+  const [value, setValue] = useState('');
+  const [source, setSource] = useState('');
+  const [reason, setReason] = useState('');
+  const type = f.status === 'missing' && can('analyst-input') ? 'analyst-input' : 'field-corrected';
+  const ok = !!value && source.trim().length >= 3 && reason.trim().length >= 5;
+  return (
+    <Modal
+      title={`Record the result: ${rule.title}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!ok}
+            onClick={async () => {
+              await record(type, { target: { kind: 'field', id: f.id }, before: (typeof f.value === 'object' ? null : f.value) as FieldValue, after: value, reason: reason.trim(), source: source.trim(), payload: { unit: f.unit } });
+              onClose();
+            }}
+          >
+            Record result
+          </button>
+        </>
+      }
+    >
+      <p className="hint">VeriIPO does not decide this check. It uses the result you record, with your name, the source and the time.</p>
+      <Row label="Result">
+        <select value={value} onChange={(e) => setValue(e.target.value)}>
+          <option value="">Choose</option>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row label="Source" hint={list ? 'Required. The list checked and its date.' : 'Required. The document and page, or the team that confirmed it.'}>
+        <input value={source} onChange={(e) => setSource(e.target.value)} />
+      </Row>
+      <Row label="Reason" hint="Required. Recorded with your name and the time.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Row>
+    </Modal>
+  );
+}
+
 const CATEGORY: Record<ComplianceRecord['category'], string> = {
   eligibility: 'Eligibility',
   concentration: 'Concentration',
@@ -297,6 +351,9 @@ function UtilBar({ u }: { u: NonNullable<ComplianceRecord['utilisation']> }) {
   );
 }
 
+/** every threshold field a check can use: its parameters, the same limit as a share of funds, a relaxed rule */
+const thresholdsOf = (r?: RuleConfig) => (r ? [...r.params, ...(r.share ? [r.share] : []), ...(r.relaxed ? [r.relaxed] : [])] : []);
+
 export function Policy({ initial }: { initial?: string }) {
   const { result, openSource, can } = useWs();
   const { idx, see } = useAccess();
@@ -306,6 +363,7 @@ export function Policy({ initial }: { initial?: string }) {
   const [threshold, setThreshold] = useState<{ f: FieldRecord; mode: 'confirm' | 'enter'; reading?: Candidate | null } | null>(null);
   const [absentFor, setAbsentFor] = useState<FieldRecord | null>(null);
   const [exposure, setExposure] = useState(false);
+  const [recording, setRecording] = useState<{ f: FieldRecord; rule: RuleConfig } | null>(null);
   const rules = result.data.rules ?? RULES;
   const asOfRec = result.fields['exp.asOf'];
   const asOf = asOfRec && typeof asOfRec.value === 'string' ? asOfRec.value : null;
@@ -401,7 +459,7 @@ export function Policy({ initial }: { initial?: string }) {
                       </div>
                       <div className="muted small">
                         {CATEGORY[r.category]}
-                        {rules.find((x) => x.id === r.ruleId)?.own ? ", VeriIPO's own check" : r.mandatory ? ', mandatory' : ', additional'}
+                        {rules.find((x) => x.id === r.ruleId)?.own ? ", VeriIPO's own check" : rules.find((x) => x.id === r.ruleId)?.whenStated ? ', where the policy states it' : r.mandatory ? ', mandatory' : ', additional'}
                       </div>
                     </td>
                     <td>
@@ -444,11 +502,11 @@ export function Policy({ initial }: { initial?: string }) {
                             <h4>Thresholds</h4>
                             <table className="grid small">
                               <tbody>
-                                {(rules.find((x) => x.id === r.ruleId)?.params ?? []).map((pid) => {
+                                {thresholdsOf(rules.find((x) => x.id === r.ruleId)).map((pid) => {
                                   const f = result.fields[pid];
-                                  if (!f) return null;
+                                  if (!f || (!rules.some((x) => x.params.includes(pid)) && f.status === 'missing')) return null;
                                   const mine = f.status === 'reviewer-resolved' || f.status === 'reviewer-corrected' || f.status === 'analyst-input';
-                                  const own = !!rules.find((x) => x.id === r.ruleId)?.own;
+                                  const own = rules.some((x) => x.id === r.ruleId && (x.own || x.whenStated));
                                   // two values stated in the policy: each with its clause, for a person to pick
                                   const readings = f.status === 'conflict' && f.conflict ? f.conflict.values.map((v) => f.candidates.find((c) => v.candidateIds.includes(c.id))).filter((c): c is Candidate => !!c) : [];
                                   return (
@@ -502,6 +560,17 @@ export function Policy({ initial }: { initial?: string }) {
                                 Open policy page {r.clausePage}
                               </button>
                             )}
+                            {(() => {
+                              const rule = rules.find((x) => x.id === r.ruleId);
+                              const f = rule?.record ? result.fields[rule.record] : null;
+                              return rule && f && r.status !== 'not-applicable' && (can('analyst-input') || can('field-corrected')) ? (
+                                <p>
+                                  <button type="button" className="btn-small" onClick={() => setRecording({ f, rule })}>
+                                    {f.value ? 'Change the result' : 'Record the result'}
+                                  </button>
+                                </p>
+                              ) : null;
+                            })()}
                             <h4>Reasons</h4>
                             <ul className="notes small">
                               {(vis ? r.reasons : [maskText(lvl)]).map((x, i) => (
@@ -573,6 +642,7 @@ export function Policy({ initial }: { initial?: string }) {
 
       {note && <NoteModal r={note} onClose={() => setNote(null)} />}
       {threshold && <ThresholdModal key={`${threshold.f.id}-${threshold.reading?.id ?? ''}`} f={threshold.f} mode={threshold.mode} reading={threshold.reading} onClose={() => setThreshold(null)} />}
+      {recording && <ResultModal f={recording.f} rule={recording.rule} onClose={() => setRecording(null)} />}
       {absentFor && <NotInPolicyModal f={absentFor} onClose={() => setAbsentFor(null)} />}
       {exposure && asOf && <ExposureModal asOf={asOf} onClose={() => setExposure(false)} />}
       {showConfig && (
@@ -605,7 +675,7 @@ export function Policy({ initial }: { initial?: string }) {
                   </td>
                   <td className="mono">{r.params.join(', ')}</td>
                   <td className="mono">{r.uses.join(', ')}</td>
-                  <td>{r.own ? "VeriIPO's own: not in force where the policy has no clause on it" : 'Problem statement'}</td>
+                  <td>{r.own ? "VeriIPO's own: not in force where the policy has no clause on it" : r.whenStated ? 'Made only where the policy states it' : 'Problem statement'}</td>
                 </tr>
               ))}
             </tbody>

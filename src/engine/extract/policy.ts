@@ -5,11 +5,14 @@
 // a clause on its subject that states it with a limit word ("at least", "shall not exceed", "or
 // above"); anything else is left unread, and its check goes to manual review.
 
-import type { Line, ParsedPage, TableValue } from '../types';
+import type { Candidate, Line, ParsedPage, TableValue } from '../types';
 import { parseDate } from '../util/dates';
 import { parseNumber, shiftDecimal } from '../util/numbers';
-import { add, confidenceForPage, ExtractContext, firstFlat, lineBox, noteAbsent } from './common';
+import { add, confidenceForPage, ExtractContext, firstFlat, lineBox, noteAbsent, noteUnread } from './common';
 import { DEFAULT_PARAMS } from '../params';
+import { FIELD_MAP } from '../catalog/fields';
+import { BANK_PROFIT, cleanScan, NEEDS_APPROVAL, OF_A_LIMIT, SPECIAL_ENTITY, TRACK, namesOther, readPolicyHead, readPolicyRows, STATED_ONLY, STATUTORY, type RowRead } from './policyRows';
+import { boardNamed, policyParts, type PolicyBoard } from './policyParts';
 
 export interface PolicyClause {
   /** the reference as printed: "4.1", "4.1.2", "4(a)", "5(b)(iii)", "Para 5", "Clause 7(a)" */
@@ -135,7 +138,7 @@ function markOf(t: string, lastLetter: string | null, romanAfter: (tok: string) 
  * with continuation lines, and the text of those parents for its subject. Running heads and feet,
  * the contents line and stray marks are left out.
  */
-export function readClauses(pages: ParsedPage[]): PolicyClause[] {
+export function readClauses(pages: ParsedPage[], partStarts?: Set<Line>): PolicyClause[] {
   const running = runningLines(pages);
   const out: PolicyClause[] = [];
   // the open clause at each level (section, decimal, letter, roman), for the references and the
@@ -185,6 +188,16 @@ export function readClauses(pages: ParsedPage[]): PolicyClause[] {
       let mark = markOf(t, stack[2]?.letter ?? null, romanAfter);
       if (mark?.word && cur && !ended) mark = null;
       if (!mark) {
+        // a heading that opens another part of the policy, a label on a line of its own ("Internal
+        // limits:"), and a line that starts further left after a full stop all end a numbered item
+        const outdent = cur !== null && ended && cur.page === page && line.x0 < cur.lines[0].x0 - 8 && /^[A-Z]/.test(t);
+        const item = cur !== null && stack[0]?.ref !== undefined && cur.text.length >= 40;
+        const label = item && ended && /^[A-Z][A-Za-z ,/&-]{2,40}:$/.test(t) && t.split(/\s+/).length <= 5;
+        if (cur && (partStarts?.has(line) || outdent || label)) {
+          close();
+          ended = true;
+          continue;
+        }
         // a heading without a number (an annex) ends the clause before it; nothing under it is a
         // clause until a number comes. The heading of a section on a line of its own does not.
         const sectionHead = cur !== null && stack[0]?.ref === cur.clause && cur.text.length < 60 && !stack[1];
@@ -284,6 +297,9 @@ const OR_MORE = String.raw`(?:or\s+(?:more|above|higher|greater)|and\s+above)`;
 /** up to six words between the limit word and its figure: "shall not exceed an amount of Rs. 50 crore" */
 const GAP = String.raw`(?:[\s,:]+[^\s\d%₹]+){0,6}?[\s,:]+`;
 
+/** "80% of the stop-loss limit": an alert level on a limit, not the limit */
+const ofALimit = (m: RegExpExecArray, i: number) => OF_A_LIMIT.test(m.input.slice(m.index + m[0].lastIndexOf(m[i]) + m[i].length).replace(/^\s*(?:%|per\s?cent|percent)/i, ''));
+
 const span = (m: RegExpExecArray) => ({ at: m.index, end: m.index + m[0].length });
 
 function amount(m: RegExpExecArray | null, i: number): Read | null {
@@ -294,7 +310,7 @@ function amount(m: RegExpExecArray | null, i: number): Read | null {
   return { value: shiftDecimal(p.value, u[1]), precision: shiftDecimal(Math.pow(10, -p.decimals), u[1]), note: `Stated as Rs. ${m[i]} ${u[2]}`, ...span(m) };
 }
 
-const pct = (m: RegExpExecArray | null, i = 1): Read | null => (m ? { value: Number(m[i]), precision: m[i].includes('.') ? Math.pow(10, -m[i].split('.')[1].length) : 1, ...span(m) } : null);
+const pct = (m: RegExpExecArray | null, i = 1): Read | null => (m && !ofALimit(m, i) ? { value: Number(m[i]), precision: m[i].includes('.') ? Math.pow(10, -m[i].split('.')[1].length) : 1, ...span(m) } : null);
 
 /** the reading that starts first in the text */
 const earliest = (...rs: (Read | null)[]): Read | null => rs.reduce<Read | null>((a, r) => (r && (!a || r.at < a.at) ? r : a), null);
@@ -442,14 +458,15 @@ export const POLICY_PARAMS: Param[] = [
   { key: 'pol.minRating', label: 'Minimum long-term rating', where: /credit\s+rating|\brating\b|\brated\b/i, read: readRating },
   { key: 'pol.minOutlook', label: 'Minimum outlook', where: /credit\s+rating|\brating\b|\brated\b|outlook/i, read: readOutlook },
   { key: 'pol.minMcap', label: 'Minimum post-issue market capitalisation', where: MCAP, read: minAmount },
-  { key: 'pol.profitYears', label: 'Profit track record', where: /profit/i, read: readYears },
+  { key: 'pol.profitYears', label: 'Profit track record', where: /profit/i, unless: new RegExp(`${BANK_PROFIT.source}|\\bdefault(?:ed|s)?\\b`, 'i'), read: readYears },
   { key: 'pol.minFreeFloat', label: 'Minimum free float', where: FREE_FLOAT, unless: /\bholding\s+of\s+the\s+bank|bank'?s\s+holding/i, read: minPct },
   // the bank's own holding: not the promoters', not shares pledged, not the public's
   {
     key: 'pol.maxBankHolding',
     label: 'Maximum holding',
     where: /holding|shareholding|stake|\bthe\s+bank\s+(?:shall|must|should|will|may)\s+not\s+(?:hold|acquire|own)\b/i,
-    unless: new RegExp(`${FREE_FLOAT.source}|promoter|pledg`, 'i'),
+    // the banking law's own limit on shareholdings is another, higher one: it has its own check
+    unless: new RegExp(`${FREE_FLOAT.source}|promoter|pledg|${STATUTORY.source}|${NEEDS_APPROVAL.source}|${SPECIAL_ENTITY.source}`, 'i'),
     rivalAs: BANK_HOLDING,
     read: readHolding,
   },
@@ -562,6 +579,8 @@ function readsIn(p: Param, c: PolicyClause): Read[] {
   const out: Read[] = [];
   for (const s of segmentsOf(c.text)) {
     if (p.unless?.test(s)) continue;
+    // "a good track record of 5 years" is no rule on profit, unless the words speak of profit
+    if (p.key === 'pol.profitYears' && TRACK.test(s) && !/profit/i.test(s)) continue;
     const ms = names(s);
     if (!ms.some((m) => m.self) && ms.some((m) => !m.self)) continue;
     for (const r of readAll(p.read, s)) if (ownerOf(ms, r) !== 'other') out.push(r);
@@ -591,8 +610,35 @@ export function extractPolicy(ctx: ExtractContext): void {
     add(ctx, 'pol.effectiveDate', eff, { raw: h.match[0], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: conf(h.page), method: 'ocr' });
     ctx.doc.versionDate = eff;
   }
+  const head = readPolicyHead(P.pages);
+  if (!ctx.out.some((c) => c.fieldKey === 'pol.version') && head.version) {
+    const { value, line, page } = head.version;
+    add(ctx, 'pol.version', value, { raw: line.text, page, excerpt: line.text, bbox: lineBox([line]), confidence: conf(page), method: 'ocr' });
+    ctx.doc.versionLabel = `v${value}`;
+  }
+  if (!ctx.out.some((c) => c.fieldKey === 'pol.effectiveDate') && head.effective) {
+    const { value, line, page } = head.effective;
+    add(ctx, 'pol.effectiveDate', value, { raw: line.text, page, excerpt: line.text, bbox: lineBox([line]), confidence: conf(page), method: 'ocr' });
+    ctx.doc.versionDate = value;
+  }
 
-  const clauses = readClauses(P.pages);
+  // the second reader: table rows and loose statements; and the lines under headings on other asset
+  // classes, whose limits give way to those stated elsewhere
+  const parts = policyParts(P.pages);
+  const rows = readPolicyRows(P, parts);
+  const clauses = readClauses(P.pages, parts.starts);
+  /** the board a clause is for: by its own words, or by the part it stands in */
+  const boardOf = (c: PolicyClause): PolicyBoard | null => {
+    const b = boardNamed(c.text) ?? parts.boards.get(c.lines[0]) ?? null;
+    return b === 'both' ? null : b;
+  };
+  const mark = (c: Candidate | null, board: PolicyBoard | null) => {
+    if (!c || !board) return;
+    c.board = board;
+    c.notes = [...(c.notes ?? []), `Stated for ${board === 'SME' ? 'SME' : 'mainboard'} issues`];
+  };
+  /** two values a person has to choose between: not one for each board */
+  const rivals = (all: { value: unknown; board: PolicyBoard | null }[], mine: PolicyBoard | null) => new Set(all.filter((x) => x.board === mine || !x.board || !mine).map((x) => String(x.value))).size;
   const table: TableValue = { columns: ['Clause', 'Heading', 'Text', 'Page'], rows: clauses.map((c) => [c.clause, c.heading, c.text, c.page.pageNo]) };
   if (clauses.length) {
     add(ctx, 'pol.clauses', table, {
@@ -603,41 +649,108 @@ export function extractPolicy(ctx: ExtractContext): void {
       method: 'ocr',
     });
   }
+  // Limits only the second reader reads: those stated as a share of the bank's funds, and the checks
+  // made only where the policy states them. The clause a line belongs to is its reference.
+  const addRows = (key: string): RowRead[] => {
+    const all = rows.reads.filter((r) => r.key === key);
+    const use = all.some((r) => !r.other) ? all.filter((r) => !r.other) : all;
+    const seen = new Map<string, RowRead>();
+    for (const r of use) if (!seen.has(`${r.board}|${r.value}`)) seen.set(`${r.board}|${r.value}`, r);
+    for (const r of seen.values()) {
+      const c = clauses.find((x) => x.lines.includes(r.lines[0]));
+      const locator = c && !r.locator.startsWith('Row') ? clauseLocator(c.clause) : r.locator;
+      const weak = r.joined || use.every((x) => x.outside);
+      const n = rivals([...seen.values()], r.board);
+      mark(add(ctx, key, r.value, {
+        raw: r.raw,
+        page: r.page,
+        excerpt: r.raw,
+        bbox: lineBox(r.lines),
+        locator,
+        confidence: weak ? Math.min(conf(r.page), DEFAULT_PARAMS.lowConfidenceThreshold - 0.05) : conf(r.page),
+        method: 'ocr',
+        notes: [locator, ...(r.notes ?? []), ...(n > 1 ? [`The policy text gives ${n} different values for this. A person picks the one that applies`] : [])],
+        precision: r.precision ?? null,
+      }), r.board);
+    }
+    return [...seen.values()];
+  };
   const missing: string[] = [];
   const allText = P.pages.map((p) => p.text).join('\n').replace(/\s+/g, ' ');
   const poorPages = P.pages.filter((pg) => !wellRead(pg)).map((pg) => pg.pageNo);
   for (const p of POLICY_PARAMS) {
     // every value the policy states for it, each with the first clause that states it
-    const byValue = new Map<string, { c: PolicyClause; r: Read; also: string[] }>();
-    for (const c of clauses)
-      for (const r of readsIn(p, c)) {
-        const k = String(r.value);
+    const byValue = new Map<string, { c: PolicyClause; r: Read; also: string[]; board: PolicyBoard | null }>();
+    const isOut = (c: PolicyClause) => rows.outside.has(c.lines[0]);
+    const mine = clauses.map((c) => ({ c, reads: readsIn(p, c) }));
+    const mineRows = rows.reads.filter((r) => r.key === p.key);
+    // a statement that names another kind of investment ("bonds rated AA- or better") gives way to
+    // one that does not; a heading alone hides nothing, so a person sees every value
+    const isOther = (c: PolicyClause) => namesOther(c.text);
+    const plain = mine.some((x) => x.reads.length && !isOther(x.c)) || mineRows.some((r) => !r.other);
+    const onlyOutside = !mine.some((x) => x.reads.length && !isOut(x.c) && !isOther(x.c)) && !mineRows.some((r) => !r.outside && !r.other);
+    const OUT_NOTE = 'Stated under a heading on another kind of investment, and nowhere else. A person confirms that it applies to IPOs';
+    const sure = (page: ParsedPage, joined = false) => (onlyOutside || joined ? Math.min(conf(page), DEFAULT_PARAMS.lowConfidenceThreshold - 0.05) : conf(page));
+    for (const { c, reads } of mine)
+      for (const r of plain && isOther(c) ? [] : reads) {
+        const board = boardOf(c);
+        const k = `${board}|${r.value}`;
         const e = byValue.get(k);
-        if (!e) byValue.set(k, { c, r, also: [] });
+        if (!e) byValue.set(k, { c, r, also: [], board });
         else if (c.clause !== e.c.clause && !e.also.includes(c.clause)) e.also.push(c.clause);
       }
     const values = [...byValue.values()];
+    // What the second reader read for it. The same value confirms the clause; another one is kept
+    // beside it, so a person picks; alone, it is the reading.
+    const others = new Map<string, RowRead>();
+    for (const r of mineRows) {
+      const k = `${r.board}|${r.value}`;
+      if (!(plain && r.other) && !byValue.has(k) && !others.has(k)) others.set(k, r);
+    }
+    const stated = [...values.map((v) => ({ value: v.r.value, board: v.board })), ...others.values()];
+    const unread = rows.notes.filter((n) => n.keys.includes(p.key));
+    for (const n of unread) noteUnread(ctx, [p.key], n.text);
+    for (const r of others.values()) {
+      const n = rivals(stated, r.board);
+      mark(add(ctx, p.key, r.value, {
+        raw: r.raw,
+        page: r.page,
+        excerpt: r.raw,
+        bbox: lineBox(r.lines),
+        locator: r.locator,
+        confidence: sure(r.page, r.joined),
+        method: 'ocr',
+        notes: [r.locator, ...(onlyOutside ? [OUT_NOTE] : []), ...(r.joined ? ['The label stands on the line below the figure. A person confirms that they belong together'] : []), ...(n > 1 ? [`The policy text gives ${n} different values for this. A person picks the one that applies`] : [])],
+        precision: r.precision ?? null,
+      }), r.board);
+    }
     // Two values are both kept: the field is then a conflict, and a person picks the one that
     // applies (never the first one found)
-    for (const { c, r, also } of values) {
+    for (const { c, r, also, board } of values) {
       const locator = clauseLocator(c.clause);
       const notes = [`${locator}${c.heading ? ` (${c.heading})` : ''}`];
       if (r.note) notes.push(r.note);
       if (also.length) notes.push(`Also stated in ${also.map(clauseLocator).join(', ')}`);
-      if (values.length > 1) notes.push(`The policy states ${values.length} different values for this: ${values.map((v) => `${v.r.note?.replace(/^Stated as /, '') ?? v.r.value} in ${clauseLocator(v.c.clause)}`).join('; ')}. A person picks the one that applies`);
-      add(ctx, p.key, r.value, {
+      const same = values.filter((v) => v.board === board || !v.board || !board);
+      if (same.length > 1) notes.push(`The policy states ${same.length} different values for this: ${same.map((v) => `${v.r.note?.replace(/^Stated as /, '') ?? v.r.value} in ${clauseLocator(v.c.clause)}`).join('; ')}. A person picks the one that applies`);
+      mark(add(ctx, p.key, r.value, {
         raw: c.text,
         page: c.page,
         excerpt: c.text,
         bbox: lineBox(c.lines),
         locator,
-        confidence: conf(c.page),
+        confidence: sure(c.page),
         method: 'ocr',
-        notes,
+        notes: onlyOutside ? [...notes, OUT_NOTE] : notes,
         precision: r.precision ?? null,
-      });
+      }), board);
     }
-    if (values.length) continue;
+    const asShare = `${p.key}Pct` in FIELD_MAP ? addRows(`${p.key}Pct`) : [];
+    if (values.length || others.size) continue;
+    if (asShare.length) {
+      noteAbsent(ctx, [p.key], `The policy states this limit as a share of the bank's funds (${asShare.map((r) => `${r.value}%`).join(', ')}), not as a rupee amount`);
+      continue;
+    }
     // A check of VeriIPO's own that the policy says nothing about: the policy has no such rule.
     // Said only when every page was read well and nothing in the text bears on the subject;
     // otherwise a person looks (and can record it as not in this policy).
@@ -650,6 +763,19 @@ export function extractPolicy(ctx: ExtractContext): void {
       ctx.notes.push(`No clause on the ${p.label.toLowerCase()} was found, but page${poorPages.length > 1 ? 's' : ''} ${poorPages.join(', ')} of the policy ${poorPages.length > 1 ? 'were' : 'was'} not read well enough to say the policy has none.`);
     }
     missing.push(p.label);
+  }
+  addRows('pol.techProfitRule');
+  // The checks made only where the policy states them. Named without a limit that could be read, or
+  // with pages too poor to say, a person looks; "not in this policy" is said only of a policy read well.
+  const clean = cleanScan(allText);
+  for (const s of STATED_ONLY) {
+    const seen = rows.notes.filter((n) => n.seen && n.keys.includes(s.key));
+    for (const n of seen) noteUnread(ctx, [s.key], n.text, n.board ?? undefined);
+    if (addRows(s.key).length || seen.length) continue;
+    const at = P.pages.find((pg) => s.topic.test(cleanScan(pg.text.replace(/\s+/g, ' '))));
+    if (at || s.topic.test(clean)) noteUnread(ctx, [s.key], `The policy names a ${s.label}${at ? ` on page ${at.pageNo}` : ''}, but no figure was read for it`);
+    else if (poorPages.length || allText.length < 200) noteUnread(ctx, [s.key], `No ${s.label} was found, but the policy was not read well enough to say it has none${poorPages.length ? ` (pages ${poorPages.join(', ')})` : ''}`);
+    else noteAbsent(ctx, [s.key], `Not in this policy: no ${s.label} was found on its ${P.pages.length} page${P.pages.length > 1 ? 's' : ''}. If the policy has one, enter it with its clause and page`);
   }
   if (missing.length) ctx.notes.push(`Policy parameters not found in the document: ${missing.join(', ')}. The rules that need them go to manual review.`);
   if (/synthetic sample/i.test(P.pages.map((p) => p.text).join(' '))) ctx.notes.push('Document is marked as a synthetic sample.');

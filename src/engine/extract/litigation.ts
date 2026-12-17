@@ -18,7 +18,7 @@ import { add, confidenceForPage, type ExtractContext } from './common';
 /** the sentence or heading that introduces the table */
 const INTRO = /\bsummary (?:table )?of (?:the )?outstanding litigations?\b|\boutstanding litigations?\b.{0,30}\bsummar/i;
 /** a figure of the table: a count, an amount or a nil mark, with any footnote marks */
-const VALUE = /^(?:nil|n\.?\s?a\.?|n\/a|not applicable|not quantifiable|unquantifiable|not quantified|not ascertainable|unascertainable|not ascertained|not determinable|[-–—]|(?:(?:₹|rs\.?|inr)\s*)?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?))\s*(?:[#*$@^†‡%]+|\(\d\))*$/i;
+const VALUE = /^(?:nil|n\.?\s?a\.?|n\/a|\(?not applicable\)?|not quantifiable|unquantifiable|not quantified|not ascertainable|unascertainable|not ascertained|not determinable|[-–—]|(?:(?:₹|rs\.?|inr)\s*)?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?))\s*(?:[#*$@^†‡%]+|\(\d\))*$/i;
 /** the words of SEBI's headings, to mend a word the layout broke over two lines ("Crimina" / "l") */
 const HEADING_WORDS = new Set(
   'criminal proceedings proceeding disciplinary aggregate litigation litigations regulatory statutory exchanges exchange involved material actions action amount promoters promoter individuals entities category materiality outstanding'.split(' '),
@@ -103,10 +103,41 @@ export function readLitigationSummary(pages: ParsedPage[]): Found | null {
     const found = readFrom(seq);
     if (found) return found;
   }
+  // no such heading: many offer documents print the table only in "Risk Factors", under a sentence of
+  // their own. It is known by its column headings, with a row of cases against the issuer below them
+  for (const page of pages) {
+    const at = page.lines.findIndex((l, i) => {
+      if (!/\bcriminal\b/i.test(l.text) || isProse(l)) return false;
+      const head = page.lines.slice(Math.max(0, i - 6), i + 9).filter((x) => !isProse(x)).map((x) => x.text).join(' ');
+      return /\btax/i.test(head) && /\b(?:aggregate|amount)\b/i.test(head) && /\b(?:statutory|regulatory)\b/i.test(head) && page.lines.slice(i, i + 26).some((x) => /^against\b/i.test(x.text.trim()));
+    });
+    if (at < 0) continue;
+    const from = Math.max(0, at - 6);
+    const seq: { l: Line; p: ParsedPage }[] = [];
+    for (const p of pages.filter((q) => q.pageNo >= page.pageNo && q.pageNo <= page.pageNo + 1).sort((a, b) => a.pageNo - b.pageNo)) for (const l of p === page ? p.lines.slice(from) : p.lines) seq.push({ l, p });
+    const found = readFrom(seq);
+    if (found && found.rows.some((r) => /\bagainst\b/i.test(String(r[0])))) return found;
+  }
   return null;
 }
 
-function readFrom(seq: { l: Line; p: ParsedPage }[]): Found | null {
+/**
+ * A label printed above and below its figures ("Against the" / "Nil 19 Nil NA 1 622.40" / "Company"):
+ * the figures are put on the line of the label's start, and the rest of the label follows as usual.
+ */
+function joinSplitRows(seq: { l: Line; p: ParsedPage }[]): { l: Line; p: ParsedPage }[] {
+  const out: { l: Line; p: ParsedPage }[] = [];
+  for (const s of seq) {
+    const above = out[out.length - 1];
+    if (above && above.p === s.p && above.l.cells.length <= 3 && !above.l.cells.some((c) => VALUE.test(c.text.trim())) && /^(?:by|against)\b/i.test(above.l.text.trim()) && OPEN_END.test(above.l.text.trim()) && s.l.cells.length >= 4 && s.l.cells.every((c) => VALUE.test(c.text.trim())) && above.l.cells[above.l.cells.length - 1].x1 <= s.l.cells[0].x0)
+      out[out.length - 1] = { p: s.p, l: { ...above.l, text: `${above.l.text} ${s.l.text}`, cells: [...above.l.cells, ...s.l.cells] } };
+    else out.push(s);
+  }
+  return out;
+}
+
+function readFrom(lines: { l: Line; p: ParsedPage }[]): Found | null {
+  const seq = joinSplitRows(lines);
   // the first row, within a page and a half of the intro, under headings that name criminal proceedings
   const f = seq.findIndex((s, i) => i < 90 && asRow(s.l, null) !== null && (asRow(s.l, null)!.values.length >= 4));
   if (f < 0 || !seq.slice(0, f).some((s) => /\bcrimina/i.test(s.l.text))) return null;
