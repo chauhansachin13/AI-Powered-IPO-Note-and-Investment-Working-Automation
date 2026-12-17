@@ -2,7 +2,7 @@
 
 import type { Line, OutlineEntry, ParsedDocument, ParsedPage } from '../types';
 import { platform, OcrPage, OcrWord } from '../platform';
-import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
+import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem, rejoinSplitRows } from './layout';
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
@@ -338,5 +338,5 @@ export function ocrToLines(res: OcrPage, scale: number, pageHeightPt: number): L
       items.push({ str: ' ', x: sx, y, w: 0.5, h });
     });
   }
-  return buildLines(items);
+  return rejoinSplitRows(buildLines(items));
 }

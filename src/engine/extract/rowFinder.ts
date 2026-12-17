@@ -96,6 +96,8 @@ export function yearsOver(lines: Line[], row: number, figures: Cell[], up = HEAD
       continue;
     }
     if (l.text.length > 160) continue;
+    // with every column's year known, a line of running text above the headings adds none
+    if (head >= 0 && l.cells.length === 1 && l.text.length > 60 && years.every((y) => y.size === 1)) continue;
     const found = l.cells.flatMap((c) => [...c.text.matchAll(/\b(20[12]\d)(?:\s?[-–/]\s?(\d{2}|20\d\d))?\b/g)].map((m) => ({ c, m })));
     if (head >= 0 && !found.length && h < head - 5) break;
     if (found.length && (head >= 0 || found.length >= 2 || figures.length === 1 || l.text.length < 60)) {
