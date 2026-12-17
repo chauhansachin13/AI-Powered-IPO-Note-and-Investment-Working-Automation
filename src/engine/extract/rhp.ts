@@ -35,6 +35,7 @@ import { readSummaryTables } from './summaryTables';
 import { industryWords } from '../resolve/industry';
 import { litigationSummary } from './litigation';
 import { signals } from './signals';
+import { fillFromRows } from './rowFinder';
 import { isContingentHeading, readContingentTable } from './contingent';
 
 /** A chapter to read, by the wordings of its title, with its usual name for the reader's report when it is not found. */
@@ -2286,6 +2287,8 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   extractKpiTable(ctx, pagesIn(ctx.parsed, BASIS_FOR_PRICE), statementPeriods);
   // EBITDA where the company's own indicators print only an adjusted measure, or none
   extractPlainEbitda(ctx, otherFinancial, statementPeriods);
+  // the figures still blank, from any row of the document that bears their name
+  if (options.statements !== false) fillFromRows(ctx, null);
   classify(ctx);
   otherYearEnd(ctx);
 }
