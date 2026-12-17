@@ -2,10 +2,11 @@
 // Every quoted passage is checked against the page it cites, and every figure in the answer must
 // appear in a quoted passage. Answers are for reading only; nothing in the case changes.
 
-import { Fragment, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useWs } from '../workspace';
 import { useKeys, Chip } from '../ui';
 import { AiStatus, Quotes, UsageLine } from '../ai/ui';
+import { RichText } from '../ai/RichText';
 import { aiCall, aiReady, useAiPrefs } from '../ai/settings';
 import { useCaseCorpus } from '../ai/corpus';
 import { type AskResult, askDocuments } from '../../engine/ai/tasks';
@@ -52,19 +53,21 @@ function Answer({ r, i }: { r: AskResult; i: number }) {
         <span className="muted small"> · {fmtDateTime(r.at)}</span>
       </div>
       <div className="ask-a">
-        {r.blocks.map((b, j) => (
-          <Fragment key={j}>
-            <span className="pre-wrap">{b.text}</span>
-            {b.refs.map((n) => (
-              <a key={n} className="ref" href={`#q-${i}-${n}`} onClick={(e) => {
+        <RichText
+          blocks={r.blocks}
+          renderRef={(n) => (
+            <a
+              className="ref"
+              href={`#q-${i}-${n}`}
+              onClick={(e) => {
                 e.preventDefault();
                 document.getElementById(`q-${i}-${n}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-              }}>
-                [{n}]
-              </a>
-            ))}
-          </Fragment>
-        ))}
+              }}
+            >
+              [{n}]
+            </a>
+          )}
+        />
       </div>
       <Verdict r={r} />
       <div className="ask-sources">
@@ -181,7 +184,7 @@ export function Ask() {
           <div className="ask-q">
             <strong>{asking}</strong>
           </div>
-          <div className="ask-a pre-wrap">{live || <span className="muted">Searching the pages and waiting for the model...</span>}</div>
+          <div className="ask-a">{live ? <RichText text={live} streaming /> : <span className="muted">Searching the pages and waiting for the model...</span>}</div>
         </article>
       )}
       {items.map((r, i) => (
