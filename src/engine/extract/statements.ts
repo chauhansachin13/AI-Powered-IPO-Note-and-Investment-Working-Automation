@@ -354,6 +354,9 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       if (st.stmt !== rule.stmt) continue;
       const t = st.table;
       let matches = t.rows.filter((r) => score(r) > 0);
+      // earnings per share before and after a bonus issue, each under its own heading: those after it, which the
+      // price is compared with
+      if (rule.perShare && t.rows.some((r) => /\bpost[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`))) matches = matches.filter((r) => !/\bpre[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`));
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
       if (rule.figuresOnly) matches = matches.filter((r) => hasFigures(t, r));
       // each line read, with the caption it is printed under when the caption has no figure itself

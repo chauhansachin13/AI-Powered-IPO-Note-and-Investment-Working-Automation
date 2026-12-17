@@ -679,8 +679,9 @@ function cover(ctx: ExtractContext) {
   // the registrar's column sits next to the lead managers' in the cover table, and a column read can
   // run into it: a name that is the registrar's is not a lead manager
   // the words of a logo run into the name below it ("Alpha Registry Alpha Registry India Private Limited")
-  const unrepeated = (n: string) => n.replace(/^((?:\S+ ){1,4})\1/, '$1');
+  const unrepeated = (n: string) => n.replace(/^((?:\S+ ){1,4})\1/, '$1').replace(/^[a-z]\s+(?=[A-Z]{2})/, ''); // and a stray letter of a logo before it
   if (regCol) regCol.names = regCol.names.map(unrepeated);
+  if (brlmCol) brlmCol.names = brlmCol.names.map(unrepeated);
   const registrar = regCol?.names[0] ?? blockReg;
   const firm = (n: string) => n.toUpperCase().replace(/\b(?:PRIVATE|PVT|LIMITED|LTD)\b/g, '').replace(/[^A-Z0-9]/g, '');
   const notRegistrar = (n: string) => !registrar || firm(n) !== firm(registrar);
