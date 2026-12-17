@@ -16,8 +16,16 @@ import { decideLayouts, joinWrapped, Run } from './rowLayout';
 const VALUE_LINE = /^(?:(\d{1,3})\.?\s+)?(.*?)\s*(\d{1,3}(?:,\d{2,3})+|\d{1,3})\s+(\d{1,3}\.\d{2})%\s+([\d,]+(?:\.\d{2})?)\s+([\d,]+\.\d{2})$/;
 // "TOTAL <shares> [<%>] <amount>": the percentage, its % sign and the paise are not always printed
 const TOTAL_LINE = /^TOTAL\s+([\d,]+)(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+([\d,]+(?:\.\d{2})?)$/i;
+// Some letters print the main table's total row without the word "TOTAL" ("1,23,456 2,34,56,789").
+const UNLABELED_TOTAL_LINE = /^(\d{1,3}(?:,\d{2,3})+|\d{4,})(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+(\d{1,3}(?:,\d{2,3})+(?:\.\d{2})?|\d{5,}(?:\.\d{2})?)$/;
+// Narrative prose separating the main allocation table from the mutual-fund and insurer sub-tables.
+const SUBTABLE_TRANSITION = /^Out of the total allocation\b/i;
 /** A line as the TOTAL pattern reads it: without the bars and rules OCR adds between and after the figures of a scanned row ("Total 62,40,518 | 100.00% ..."). */
 const totalText = (s: string) => s.trim().replace(/\s*\|\s*/g, ' ').replace(/[\s|\][_—-]+$/, '');
+const isTotalText = (s: string) => {
+  const t = totalText(s);
+  return TOTAL_LINE.test(t) || UNLABELED_TOTAL_LINE.test(t);
+};
 /** A serial number in its own cell: "7", "7.", "(7)". */
 const SERIAL = /^\(?\d{1,3}[.)]?$/;
 /** Text in the name column that is a heading or a sentence, not part of a name. */
@@ -49,7 +57,8 @@ export interface AnchorTotal {
 /** A TOTAL line's figures, kept only when they can be a real total: an allocation runs to
  * thousands of shares (grouped or four digits and more) and every share costs at least one rupee. */
 function totalOf(text: string, table: number, page: ParsedPage, line: Line): AnchorTotal {
-  const m = TOTAL_LINE.exec(totalText(text))!;
+  const t = totalText(text);
+  const m = TOTAL_LINE.exec(t) ?? UNLABELED_TOTAL_LINE.exec(t)!;
   const shares = intOf(m[1])!;
   const amount = parseNumber(m[3]).value!;
   const legible = (/,/.test(m[1]) || m[1].length >= 4) && amount >= shares;
@@ -106,6 +115,7 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
   interface PageWork {
     page: ParsedPage;
     tIdx: number[];
+    breakIdx: number[];
     segs: Segment[];
     nameText: (i: number, seg: Segment) => string;
     serialOn: (i: number, seg: Segment) => number | null;
@@ -119,14 +129,16 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
       const m = VALUE_LINE.exec(l.text.trim());
       if (m) values.push({ i, m, head: headCells(l) });
     });
-    const tIdx = L.map((l, i) => (TOTAL_LINE.test(totalText(l.text)) ? i : -1)).filter((i) => i >= 0);
+    const tIdx = L.map((l, i) => (isTotalText(l.text) ? i : -1)).filter((i) => i >= 0);
+    const breakIdx = L.map((l, i) => (SUBTABLE_TRANSITION.test(l.text.trim()) ? i : -1)).filter((i) => i >= 0);
+    const splitIdx = [...new Set([...tIdx, ...breakIdx])].sort((a, b) => a - b);
     const isValue = new Set(values.map((v) => v.i));
     const isTotal = new Set(tIdx);
-    // a TOTAL line ends a table: the value lines on either side of it are separate runs
+    // a TOTAL line (or sub-table transition prose) ends a table: value lines on either side are separate runs
     const runs: ValueLine[][] = [];
     for (const v of values) {
       const prev = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
-      if (prev && !tIdx.some((t) => t > prev.i && t < v.i)) runs[runs.length - 1].push(v);
+      if (prev && !splitIdx.some((t) => t > prev.i && t < v.i)) runs[runs.length - 1].push(v);
       else runs.push([v]);
     }
     // the figures start at the shares column; names lie to its left
@@ -189,8 +201,8 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
         seg.flushX = flush ? modeX : null;
         seg.nameLeft = seg.serialRight !== null ? seg.serialRight + 0.5 : (flush ? modeX : minStart) - 4;
       }
-      const floor = Math.max(k > 0 ? runs[k - 1][runs[k - 1].length - 1].i : -1, ...tIdx.filter((t) => t < first));
-      const ceil = Math.min(k + 1 < runs.length ? runs[k + 1][0].i : L.length, ...tIdx.filter((t) => t > last));
+      const floor = Math.max(k > 0 ? runs[k - 1][runs[k - 1].length - 1].i : -1, ...splitIdx.filter((t) => t < first));
+      const ceil = Math.min(k + 1 < runs.length ? runs[k + 1][0].i : L.length, ...splitIdx.filter((t) => t > last));
       for (let i = first - 1; i > floor; i--) {
         const kind = inTable(i, seg);
         if (kind === 'serial') continue;
@@ -210,7 +222,7 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
       }
       segs.push(seg);
     });
-    work.push({ page, tIdx, segs, nameText, serialOn, inTable });
+    work.push({ page, tIdx, breakIdx, segs, nameText, serialOn, inTable });
   }
 
   // ---- pass 2: the layout of each run. A layout is possible when it leaves no name line over and
@@ -243,12 +255,35 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
   const decisionOf = new Map(all.map(({ seg }, k) => [seg, decided[k]]));
 
   // ---- pass 3: rows in reading order
+  let tableHasContent = false;
+  let lastTableAdvancedAt = -1;
   for (const w of work) {
     const L = w.page.lines;
+    const events = [
+      ...w.tIdx.map((i) => ({ i, kind: 'total' as const })),
+      ...w.breakIdx.map((i) => ({ i, kind: 'break' as const })),
+    ].sort((a, b) => a.i - b.i);
+    const seenBreaks = new Set<number>();
     const takeTotalsBefore = (i: number) => {
-      for (const t of w.tIdx) if (t < i && !totals.some((x) => x.line === L[t])) {
-        totals.push(totalOf(L[t].text, table, w.page, L[t]));
-        table++;
+      for (const ev of events) {
+        if (ev.i >= i) break;
+        if (ev.kind === 'total') {
+          if (!totals.some((x) => x.line === L[ev.i])) {
+            totals.push(totalOf(L[ev.i].text, table, w.page, L[ev.i]));
+            table++;
+            tableHasContent = false;
+            lastTableAdvancedAt = w.page.pageNo * 1e5 + ev.i;
+          }
+        } else if (!seenBreaks.has(ev.i)) {
+          seenBreaks.add(ev.i);
+          // A sub-table transition ("Out of the total allocation...") only advances the counter when
+          // the preceding table did not already end in a recognised total row.
+          if (tableHasContent && lastTableAdvancedAt < w.page.pageNo * 1e5 + ev.i) {
+            table++;
+            tableHasContent = false;
+            lastTableAdvancedAt = w.page.pageNo * 1e5 + ev.i;
+          }
+        }
       }
     };
     for (const seg of w.segs) {
@@ -296,6 +331,7 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
           page: w.page,
           lines: mine.map((i) => L[i]),
         });
+        tableHasContent = true;
       });
     }
     takeTotalsBefore(L.length);
@@ -322,7 +358,7 @@ export function extractAnchor(ctx: ExtractContext): void {
   const ocrConf = (page: ParsedPage, base: number) => (page.source === 'ocr' ? Math.min(0.9, ((page.ocrConfidence ?? 70) / 100) * 1.05) : base);
   // "November 30, 2026", "Nov ember 30, 2026" (a month OCR split in two) or "30.11.2026"
   const DATE = String.raw`([A-Za-z]+(?: [a-z]{2,6})? \d{1,2}(?:[,.] ?| )\d{4}|\d{1,2}[./-]\d{1,2}[./-]\d{4})`;
-  let h = firstFlat(P, new RegExp(String.raw`(?:Board of (?:Directors|the Company)|Board|[IT1l]PO Committee|Committee of (?:the )?Board)[^.]{0,80}?meeting held on ${DATE}`, 'i'));
+  let h = firstFlat(P, new RegExp(String.raw`(?:Board of (?:Directors|the Company)|Board|[IT1l]PO Committee|Committee of (?:the )?Board)[^.]{0,80}?meetings? held on ${DATE}`, 'i'));
   // the letter's own date; page text is searched with its line breaks folded into spaces, so the
   // label is found wherever it sits on the page, not only at the start
   const dateHit = h ?? firstFlat(P, new RegExp(String.raw`\bDate\s*:\s*${DATE}`, 'i'));
@@ -338,18 +374,23 @@ export function extractAnchor(ctx: ExtractContext): void {
   // offer price"
   h = firstFlat(
     P,
-    /allocation of (\d{1,3}(?:[.,]\d{2,3})+|\d{4,})(?: [EF]'?quity Shar\w{1,3})?(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:the |an )?Anchor Investor (?:Allocation|Offer|Issue) Price(?: of)?\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
+    /allocation of (\d{1,2}\s\d,\d{2},\d{3}|\d{1,3}(?:[.,]\d{2,3})+|\d{4,})(?: [EF]'?quity Shar\w{1,3})?(?: in aggregate)?,?(?: having (?:a )?face value of (?:Rs\.?|₹)\s?\d+(?:\/-)?\s+\w{3,5})? to (?:the )?Anchor Investors at (?:(?:the|an) )?Anchor Investor (?:Allocation|Offer|Issue) Price(?: of)?\s*(?:Rs\.?\s?|[₹XTZ%¥]\s?)?([\d,]+(?:\.\d+)?)/i,
   );
   let openShares: number | null = null;
   let openPrice: number | null = null;
   if (h) {
     const conf = ocrConf(h.page, 0.97);
     const dotted = /\./.test(h.match[1]);
-    openShares = intOf(h.match[1].replace(/[.,]/g, ''));
+    const spaced = /\s/.test(h.match[1]);
+    openShares = intOf(h.match[1].replace(/[.,\s]/g, ''));
     openPrice = parseNumber(h.match[2]).value;
     add(ctx, 'anchor.shares', openShares, {
-      raw: h.match[1], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: dotted ? Math.min(conf, 0.8) : conf, method: 'pattern',
-      notes: dotted ? [`Group separators read as full stops on the scanned page ("${h.match[1]}")`] : undefined,
+      raw: h.match[1], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: dotted || spaced ? Math.min(conf, 0.8) : conf, method: 'pattern',
+      notes: dotted
+        ? [`Group separators read as full stops on the scanned page ("${h.match[1]}")`]
+        : spaced
+          ? [`Stray space inside share count on the scanned page ("${h.match[1]}")`]
+          : undefined,
     });
     add(ctx, 'anchor.price', openPrice, { raw: h.match[2], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: conf, method: 'pattern', precision: 0.01 });
   }
@@ -357,7 +398,22 @@ export function extractAnchor(ctx: ExtractContext): void {
   const main = rows.filter((r) => r.table === 0);
   const mf = rows.filter((r) => r.table === 1);
   const ins = rows.filter((r) => r.table === 2);
-  const t0 = totals.find((t) => t.table === 0 && t.legible);
+  const rawT0 = totals.find((t) => t.table === 0 && t.legible);
+  // Double-lock gate: reject a candidate main-table total if it conflicts with the letter's stated
+  // share count or violates shares x allocation price = amount (prevents a sub-table total from
+  // being mistaken for the main book total when the main total row is unlabeled or lost).
+  const t0Consistent =
+    !!rawT0 &&
+    (openShares === null || rawT0.shares === openShares) &&
+    (openPrice === null || Math.abs(rawT0.amount - rawT0.shares * openPrice) <= 1);
+  const t0 = t0Consistent ? rawT0 : undefined;
+  if (rawT0 && !t0Consistent) {
+    noteUnread(
+      ctx,
+      ['anchor.amount', 'anchor.shares'],
+      `Anchor allocation: total row ("${rawT0.line.text.trim()}" on page ${rawT0.page.pageNo}) does not match the opening allocation statement (${openShares?.toLocaleString('en-IN') ?? '?'} shares at ₹${openPrice ?? '?'}); ignored as likely sub-table or misread total.`,
+    );
+  }
   const garbled = totals.find((t) => t.table === 0 && !t.legible);
   if (garbled) noteUnread(ctx, ['anchor.allocations', 'anchor.investorCount'], `Anchor allocation: the total row could not be read ("${garbled.line.text.trim()}" on page ${garbled.page.pageNo}); its figures are not used`);
   // a letter the line reader cannot follow (a scan, or figures printed another way): the table is
@@ -538,7 +594,8 @@ export function extractAnchor(ctx: ExtractContext): void {
     // Funds have submitted applications in the Offer"
     const zero =
       firstFlat(P, /\b(0)\s*\((?:zero|nil)\)(?: Equity Shares)? \(i\.e\.,?\s*(0(?:\.0+)?)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:the )?domestic Mutual Funds?/i) ??
-      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\b[^.]{0,80}?\b(?:have|has)\s+(?:submitted|made)\s+(?:any\s+)?(?:applications?|bids?)/i);
+      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\b[^.]{0,80}?\b(?:have|has)\s+(?:submitted|made)\s+(?:any\s+)?(?:applications?|bids?)/i) ??
+      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\s+schemes?\b[^.]{0,80}?\b(?:have|has)\s+applied\s+through\s+(?:a\s+)?total\s+of\s+(?:nil|zero|0)\s+schemes?/i);
     if (zero) {
       const base = { page: zero.page, excerpt: zero.excerpt, bbox: lineBox(zero.lines), method: 'pattern' as const, raw: zero.match[0] };
       const note = ['The letter states that no shares were allocated to mutual funds'];

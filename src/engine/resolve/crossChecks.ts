@@ -371,7 +371,7 @@ const UNRESOLVED = new Set(['missing', 'conflict', 'not-applicable']);
  * three times, and one misread digit must not fail the check for the other two), the reading shown
  * where they are level. The value itself where no reading carries a floor figure.
  */
-function floorFigure(r: FieldRecord, v: number): number {
+export function floorFigure(r: FieldRecord, v: number): number {
   if (r.override) return v;
   const inUse = r.candidates.filter((k) => k.value === v && typeof k.atFloor === 'number' && !(r.setAside ?? []).some((x) => x.candidateId === k.id));
   if (!inUse.length) return v;
@@ -472,6 +472,33 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
       !r.primary?.chapterNotFound
     ) {
       r.status = 'validated';
+    }
+  }
+  // Even when anchor.shares is in conflict, verify that anchor.amount matches at least one share
+  // candidate x anchor.price so a misassigned sub-table total can never remain single-source.
+  const aAmt = fields['anchor.amount'];
+  const aPrice = fields['anchor.price'];
+  const aShares = fields['anchor.shares'];
+  if (
+    aAmt &&
+    !aAmt.override &&
+    !UNRESOLVED.has(aAmt.status) &&
+    typeof aAmt.value === 'number' &&
+    aPrice &&
+    !UNRESOLVED.has(aPrice.status) &&
+    typeof aPrice.value === 'number' &&
+    aShares &&
+    aShares.status === 'conflict'
+  ) {
+    const shareVals = aShares.candidates
+      .filter((k) => typeof k.value === 'number' && !(aShares.setAside ?? []).some((x) => x.candidateId === k.id))
+      .map((k) => k.value as number);
+    const tol = half(aAmt.primary?.precision ?? 0) + 0.5;
+    if (shareVals.length && !shareVals.some((s) => Math.abs(aAmt.value! as number - s * (aPrice.value as number)) <= tol)) {
+      const msg = `Anchor amount ₹${fmtIndian(aAmt.value as number, 0)} does not equal any candidate anchor share count (${shareVals.map((s) => sh(s)).join(', ')}) x ₹${fmtIndian(aPrice.value as number, 2)}`;
+      aAmt.validation = { status: 'fail', messages: [...aAmt.validation.messages, msg] };
+      if (aAmt.status === 'validated' || aAmt.status === 'single-source') aAmt.status = 'low-confidence';
+      results.push({ id: 'anchor-amount-guard', label: 'Anchor amount vs conflicting anchor share counts', status: 'fail', fieldIds: ['anchor.amount', 'anchor.shares', 'anchor.price'], expected: null, actual: aAmt.value as number, tolerance: tol, detail: msg });
     }
   }
   return results;

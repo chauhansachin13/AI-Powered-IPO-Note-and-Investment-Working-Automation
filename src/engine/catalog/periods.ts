@@ -113,6 +113,14 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     if (nd && +nd[1] >= 1 && +nd[1] <= 31 && +nd[2] >= 1 && +nd[2] <= 12) {
       month = +nd[2];
       year = +nd[3];
+    } else if (opts.column) {
+      // Two-digit year in a column header ("30-09-26", "31-03-26"): require a plausible month-end day.
+      const nd2 = /\b(\d{1,2})[./-](\d{1,2})[./-](\d{2})\b/.exec(h);
+      if (nd2 && +nd2[1] >= 28 && +nd2[1] <= 31 && +nd2[2] >= 1 && +nd2[2] <= 12) {
+        const yy = +nd2[3];
+        month = +nd2[2];
+        year = yy <= 49 ? 2000 + yy : 1900 + yy;
+      }
     }
   }
   if (!year && opts.column && !printedDates(context).length && !MONTH_WORD.test(context)) {
@@ -126,6 +134,26 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     if (last) {
       month = last.month;
       year = last.year;
+    }
+  }
+  if (!year && opts.column) {
+    // ISO year-month column header ("2026-09"): never fall through to bare year 2026 (FY2026).
+    const ym = /^\s*(20\d{2}|19\d{2})-(0[1-9]|1[0-2])\s*$/.exec(h);
+    if (ym) {
+      year = +ym[1];
+      month = +ym[2];
+    }
+  }
+  if (!year) {
+    // Indian fiscal-year range ("2025-26", "FY 2025-26", "2024–2025") denotes the ending year (FY2026).
+    const fyRange = /\b(?:(?:fiscal|fy|f\.y\.|financial year)\s*)?(20\d{2}|19\d{2})\s*[-–—\/]\s*(\d{2}|\d{4})\b/i.exec(h);
+    if (fyRange) {
+      const y1 = +fyRange[1];
+      const y2 = fyRange[2].length === 2 ? Math.floor(y1 / 100) * 100 + +fyRange[2] : +fyRange[2];
+      if (y2 === y1 + 1) {
+        year = y2;
+        month = 3;
+      }
     }
   }
   if (!year) {

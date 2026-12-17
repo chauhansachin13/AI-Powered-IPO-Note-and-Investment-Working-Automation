@@ -94,7 +94,8 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.pbtPreExceptional', stmt: 'PL', spec: { any: ['profit before exceptional items and tax', 'profit loss before exceptional and extraordinary items and tax'], minScore: 0.8 } },
   { key: 'fin.exceptionalItems', stmt: 'PL', spec: { any: ['exceptional items'], not: ['before', 'after'] } },
   { key: 'fin.pbt', stmt: 'PL', spec: { any: ['restated profit before tax', 'profit before tax', 'profit loss before tax'], not: ['exceptional', 'extraordinary', 'net profit before tax'] } },
-  { key: 'fin.pat', stmt: 'PL', spec: { any: ['restated profit net of tax', 'profit after tax', 'restated profit for the year', 'profit for the year', 'profit loss for the year'], not: ['comprehensive', 'before', 'attributable to non', 'margin'], minScore: 0.8 } },
+  { key: 'fin.pbt', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['net profit before tax'], not: ['exceptional', 'extraordinary'] } },
+  { key: 'fin.pat', stmt: 'PL', spec: { any: ['restated profit net of tax', 'profit after tax', 'restated profit for the year', 'profit for the year', 'profit loss for the year'], not: ['comprehensive', 'before', 'attributable to non', 'minority', 'non controlling', 'non-controlling', 'margin'], minScore: 0.8 } },
   { key: 'fin.epsBasic', stmt: 'PL', perShare: true, spec: { any: ['basic earnings per share', 'basic eps'], minScore: 0.72 } },
   { key: 'fin.epsDiluted', stmt: 'PL', perShare: true, spec: { any: ['diluted earnings per share', 'diluted eps'], minScore: 0.72 } },
   // cash flow
@@ -388,7 +389,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   }
   n += shareholdersFundsTotal(ctx, tables, locatorPrefix, confidence, emitted);
   n += sectionTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
-  n += grandTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
+  n += grandTotals(ctx, tables, sections, values, locatorPrefix, confidence, emitted);
   n += equityFromParts(ctx, values, locatorPrefix, confidence, emitted);
   return n;
 }
@@ -400,15 +401,24 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
  * liabilities and total assets. (A heading's own "Total" adds up only that heading, so it is not
  * equal to one on the other side.)
  */
-function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Map<string, BsSection>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+function isGrandTotalLabel(label: string): boolean {
+  return /^total(?:\s*\(\s*[a-z]\s*=\s*[a-z](?:\s*\+\s*[a-z])+\s*\)|\s*\(\s*[a-z](?:\s*\+\s*[a-z])+\s*\))?$/i.test(label.replace(/\s+/g, ' ').trim());
+}
+
+function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Map<string, BsSection>, values: Map<string, { value: number; precision: number; hit: Hit }>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
   const bare: { st: StatementTable; row: TRow; side: 'assets' | 'liabilities' }[] = [];
   for (const st of tables) {
     if (st.stmt !== 'BS' || !st.table.scale) continue;
+    let prevSec: BsSection | null = null;
     for (const row of st.table.rows) {
-      if (norm(row.label) !== 'total') continue;
-      const sec = sections.get(`${st.page.pageNo}:${row.y.toFixed(1)}`);
-      if (!sec || sec === 'equity') continue;
-      bare.push({ st, row, side: sec.endsWith('assets') ? 'assets' : 'liabilities' });
+      const ownSec = sections.get(`${st.page.pageNo}:${row.y.toFixed(1)}`) ?? null;
+      if (isGrandTotalLabel(row.label)) {
+        // A formula-labeled grand total ("Total (C = A+B)") often follows "Total Current Assets (B)",
+        // which clears the active section heading; inherit the immediately preceding section.
+        const sec = ownSec ?? prevSec;
+        if (sec && sec !== 'equity') bare.push({ st, row, side: sec.endsWith('assets') ? 'assets' : 'liabilities' });
+      }
+      if (ownSec) prevSec = ownSec;
     }
   }
   const byPeriod = (x: (typeof bare)[number]) => {
@@ -451,6 +461,38 @@ function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Ma
         emitted.add(`${key}@${pk}`);
         n++;
       }
+    }
+  }
+  // When "Total Equity and Liabilities" carries its full label (matched above by STATEMENT_RULES)
+  // while the assets side closes with a formula-labeled total ("Total (C = A+B)"), match the assets
+  // row against the already-extracted liabilities-side total for every common period.
+  for (const assets of bare.filter((x) => x.side === 'assets')) {
+    const scale = assets.st.table.scale!;
+    const av = byPeriod(assets);
+    const common = [...av.keys()].filter((pk) => values.has(`fin.totalEquityAndLiabilities@${pk}`));
+    if (!common.length || !common.every((pk) => {
+      const scaled = shiftDecimal(av.get(pk)!.value, SCALE_EXP[scale]);
+      const eqLiab = values.get(`fin.totalEquityAndLiabilities@${pk}`)!;
+      return Math.abs(scaled - eqLiab.value) <= Math.max(shiftDecimal(0.011, SCALE_EXP[scale]), eqLiab.precision);
+    })) continue;
+    for (const pk of common) {
+      if (emitted.has(`fin.totalAssets@${pk}`)) continue;
+      const tc = assets.row.values[av.get(pk)!.ci]!;
+      add(ctx, 'fin.totalAssets', Number(shiftDecimal(tc.parsed.value!, SCALE_EXP[scale]).toFixed(4)), {
+        period: pk,
+        raw: tc.text,
+        page: assets.st.page,
+        excerpt: `Assets — ${assets.row.label}: ${tc.text} (₹ ${scale.toLowerCase()})`,
+        bbox: [assets.row.x0, assets.row.y - 2, assets.row.x1, assets.row.yTop],
+        locator: `${locatorPrefix}: balance sheet total`,
+        confidence: confidenceForPage(assets.st.page, confidence - 0.02),
+        method: 'table',
+        precision: shiftDecimal(Math.pow(10, -tc.parsed.decimals), SCALE_EXP[scale]),
+        doubts: doubtsAt(assets.st.table, tc),
+        notes: [`The "${assets.row.label}" row closing the assets side, equal to total equity and liabilities`],
+      });
+      emitted.add(`fin.totalAssets@${pk}`);
+      n++;
     }
   }
   return n;
@@ -674,10 +716,16 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[], knownP
     for (const raw of readTables(page)) {
       let t = reported(raw);
       if (first) {
-        // carried over to the next page: no header row of its own, the same columns
-        if (page.pageNo !== first.pageNo + 1 || t.columns.some((c) => c.period) || !sameColumns(first.table, t)) continue;
+        // Carried over to the next page: either without a header row of its own, or with the same
+        // period header row repeated across the page break ("Repeat Header Rows").
+        const sameCols = sameColumns(first.table, t);
+        const repeatedPeriods =
+          t.columns.some((c) => c.period) &&
+          t.columns.length === first.table.columns.length &&
+          t.columns.every((c, i) => !c.period || c.period.key === first!.table.columns[i].period?.key);
+        if (page.pageNo !== first.pageNo + 1 || !sameCols || (t.columns.some((c) => c.period) && !repeatedPeriods)) continue;
         const above = first.table;
-        t = { ...t, scale: t.scale ?? above.scale, columns: t.columns.map((c, i) => ({ ...c, period: above.columns[i].period })) };
+        t = { ...t, scale: t.scale ?? above.scale, columns: t.columns.map((c, i) => ({ ...c, period: c.period ?? above.columns[i].period })) };
       } else if (t.columns.filter((c) => c.period).length < 2) continue;
       // the same period in two columns: one column per company, a comparison with listed peers
       else if (repeatsPeriod(t)) continue;

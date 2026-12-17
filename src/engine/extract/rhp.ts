@@ -381,8 +381,8 @@ function noPromoter(ctx: ExtractContext) {
   const h = firstFlat(ctx.parsed, /(?:OUR|THE) COMPANY (?:IS (?:A )?PROFESSIONALLY MANAGED(?: COMPANY)?,? AND )?(?:DOES NOT HAVE|HAS NO)(?: AN?| ANY)? IDENTIFIABLE PROMOTERS?/i, COVER);
   if (!h) return;
   const stated = 'The cover states that the Company does not have an identifiable promoter';
-  for (const key of ['cap.promoterPreShares', 'cap.promoterPrePct'])
-    addHit(ctx, key, 0, h, 0.9, { method: 'derived-in-source', notes: [`${stated}: no promoter or promoter group holds shares before the offer.`] });
+  for (const key of ['cap.promoterPreShares', 'cap.promoterPrePct', 'cap.promoterPostPct'])
+    addHit(ctx, key, 0, h, 0.9, { method: 'derived-in-source', notes: [`${stated}: no promoter or promoter group holds shares before or after the offer.`] });
   addHit(ctx, 'issuer.group', 'No business group (the Company has no identifiable promoter)', h, 0.7, {
     method: 'derived-in-source',
     notes: [`${stated}, so there is no promoter group; reviewer to confirm the group mapping used for concentration limits.`],
@@ -398,7 +398,7 @@ function cover(ctx: ExtractContext) {
   h = first(P, /^([A-Z][A-Z0-9&.,'’() -]{3,80}\bLIMITED)\s*$/m, COVER);
   if (h) addHit(ctx, 'issuer.name', titleCase(h.match[1]).replace(/\bLimited\b/i, 'Limited'), h, 0.96);
 
-  h = firstFlat(P, /CORPORATE IDENTI(?:TY|FICATION) NUMBER:?\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/i, COVER);
+  h = firstFlat(P, /(?:CORPORATE IDENTI(?:TY|FICATION) NUMBER|\bCIN)\s*:?\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/i, COVER);
   if (h) addHit(ctx, 'issuer.cin', h.match[1], h, 0.98);
 
   // "OUR PROMOTERS: A AND B", "THE PROMOTERS OF OUR COMPANY ARE A AND B"
@@ -1163,9 +1163,15 @@ function objects(ctx: ExtractContext) {
 
 function programme(ctx: ExtractContext) {
   const P = ctx.parsed;
-  let h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) OPENS ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms);
+  const PROG_DATE = String.raw`((?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?[A-Za-z]+\s+\d{1,2},?\s+\d{4})`;
+  const PROG_MARK = String.raw`\s*(?:\(\d\)|[*#^†]+)*\s*:?\s*`;
+  let h =
+    firstFlat(P, new RegExp(String.raw`BID\/\s?(?:OFFER|ISSUE) OPENS ON${PROG_MARK}${PROG_DATE}`, 'i'), CH.terms) ??
+    firstFlat(P, new RegExp(String.raw`BID\s*\/\s*(?:OFFER|ISSUE) OPENS ON${PROG_MARK}${PROG_DATE}`, 'i'), COVER);
   if (h) addHit(ctx, 'issue.openDate', parseDate(h.match[1]), h, 0.97);
-  h = firstFlat(P, /BID\/\s?(?:OFFER|ISSUE) CLOSES ON\s*(?:\(\d\))*\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms);
+  h =
+    firstFlat(P, new RegExp(String.raw`BID\/\s?(?:OFFER|ISSUE) CLOSES ON${PROG_MARK}${PROG_DATE}`, 'i'), CH.terms) ??
+    firstFlat(P, new RegExp(String.raw`BID\s*\/\s*(?:OFFER|ISSUE) CLOSES ON${PROG_MARK}${PROG_DATE}`, 'i'), COVER);
   if (h) addHit(ctx, 'issue.closeDate', parseDate(h.match[1]), h, 0.97);
   h =
     firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms) ??
@@ -1173,10 +1179,11 @@ function programme(ctx: ExtractContext) {
     // "The Anchor Investor Bid/Offer Period shall be Wednesday, November 18, 2026, i.e., one Working Day prior to ..."
     firstFlat(P, /Anchor Investor Bid\/\s?(?:Offer|Issue) Period shall be\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i, CH.terms) ??
     // the programme on the cover: "ANCHOR INVESTOR BIDDING DATE WEDNESDAY, NOVEMBER 18, 2026",
-    // "ANCHOR PORTION OFFER OPENS/CLOSES ON* Monday, November 30, 2026"
+    // "ANCHOR PORTION OFFER OPENS/CLOSES ON* Monday, November 30, 2026",
+    // or horizontal single-line "ANCHOR INVESTOR BID / OFFER PERIOD: December 16, 2026*"
     firstFlat(
       P,
-      /ANCHOR (?:INVESTOR )?(?:BIDDING DATE|BID\/\s?(?:OFFER|ISSUE) DATE|PORTION (?:ISSUE |OFFER )?OPENS\/\s?CLOSES ON)\s*(?:\(\d\)|[*#^†]+)*\s*:?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+\s+\d{1,2},?\s+\d{4})/i,
+      new RegExp(String.raw`ANCHOR (?:INVESTOR )?(?:BIDDING DATE|BID\s*\/\s*(?:OFFER|ISSUE) (?:DATE|PERIOD)|PORTION (?:ISSUE |OFFER )?OPENS\s*\/\s*CLOSES ON)${PROG_MARK}${PROG_DATE}`, 'i'),
       COVER,
     );
   if (h) addHit(ctx, 'issue.anchorBidDate', parseDate(h.match[1]), h, 0.96);
@@ -1246,6 +1253,31 @@ function rating(ctx: ExtractContext) {
   if (row) {
     addHit(ctx, 'rating.longTerm', row.match[3].toUpperCase(), row, 0.85, { notes: [`Rating for ${row.match[2].trim()} in the first (latest) column of the ratings table`] });
     agencyHit(ctx, row.match[1], row, 0.8);
+    return;
+  }
+  // Tabular rating history without an outlook column:
+  // "<Agency> [Ratings] Long Term Facilities [IVR|IND|...] A- December 31, 2025"
+  const MONTH_ALT = MONTHS.join('|');
+  const ltRe = new RegExp(`^(${AGENCY})(?:\\s+Ratings?)?\\s+(Long[- ]?Term\\s+[A-Za-z &/()-]{2,40}?)\\s+(?:(?:CRISIL|ICRA|CARE|IND|IVR|ACUIT[EÉ]|BWR)\\s+)?${GRADE}\\s+((?:${MONTH_ALT})\\s+\\d{1,2},?\\s+20\\d{2})$`, 'm');
+  const ltHits = search(P, ltRe, { maxHits: 30 });
+  if (ltHits.length) {
+    const stamp = (d: string) => {
+      const iso = parseDate(d);
+      return iso ? Date.parse(iso) : 0;
+    };
+    const latest = [...ltHits].sort((a, b) => stamp(b.match[4]) - stamp(a.match[4]))[0];
+    addHit(ctx, 'rating.longTerm', latest.match[3].toUpperCase(), latest, 0.85, {
+      notes: [`Latest dated long-term rating in the table (${latest.match[4]}); no outlook printed in this table`],
+    });
+    agencyHit(ctx, latest.match[1], latest, 0.82);
+    const stRe = new RegExp(`^(${AGENCY})(?:\\s+Ratings?)?\\s+(Short[- ]?Term\\s+[A-Za-z &/()-]{2,40}?)\\s+(?:(?:CRISIL|ICRA|CARE|IND|IVR|ACUIT[EÉ]|BWR)\\s+)?(A[1-4]\\+?)(?![A-Za-z0-9+])\\s+((?:${MONTH_ALT})\\s+\\d{1,2},?\\s+20\\d{2})$`, 'm');
+    const stHits = search(P, stRe, { pages: [latest.page.pageNo], maxHits: 30 });
+    if (stHits.length) {
+      const stLatest = [...stHits].sort((a, b) => stamp(b.match[4]) - stamp(a.match[4]))[0];
+      addHit(ctx, 'rating.shortTerm', stLatest.match[3].toUpperCase(), stLatest, 0.85, {
+        notes: [`Latest dated short-term rating in the table (${stLatest.match[4]})`],
+      });
+    }
   }
 }
 
@@ -1334,7 +1366,7 @@ const OUTLOOK = 'Stable|Positive|Negative|Developing|STABLE|POSITIVE|NEGATIVE|DE
 const GRADE = '(?<![A-Za-z0-9])(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?)(?![A-Za-z0-9+-])';
 
 /** Rating symbols that carry an agency's prefix rather than its name ("IND BBB+/Stable"). */
-const AGENCY_OF_PREFIX: Record<string, string> = { IND: 'India Ratings' };
+const AGENCY_OF_PREFIX: Record<string, string> = { IND: 'India Ratings', IVR: 'Infomerics' };
 
 /** The rating agency, by its full name when the RHP gives it anywhere ("CRISIL" -> "CRISIL Ratings Limited"). */
 function agencyHit(ctx: ExtractContext, short: string, h: TextHit, conf: number) {
@@ -1580,7 +1612,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
         }
       } else if (block === 'nav') {
         // "As on March 31, 2026 57.33*": a footnote mark after the figure too
-        const nm = /^(?:As (?:on|at) |(?:Financial Year|Period|Year) (?:ending|ended) )?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+([\d,]+\.\d+)\*?$/i.exec(t);
+        const nm = /^(?:As (?:on|at|of) |(?:Financial Year|Period|Year) (?:ending|ended) )?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+([\d,]+\.\d+)\*?$/i.exec(t);
         if (nm) {
           const pk = periodFromRowDate(nm[1].replace(/,(?=\d{4})/, ', '));
           if (pk) add(ctx, 'val.navPerShare', parseNumber(nm[2]).value, { period: pk, raw: nm[2], page, excerpt: `Basis for Offer Price (e) NAV per share — ${t}`, bbox: box, locator: 'Basis for Offer Price: net asset value per share', confidence: confidenceForPage(page, 0.95), method: 'table', precision: 0.01 });

@@ -9,6 +9,7 @@
 
 import type { CaseParameters, Citation, FieldRecord, MetricInput, MetricRecord, MetricStatus, Unit } from '../types';
 import { fmtValue, type CasePeriods } from '../resolve/reconcile';
+import { floorFigure } from '../resolve/crossChecks';
 import { periodFromKey, periodName } from '../catalog/periods';
 import { fieldLabel } from '../catalog/fields';
 import { daysBetween } from '../util/dates';
@@ -73,6 +74,13 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
       status: r ? r.status : 'missing',
       citation: r?.primary?.citation ?? (r?.override ? ({ docId: 'review', fileName: 'Reviewer input', docType: 'OTHER', page: null, excerpt: r.override.source ?? r.override.reason } as Citation) : null),
     };
+  };
+  // Like fi(), but uses the floor-price figure when a share count depends on the offer price.
+  const ff = (id: string, label?: string): MetricInput => {
+    const inp = fi(id, label);
+    const r = fields[id];
+    if (inp.value !== null && r) inp.value = floorFigure(r, inp.value);
+    return inp;
   };
   const mi = (id: string, label?: string): MetricInput => {
     const m = metrics[id];
@@ -367,7 +375,7 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
   // ------------------------------------------------------------- issue and valuation
   const L = periods.latestAnnual;
   run({ key: 'mcapAtCap', label: 'Post-issue market capitalisation at cap', category: 'valuation', unit: 'INR', period: null, formula: 'Post-issue equity shares x Cap price', inputs: [fi('cap.postIssueShares'), fi('issue.priceBandHigh')], fn: ([a, b]) => a * b, xl: '{0}*{1}', reported: 'val.mcapAtCap' });
-  run({ key: 'mcapAtFloor', label: 'Post-issue market capitalisation at floor', category: 'valuation', unit: 'INR', period: null, formula: 'Post-issue equity shares x Floor price', inputs: [fi('cap.postIssueShares'), fi('issue.priceBandLow')], fn: ([a, b]) => a * b, xl: '{0}*{1}', reported: 'val.mcapAtFloor' });
+  run({ key: 'mcapAtFloor', label: 'Post-issue market capitalisation at floor', category: 'valuation', unit: 'INR', period: null, formula: 'Post-issue equity shares (at floor) x Floor price', inputs: [ff('cap.postIssueShares', 'Post-issue equity shares (at floor)'), fi('issue.priceBandLow')], fn: ([a, b]) => a * b, xl: '{0}*{1}', reported: 'val.mcapAtFloor' });
   if (L) {
     run({ key: 'peAtCap', label: `P/E at cap (diluted EPS ${L})`, category: 'valuation', unit: 'TIMES', period: null, formula: `Cap price / Diluted EPS (${L})`, inputs: [fi('issue.priceBandHigh'), fi(F('fin.epsDiluted', L))], den: [1], negDenMeaningless: true, fn: ([a, b]) => a / b, xl: '{0}/{1}', reported: 'val.peAtCap' });
     run({ key: 'peAtFloor', label: `P/E at floor (diluted EPS ${L})`, category: 'valuation', unit: 'TIMES', period: null, formula: `Floor price / Diluted EPS (${L})`, inputs: [fi('issue.priceBandLow'), fi(F('fin.epsDiluted', L))], den: [1], negDenMeaningless: true, fn: ([a, b]) => a / b, xl: '{0}/{1}', reported: 'val.peAtFloor' });
@@ -393,25 +401,27 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
   // applies, and the size is the offer shares at the price.
   const empRes = fields['issue.employeeReservationShares'];
   const noEmployees = !!empRes && OK_FIELD.has(empRes.status) && empRes.value === 0;
-  for (const [key, label, band, priceLabel, reported] of [
-    ['offerSizeAtCap', 'Offer size at cap', 'issue.priceBandHigh', 'Cap price', 'issue.sizeAtCap'],
-    ['offerSizeAtFloor', 'Offer size at floor', 'issue.priceBandLow', 'Floor price', 'issue.sizeAtFloor'],
-  ] as const)
+  for (const [key, label, band, priceLabel, reported, atFloor] of [
+    ['offerSizeAtCap', 'Offer size at cap', 'issue.priceBandHigh', 'Cap price', 'issue.sizeAtCap', false],
+    ['offerSizeAtFloor', 'Offer size at floor', 'issue.priceBandLow', 'Floor price', 'issue.sizeAtFloor', true],
+  ] as const) {
+    const pick = atFloor ? ff : fi;
     run(
       noEmployees
         ? {
             key, label, category: 'issue', unit: 'INR', period: null,
-            formula: `Offer shares x ${priceLabel} (no employee reservation, so no employee discount)`,
-            inputs: [fi('issue.totalOfferShares'), fi(band), fi('issue.employeeReservationShares')],
+            formula: `Offer shares${atFloor ? ' (at floor)' : ''} x ${priceLabel} (no employee reservation, so no employee discount)`,
+            inputs: [pick('issue.totalOfferShares'), fi(band), pick('issue.employeeReservationShares')],
             fn: ([a, b]) => a * b, xl: '{0}*{1}', reported,
           }
         : {
             key, label, category: 'issue', unit: 'INR', period: null,
-            formula: `Offer shares x ${priceLabel} - Employee reservation shares x Employee discount`,
-            inputs: [fi('issue.totalOfferShares'), fi(band), fi('issue.employeeReservationShares'), fi('issue.employeeDiscount')],
+            formula: `Offer shares${atFloor ? ' (at floor)' : ''} x ${priceLabel} - Employee reservation shares${atFloor ? ' (at floor)' : ''} x Employee discount`,
+            inputs: [pick('issue.totalOfferShares'), fi(band), pick('issue.employeeReservationShares'), fi('issue.employeeDiscount')],
             fn: ([a, b, c, d]) => a * b - c * d, xl: '{0}*{1}-{2}*{3}', reported,
           },
     );
+  }
   run({ key: 'offerToPostIssue', label: 'Offer as % of post-issue shares', category: 'issue', unit: 'PCT', period: null, formula: 'Offer shares / Post-issue equity shares x 100', inputs: [fi('issue.totalOfferShares'), fi('cap.postIssueShares')], den: [1], fn: ([a, b]) => (a / b) * 100, xl: '({0}/{1})*100' });
   // Shares sold by the promoter group. Where the offer document leaves that count blank (an offer
   // for sale stated as an amount) and every selling shareholder it names is a promoter or a

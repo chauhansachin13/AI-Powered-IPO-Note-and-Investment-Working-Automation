@@ -532,6 +532,25 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     col.own = own[ci].join(' ').trim();
     col.period = periodFromHeader(own[ci].join(' '), span[ci].join(' '), { column: true }) ?? periodFromHeader(col.header, '', { column: true });
   });
+  // Drop reference/metadata columns (e.g. "Note No.", "Sr. No.", "Schedule") sitting between the
+  // stub labels and the data columns: spanning titles above them would otherwise lend them a date
+  // and steal the first period's figures (Shigarov et al. 2016: separate metadata from data cells).
+  const STUB_HEADING = /^(?:note|notes|note\s+no\.?|annx\.?|annexure|schedule|sr\.?\s*no\.?|sl\.?\s*no\.?)$/i;
+  const TRAILING_STUB = /\b(?:note\s+no\.?|sr\.?\s*no\.?|sl\.?\s*no\.?)$/i;
+  const REF_CELL = /^(?:\d{1,3}(?:\.\d{1,2})?[a-z]?|[-–—]|nil|n\.?a\.?)$/i;
+  const keep = columns.map((col, ci) => {
+    if (ci === columns.length - 1) return true;
+    const namedStub = STUB_HEADING.test((col.own ?? '').trim()) || TRAILING_STUB.test(col.header);
+    if (!namedStub) return true;
+    const vals = rows.map((r) => r.values[ci]?.text.trim()).filter((v): v is string => !!v);
+    return vals.length > 0 && !vals.every((v) => REF_CELL.test(v));
+  });
+  if (keep.some((k) => !k) && keep.filter(Boolean).length >= 1) {
+    const keptCols = columns.filter((_, ci) => keep[ci]);
+    columns.length = 0;
+    columns.push(...keptCols);
+    for (const r of rows) r.values = r.values.filter((_, ci) => keep[ci]);
+  }
   // caption and scale: look a few lines above the header block
   const capLines: string[] = [];
   const startCap = first - headerLines.length - 1;
