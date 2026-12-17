@@ -43,7 +43,7 @@ const ROWS: RowName[] = [
   { key: 'fin.cfo', is: /^net cash\b.*\boperati(?:ng|on|ons)\b/, not: /\b(?:before|invest\w*|financ\w*)\b/ },
   { key: 'fin.cfi', is: /^net cash\b.*\binvest(?:ing|ment)\b/, not: /\b(?:before|operat\w*|financ\w*)\b/ },
   { key: 'fin.cff', is: /^net cash\b.*\bfinanc(?:ing|e)\b/, not: /\b(?:before|operat\w*|invest\w*)\b/ },
-  { key: 'val.ronw', is: /^(?:return on net ?worth|ronw)(?: percent)?$/ },
+  { key: 'val.ronw', is: /^(?:return on (?:average )?net ?worth|ronw)(?: percent)?$/ },
 ];
 
 /** A row's name without its numbering, notes, brackets and the words that only say which statement it is of. */
@@ -129,7 +129,9 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       if (!figures.every((c) => isFigure(c.text) || DASH.test(c.text.trim())) || figures.filter((c) => isFigure(c.text)).length < 2) return;
       const label = line.cells.slice(0, first).map((c) => c.text).join(' ');
       const name = rowName(label);
-      const rule = ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (r.key === 'val.ronw' || !MEASURE.test(name)));
+      // the bare "Total" that closes the assets, right above the heading of the other side
+      const closesAssets = name === 'total' && /^equity\s*(?:and|&)\s*liabilities\b/i.test(page.lines[i + 1]?.text.trim() ?? '');
+      const rule = closesAssets ? ROWS.find((r) => r.key === 'fin.totalAssets') : ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (r.key === 'val.ronw' || !MEASURE.test(name)));
       if (!rule) return;
       const unit: Unit = fieldDef(rule.key).unit;
       const years = yearsOver(page.lines, i, figures);

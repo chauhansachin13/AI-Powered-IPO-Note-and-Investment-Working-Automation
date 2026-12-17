@@ -42,4 +42,10 @@ describe('rows found by their name', () => {
     expect([...(found.get('fin.totalAssets')?.get(2025) ?? [])].map((s) => [s.page.pageNo, s.value])).toEqual([[5, 90025000]]);
     expect(found.has('fin.pbt')).toBe(false);
   });
+  it('the bare total that closes the assets, and the return on average net worth, are read', () => {
+    const p = page(8, [...head, line(['Total (C = A+B)', 50], ['1,200.50', 300], ['900.25', 380], ['700.00', 460]), line(['EQUITY AND LIABILITIES', 50]), line(['Total (F)', 50], ['10.50', 300], ['9.25', 380], ['7.00', 460])]);
+    const found = findRows([p, page(9, [...head, line(['Return on Average Net Worth (RoNW) (%)', 50], ['11.25%', 300], ['11.52%', 380], ['12.27%', 460])])] as never, null);
+    expect(found.get('fin.totalAssets')?.get(2025)?.map((s) => s.value)).toEqual([120050000]);
+    expect(found.get('val.ronw')?.get(2024)?.[0].value).toBe(11.52);
+  });
 });

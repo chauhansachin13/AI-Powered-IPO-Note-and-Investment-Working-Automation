@@ -547,7 +547,9 @@ function cover(ctx: ExtractContext) {
     : firstFlat(P, /FRESH\s+ISSUE OF (?:UP TO )?\[\s*[●•]?\s*\]\s*EQUITY SHARES.{0,160}?AGGREGATING (?:UP )?TO ₹\s?([\d,]+(?:\.\d+)?)\s*(MILLION|CRORE|LAKH)/i, COVER);
   // the cover table cell "Fresh Issue | Up to [●] Equity Shares ...", its columns run together in the
   // page text so the amount cannot be told apart: there is a fresh issue, its size set by the price
-  const freshUnpriced = fresh || freshAmount ? null : firstFlat(P, /FRESH\s+ISSUE (?:OF )?UP ?TO \[\s*[●•]?\s*\]\s*EQUITY/i, COVER);
+  const freshUnpriced = fresh || freshAmount ? null : firstFlat(P, /FRESH\s+ISSUE (?:OF )?UP ?TO \[\s*[●•]?\s*\]\s*EQUITY/i, COVER) ??
+    // "BY WAY OF A FRESH ISSUE AGGREGATING UP TO ₹ 33,500.00 MILLION", with no offer for sale beside it
+    firstFlat(P, /BY\s+WAY\s+OF\s+A\s+FRESH\s+ISSUE\s+AGGREGATING\s+UP\s?TO\s+₹/i, COVER);
   const ofsCell = coverCellUnder(ctx, /^OFFER FOR SALE(?: SIZE)?\b/i);
   const ofsNil = ofsCell && /^(?:Nil|NA|N\.A\.|Not applicable|-)$/i.test(ofsCell.text) ? ofsCell : null;
   const allFresh =
@@ -555,7 +557,7 @@ function cover(ctx: ExtractContext) {
     firstFlat(P, /DETAILS OF (?:THE )?OFFER FOR SALE\s*:?\s*NOT APPLICABLE/i, COVER);
   const noOfs = !!ofsNil || !!allFresh;
   const ofs = noOfs ? null : firstFlat(P, /OFFER FOR SALE/i, COVER);
-  const typeHit = firstFlat(P, /DETAILS OF THE OFFER TO PUBLIC.{0,200}?(Offer for Sale|Fresh Issue(?: and Offer for Sale)?)/i, COVER) ?? fresh ?? freshAmount ?? ofs;
+  const typeHit = firstFlat(P, /DETAILS OF THE OFFER TO PUBLIC.{0,200}?(Offer for Sale|Fresh Issue(?: and Offer for Sale)?)/i, COVER) ?? fresh ?? freshAmount ?? freshUnpriced ?? ofs;
   if (typeHit) {
     const hasFresh = !!(fresh || freshAmount || freshUnpriced);
     const type = hasFresh && ofs ? 'Fresh issue and offer for sale' : hasFresh ? 'Fresh issue' : 'Offer for sale';
@@ -635,7 +637,7 @@ function cover(ctx: ExtractContext) {
   if (h) addHit(ctx, 'issue.exchanges', ['BSE', 'NSE'], h, 0.95);
   else {
     // "listed on the Stock Exchanges. Our Company has received in-principle approvals from BSE and NSE"
-    h = firstFlat(P, /in\s?-\s?principle[”"’']? approvals? from (?:the )?(?:BSE(?: Limited)?(?: \([^)]*\))? and (?:the )?(?:NSE|National Stock Exchange)|(?:NSE|National Stock Exchange of India Limited)(?: \([^)]*\))? and (?:the )?BSE)\b/i, COVER);
+    h = firstFlat(P, /in\s?-\s?principle[”"’']? approvals? from (?:each of )?(?:the )?(?:BSE(?: Limited)?(?: \([^)]*\))? and (?:the )?(?:NSE|National Stock Exchange)|(?:NSE|National Stock Exchange of India Limited)(?: \([^)]*\))? and (?:the )?BSE)\b/i, COVER);
     if (h) addHit(ctx, 'issue.exchanges', ['BSE', 'NSE'], h, 0.93);
     else {
       // an SME issue goes to the SME platform of one exchange
@@ -1433,7 +1435,7 @@ function programme(ctx: ExtractContext) {
   else {
     // the programme box, the date in the cell beside or under its label
     const b = programmeBoxDate(ctx, /^ANCHOR(?:\s+INVESTOR)?(?:\s+(?:BIDDING|BID|PORTION)\b|$)/i);
-    const re = new RegExp(String.raw`ANCHOR\s+(?:INVESTOR\s+)?(?:BID\s?\/?\s?(?:OFFER|ISSUE)\s+PERIOD|BIDDING(?:\s+DATE)?|PORTION\s+(?:OFFER|ISSUE)\s+OPENS\s?\/\s?CLOSES(?:\s+ON)?)${MARKS}${ANY_DATE}${NOT_A_ROW}`, 'i');
+    const re = new RegExp(String.raw`ANCHOR\s+(?:INVESTOR\s+)?(?:BID\s?\/?(?:\s?(?:OFFER|ISSUE)\s+PERIOD)?|BIDDING(?:\s+DATE)?|PORTION\s+(?:OFFER|ISSUE)\s+OPENS\s?\/\s?CLOSES(?:\s+ON)?)${MARKS}${ANY_DATE}${NOT_A_ROW}`, 'i');
     const x = b ? null : (firstFlat(P, re, COVER) ?? inGeneral(P, re));
     if (x && plain(x.match[1])) addHit(ctx, 'issue.anchorBidDate', plain(x.match[1]), x, 0.92);
     if (b)
@@ -1783,6 +1785,8 @@ function basisForOfferPrice(ctx: ExtractContext) {
         epsCombined = false;
         epsBasicWrapped = false;
       }
+      // "Industry Peer Group P/E ratio", "Industry P/ E ratio": the peers', not the issuer's own
+      else if (/^(?:\(?[a-z0-9]{1,3}[.)]\s*)?Industry(?:\s+Peers?)?(?:\s+Group)?\s+P\s?\/\s?E(?:\s+ratios?)?\s*:?$/i.test(t)) block = 'peerpe';
       else if (H_PE.test(t)) block = null;
       else if (H_PEERPE.test(t)) block = 'peerpe';
       else if (H_RONW.test(t)) block = 'ronw';
@@ -1808,7 +1812,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
       if (block === 'peerpe') {
         // "Highest 31.20", "Lowest (Gaja Alternative Asset Management Limited) 20.24", "Average 39.89",
         // "Industry Average – Packaging* 34.17", "Industry Composite 23.53" (the average of the peers)
-        const pm = /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)(?:\s*[-–—:]\s*[A-Za-z][A-Za-z &]*)?\*?(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)(?:\s+(?:[-–—]|[A-Z][A-Za-z.&()' ]+\b(?:Limited|Ltd\.?))\s+(?:[-–—]|\d+(?:\.\d+)?))?$/i.exec(t)
+        const pm = /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)(?:\s*[-–—:]\s*[A-Za-z][A-Za-z &]*)?\*?(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)(?:\s+(?:[-–—]|[A-Z][A-Za-z.&()' ]+\b(?:Limited|Ltd\.?))(?:\s+(?:[-–—]|\d+(?:\.\d+)?))?)?$/i.exec(t)
           ?? /^(Highest|Lowest|Average)\s+(?:[A-Z][A-Za-z.&()' ]+\s)?(\d+(?:\.\d+)?)x?(?:\s+\d+(?:\.\d+)?x?)?$/i.exec(t);
         if (pm) {
           const key = { highest: 'val.peerPeHigh', lowest: 'val.peerPeLow', average: 'val.peerPeAvg', composite: 'val.peerPeAvg' }[pm[1].toLowerCase() as 'highest' | 'lowest' | 'average' | 'composite'];
