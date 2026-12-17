@@ -4,10 +4,10 @@
 
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
+import type { Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { OcrPool, ocrLanesFor, type OcrWorker } from '../engine/ocr/pool';
 import { canvasToJpeg, readPageInCloud } from './cloudOcr';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -20,14 +20,16 @@ export const PDFJS_OPTIONS = {
   iccUrl: '/pdfjs/iccs/',
 };
 
-const ocrWorkers = new Map<string, Promise<any>>();
+const ocrLanes = () => ocrLanesFor(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory);
 
-async function ocrWorker(lang: string, layout: OcrLayout = 'page') {
-  const key = `${lang}|${layout}`;
-  let w = ocrWorkers.get(key);
-  if (!w) {
-    w = import('tesseract.js').then(async ({ createWorker }) => {
-      const worker = await createWorker(lang, 1, {
+let ocrPool: OcrPool | undefined;
+
+/** One worker more than the pages read at once, for the second reading in another language (ocr/rupee.ts). */
+function pool(): OcrPool {
+  ocrPool ??= new OcrPool(
+    async (lang) => {
+      const { createWorker } = await import('tesseract.js');
+      return (await createWorker(lang, 1, {
         workerPath: '/tesseract/worker.min.js',
         corePath: '/tesseract/',
         langPath: '/tessdata',
@@ -35,13 +37,12 @@ async function ocrWorker(lang: string, layout: OcrLayout = 'page') {
         cacheMethod: 'none',
         workerBlobURL: false,
         logger: () => {},
-      } as any);
-      await worker.setParameters({ tessedit_pageseg_mode: (layout === 'sparse' ? OCR_SPARSE_SEG_MODE : OCR_PAGE_SEG_MODE) as any });
-      return worker;
-    });
-    ocrWorkers.set(key, w);
-  }
-  return w;
+      } as any)) as unknown as OcrWorker;
+    },
+    ocrLanes() + 1,
+    { idleMs: 20_000 },
+  );
+  return ocrPool;
 }
 
 export function browserPlatform(): Platform {
@@ -60,10 +61,9 @@ export function browserPlatform(): Platform {
       return { image: canvas, width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
-      const worker = await ocrWorker(lang, opts?.layout);
-      const res = await worker.recognize(image, {}, { text: true, blocks: true });
-      return tesseractToOcrPage(res.data, 0, 0);
+      return tesseractToOcrPage(await pool().read(image, lang, opts?.layout), 0, 0);
     },
+    ocrLanes: ocrLanes(),
     async keepRegions(image: unknown, boxes) {
       const src = image as HTMLCanvasElement;
       const canvas = document.createElement('canvas');

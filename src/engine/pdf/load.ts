@@ -118,12 +118,20 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
   const pdf = await task.promise;
   const outline = await readOutline(pdf);
   const total = Math.min(pdf.numPages, opts.maxPages ?? pdf.numPages);
-  const pages: ParsedPage[] = [];
-  const warnings: string[] = [];
+  const pages: ParsedPage[] = new Array(total);
+  // kept by page, so they read in page order whichever page is finished first
+  const pageWarnings: string[][] = [];
   // scanned pages whose text layer was made by the scanner: read by OCR / left as they were
   const scannerLayerRead: number[] = [];
   const scannerLayerKept: number[] = [];
-  for (let i = 1; i <= total; i++) {
+  // Scanned pages are read side by side where the platform has several OCR workers. Cloud OCR is
+  // asked for one page at a time, as before: the service limits how fast it may be called.
+  const lanes = opts.ocrEngine === 'cloud' && pf.cloudOcr ? 1 : Math.max(1, Math.min(total, pf.ocrLanes ?? 1));
+  // a document of fewer pages than there are workers: the two readings of a page run side by side
+  const together = !(opts.ocrEngine === 'cloud' && pf.cloudOcr) && total < (pf.ocrLanes ?? 1);
+  let finished = 0;
+  const readPage = async (i: number) => {
+    const warnings: string[] = (pageWarnings[i] = []);
     const page = await pdf.getPage(i);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
@@ -166,12 +174,14 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
         }
         if (!res) {
           const lang = opts.ocrLang ?? 'eng';
+          const early = together && lang === 'eng' && opts.ocrTwice !== false ? pf.ocr(rendered.image, 'eng', { layout: 'sparse' }) : undefined;
+          early?.catch(() => undefined); // its failure is dealt with where the second reading is used
           res = await pf.ocr(rendered.image, lang);
           ocrEngine = 'local';
           if (lang === 'eng') {
             // the figures compared with a second reading first, then the rupee signs put right:
             // the comparison is of the digits both read, and the readers see the corrected words
-            const compared = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i);
+            const compared = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i, early);
             res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
             const skew = estimateSkew(res);
             ocrReadings = compared ? readingsOf(res, (w) => wordBox(w, scale, vp.height, skew)) : null;
@@ -197,11 +207,11 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       } catch (e) {
         warnings.push(`OCR failed on page ${i}: ${(e as Error).message}`);
       }
-      opts.onProgress?.(i, total, 'ocr');
+      opts.onProgress?.(++finished, total, 'ocr');
     } else {
-      opts.onProgress?.(i, total, 'text');
+      opts.onProgress?.(++finished, total, 'text');
     }
-    pages.push({
+    pages[i - 1] = {
       pageNo: i,
       printedPage: detectPrintedPage(lines, vp.height),
       width: vp.width,
@@ -212,9 +222,17 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       ocrConfidence,
       ...(source === 'ocr' && ocrEngine ? { ocrEngine } : {}),
       ...(source === 'ocr' && ocrReadings !== undefined ? { ocrReadings } : {}),
-    });
+    };
     page.cleanup?.();
-  }
+  };
+  let next = 1;
+  const lane = async () => {
+    while (next <= total) await readPage(next++);
+  };
+  await Promise.all(Array.from({ length: lanes }, lane));
+  const warnings = pageWarnings.flat();
+  scannerLayerRead.sort((x, y) => x - y);
+  scannerLayerKept.sort((x, y) => x - y);
   await pdf.destroy?.();
   const pagesText = (ps: number[]) => (ps.length === 1 ? `Page ${ps[0]} is a scan` : `Pages ${ps.join(', ')} are scans`);
   if (scannerLayerRead.length)
@@ -249,12 +267,13 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
 /**
  * The page read a second time in sparse-text mode, and each figure of the first reading marked by
  * what the second gives at the same place (ocr/agree.ts). Null when the second reading failed: the
- * page is then as the first reading left it, and the document says so.
+ * page is then as the first reading left it, and the document says so. `early` is that second reading
+ * where it was started along with the first.
  */
-async function sparseSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number): Promise<OcrPage | null> {
+async function sparseSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number, early?: Promise<OcrPage>): Promise<OcrPage | null> {
   if (!res.lines.some((l) => l.words.some((w) => /\d/.test(w.text)))) return res;
   try {
-    const second = await platform().ocr(image, 'eng', { layout: 'sparse' });
+    const second = await (early ?? platform().ocr(image, 'eng', { layout: 'sparse' }));
     return compareReadings(res, second).page;
   } catch (e) {
     warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);

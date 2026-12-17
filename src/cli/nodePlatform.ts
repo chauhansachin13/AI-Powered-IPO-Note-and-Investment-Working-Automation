@@ -3,39 +3,42 @@
 
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { createWorker, type Worker } from 'tesseract.js';
+import { createWorker } from 'tesseract.js';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
+import type { Platform, RenderedPage } from '../engine/platform';
 import { type PageImages, type PageTile, pageImageScale, tileBoxes } from '../engine/ai/second';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
+import { OcrPool, ocrLanesFor, type OcrWorker } from '../engine/ocr/pool';
 import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, '..', '..');
 const LANG_PATH = path.join(REPO_ROOT, 'public', 'tessdata');
 
-const workers = new Map<string, Promise<Worker>>();
+let ocrPool: OcrPool | undefined;
+
+/** How many scanned pages are read at once; VERIIPO_OCR_LANES overrides it (1 reads them one by one). */
+export function ocrLanes(): number {
+  return Math.floor(Number(process.env.VERIIPO_OCR_LANES)) || ocrLanesFor(os.cpus().length, os.totalmem() / 1024 ** 3);
+}
 
 /** The page segmentation mode in use; VERIIPO_OCR_PSM overrides it to compare modes on the same cases. */
 export function ocrPageSegMode(): string {
   return process.env.VERIIPO_OCR_PSM || OCR_PAGE_SEG_MODE;
 }
 
-function workerFor(lang: string, layout: OcrLayout = 'page'): Promise<Worker> {
-  const key = `${lang}|${layout}`;
-  let w = workers.get(key);
-  if (!w) {
-    w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any).then(async (worker) => {
-      await worker.setParameters({ tessedit_pageseg_mode: (layout === 'sparse' ? OCR_SPARSE_SEG_MODE : ocrPageSegMode()) as any });
-      return worker;
-    });
-    workers.set(key, w);
-  }
-  return w;
+function pool(): OcrPool {
+  ocrPool ??= new OcrPool(
+    async (lang) => (await createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any)) as unknown as OcrWorker,
+    ocrLanes() + 1,
+    { pageMode: ocrPageSegMode },
+  );
+  return ocrPool;
 }
 
 /**
@@ -69,8 +72,7 @@ async function azureCloudOcr(image: unknown) {
 }
 
 export async function terminateOcr(): Promise<void> {
-  for (const w of workers.values()) (await w).terminate();
-  workers.clear();
+  await ocrPool?.terminate();
 }
 
 /**
@@ -125,12 +127,9 @@ export function nodePlatform(): Platform {
       return { image: canvas.toBuffer('image/png'), width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
-      const worker = await workerFor(lang, opts?.layout);
-      const res = await worker.recognize(image as Buffer, {}, { text: true, blocks: true } as any);
-      const d: any = res.data;
-      // image size: derive from the largest word box when not provided
-      return tesseractToOcrPage(d, 0, 0);
+      return tesseractToOcrPage(await pool().read(image, lang, opts?.layout), 0, 0);
     },
+    ocrLanes: ocrLanes(),
     async keepRegions(image: unknown, boxes) {
       const img = await loadImage(image as Buffer);
       const canvas = createCanvas(img.width, img.height);
