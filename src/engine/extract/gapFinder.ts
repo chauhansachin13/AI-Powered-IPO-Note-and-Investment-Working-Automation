@@ -14,9 +14,9 @@
 
 import type { Candidate, Cell, Line, ParsedPage } from '../types';
 import { daysBetween, findDates, isoDate, weekdayOf, WEEKDAYS } from '../util/dates';
-import { parseNumber } from '../util/numbers';
+import { detectScale, parseNumber, SCALE_EXP, shiftDecimal } from '../util/numbers';
 import { add, intOf, lineBox, type ExtractContext } from './common';
-import { ROW_LOCATOR } from './rowFinder';
+import { ROW_LOCATOR, yearsOver } from './rowFinder';
 
 interface Found<T> {
   value: T;
@@ -97,17 +97,27 @@ function roleOf(words: string): DateRole | null {
 
 function programmeDates(ctx: ExtractContext) {
   const keys: Record<DateRole, string> = { anchor: 'issue.anchorBidDate', open: 'issue.openDate', close: 'issue.closeDate' };
-  if (Object.values(keys).every((k) => has(ctx, k))) return;
   const found: Record<DateRole, Found<string>[]> = { anchor: [], open: [], close: [] };
+  // put together from a broken cell: looked at only where no whole date is found
+  const pieced: Record<DateRole, Found<string>[]> = { anchor: [], open: [], close: [] };
   for (const page of ctx.parsed.pages) {
     page.lines.forEach((line, i) => {
       for (const cell of line.cells) {
-        for (const d of datesIn(cell.text)) {
-          const before = cell.text.slice(0, d.index);
+        // "Thursday, December" / "3, 2026": a date over two or three lines of a narrow cell
+        const broken = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(cell.text) && !datesIn(cell.text).length;
+        // the heading of the next cell may have run into it: "Thursday, December BID/ISSUE"
+        const head = cell.text.replace(/^(.*\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b)(?!\s*\d).*$/i, '$1');
+        const text = broken ? [{ text: head }, ...page.lines.slice(i + 1, i + 3).flatMap((l) => {
+          const below = l.cells.filter((c) => overlaps(c, cell));
+          return below.filter((c, _, all) => c === (all.find((x) => /^(?:\d{1,2}\b|[a-z]{3,9}\s+\d{1,2}\b)/i.test(x.text.trim())) ?? all[0]));
+        })].map((c) => c.text).join(' ') : cell.text.replace(/,(?=20\d\d\b)/g, ', ');
+        for (const d of datesIn(text).slice(0, broken ? 1 : undefined)) {
+          const before = text.slice(0, d.index);
+          if (/\bdated\W*$/i.test(before)) continue;
           const left = line.cells.filter((c) => c.x1 <= cell.x0 + 1).map((c) => c.text).join(' ');
           // the words just before it, then those left of it, then the heading over it
           const prev = [...before.matchAll(/(?:19|20)\d\d/g)].pop();
-          let role = roleOf(prev ? before.slice(prev.index + 4) : before) ?? (datesIn(left).length ? null : roleOf(`${left} ${before}`));
+          let role = roleOf(prev ? before.slice(prev.index + 4) : before) ?? roleOf(`${line.cells.filter((c) => c.x1 <= cell.x0 + 1).pop()?.text ?? ''} ${before}`) ?? (datesIn(left).length ? null : roleOf(`${left} ${before}`));
           for (let h = i - 1; !role && h >= 0 && h >= i - 3; h--) {
             if (datesIn(page.lines[h].text).length) break;
             role = roleOf(page.lines.slice(h, i).flatMap((l) => l.cells.filter((c) => overlaps(c, cell))).map((c) => c.text).join(' '));
@@ -115,11 +125,18 @@ function programmeDates(ctx: ExtractContext) {
           // or under it: "THURSDAY, DECEMBER 24, 2026" right above "BID/ OFFER CLOSES ON"
           const under = page.lines[i + 1];
           if (!role && cell.text.length < 60 && under && !datesIn(under.text).length) role = roleOf(under.text.length < 60 ? under.text : '');
-          if (role) found[role].push({ value: d.iso, page, lines: [line], raw: d.raw });
+          if (role) (broken ? pieced : found)[role].push({ value: d.iso, page, lines: [line], raw: d.raw });
         }
       }
     });
   }
+  // the anchor date a later page prints and the cover contradicts: both are shown, for a person to settle
+  const later = ctx.out.filter((c) => c.fieldKey === keys.anchor);
+  const opens = ctx.out.find((c) => c.fieldKey === keys.open)?.value;
+  const dayBefore = (v: string) => typeof opens === 'string' && daysBetween(v, opens) >= 1 && daysBetween(v, opens) <= 4;
+  const onCover = mostPrinted([...found.anchor, ...pieced.anchor].filter((f) => f.page.pageNo <= 5 && dayBefore(f.value)));
+  if (later.length && onCover && later.every((c) => (c.citation.page ?? 0) > 5 && c.value !== onCover.best.value))
+    put(ctx, keys.anchor, onCover, 'Cover page: bid/offer programme', undefined, 'The cover and a later page print two dates: to be confirmed');
   const known = (r: DateRole): string | null => {
     const v = new Set(ctx.out.filter((c) => c.fieldKey === keys[r]).map((c) => String(c.value)));
     return v.size === 1 ? [...v][0] : null;
@@ -133,13 +150,13 @@ function programmeDates(ctx: ExtractContext) {
     const fits = (v: string) => {
       // in the weeks after the document, not the date of a rule or of an earlier issue
       if (typeof dated === 'string' && (daysBetween(dated, v) < 0 || daysBetween(dated, v) > 60)) return false;
-      if (role === 'anchor') return !!open && daysBetween(v, open) >= 1 && daysBetween(v, open) <= 7;
+      if (role === 'anchor') return !!open && daysBetween(v, open) >= 1 && daysBetween(v, open) <= 5;
       const other = role === 'open' ? close : open;
       if (!other) return true;
       const gap = role === 'open' ? daysBetween(v, other) : daysBetween(other, v);
       return gap >= 1 && gap <= 20;
     };
-    const m = mostPrinted(found[role].filter((f) => fits(f.value)));
+    const m = [found, pieced].map((x) => x[role].filter((f) => fits(f.value))).filter((x) => x.length).map(mostPrinted)[0];
     if (m) put(ctx, keys[role], m, 'Date found by the words beside it');
   }
 }
@@ -301,6 +318,13 @@ const firmKey = (n: string) => n.toLowerCase().replace(/\b(?:private|pvt|limited
 const inCase = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s(&.-])([a-z])/g, (_, a, b) => a + b.toUpperCase()));
 
 function firms(ctx: ExtractContext) {
+  // a registrar read from the next block of the cover is no lead manager
+  const registrar = ctx.out.find((c) => c.fieldKey === 'issue.registrar')?.value;
+  for (const c of ctx.out)
+    if (c.fieldKey === 'issue.brlms' && Array.isArray(c.value) && c.value.length > 1 && typeof registrar === 'string') {
+      const left = (c.value as string[]).filter((n) => firmKey(String(n)) !== firmKey(registrar));
+      if (left.length) c.value = left;
+    }
   for (const [key, letters] of [['issue.brlms', 'INM'], ['issue.registrar', 'INR']] as const) {
     if (has(ctx, key)) continue;
     const by = new Map<string, Found<string>[]>();
@@ -322,7 +346,7 @@ function firms(ctx: ExtractContext) {
 const FIGURE = /^\(?-?\d[\d,]*(?:\.\d+)?\)?(?:\s?(?:x|times|%))?[*#^†]*$/i;
 const figureOf = (c: Cell): { n: number; raw: string; decimals: number } | null => {
   const raw = c.text.trim().replace(/^(?:₹|Rs\.?)\s*/i, '');
-  if (!FIGURE.test(raw)) return null;
+  if (!FIGURE.test(raw) || /^20[0-4]\d$/.test(raw)) return null;
   const n = parseNumber(raw.replace(/\s?(?:x|times)\b|[*#^†]+$/gi, '')).value;
   return n === null ? null : { n, raw, decimals: /\.(\d+)/.exec(raw)?.[1].length ?? 0 };
 };
@@ -419,6 +443,64 @@ function yearRows(ctx: ExtractContext) {
   }
 }
 
+// ---- what kind of issue ----
+
+/**
+ * The kind of issue by what the whole document speaks of: the "Net Proceeds" of new shares, the "Selling
+ * Shareholders" of old ones. A document of a kind names them on page after page, one of another kind
+ * hardly at all (checked on 68 prospectuses); in between, nothing is said.
+ */
+function kindOfIssue(ctx: ExtractContext) {
+  const count = (re: RegExp) => ctx.parsed.pages.reduce((n, p) => n + (p.text.match(re)?.length ?? 0), 0);
+  const say = (n: number, low: number, high: number) => (n >= high ? true : n <= low ? false : null);
+  const fresh = say(count(/\bnet\s+proceeds\b/gi), 5, 15);
+  const sale = say(count(/\bselling\s+shareholders?\b/gi), 12, 40);
+  if (fresh === null || sale === null || (!fresh && !sale)) return;
+  const kind = fresh && sale ? 'Fresh issue and offer for sale' : fresh ? 'Fresh issue' : 'Offer for sale';
+  if (ctx.out.some((c) => c.fieldKey === 'issue.type' && c.value === kind)) return;
+  const of = (re: RegExp) => ctx.parsed.pages.find((p) => p.pageNo > 1 && re.test(p.text));
+  const word = fresh ? /\bnet\s+proceeds\b/i : /\bselling\s+shareholders?\b/i;
+  const page = of(word);
+  const line = page?.lines.find((l) => word.test(l.text));
+  if (!page || !line) return;
+  ctx.out = ctx.out.filter((c) => c.fieldKey !== 'issue.type');
+  add(ctx, 'issue.type', kind, { raw: line.text.slice(0, 80), page, excerpt: line.text, bbox: lineBox([line]), locator: 'Kind of issue, from the whole document', confidence: 0.85, method: 'pattern', notes: [`The document ${fresh ? 'speaks throughout of the net proceeds of new shares' : 'names no net proceeds of new shares'} and ${sale ? 'of selling shareholders' : 'names no selling shareholders'}`] });
+}
+
+// ---- the total of the balance sheet, where its line has no name of its own ----
+
+/** The same total closing both sides of one balance sheet, in two years at least: total assets. */
+function balanceTotal(ctx: ExtractContext) {
+  if (ctx.out.some((c) => c.fieldKey === 'fin.totalAssets' && /^FY/.test(c.period ?? ''))) return;
+  const P = ctx.parsed.pages;
+  for (const [pi, page] of P.entries()) {
+    if (!/\bequity\s+(?:and|&)\s+liabilities\b/i.test(page.text) || !/\bcurrent\s+assets\b/i.test(`${page.text} ${P[pi + 1]?.text ?? ''}`) || /SUBSIDIAR|GROUP COMPAN/i.test(page.section ?? '')) continue;
+    const lines = [...page.lines, ...(P[pi + 1]?.lines.slice(0, 40) ?? [])];
+    const rows = lines.map((line, at) => {
+      const cells = line.cells.filter((c) => figureOf(c) && /[.,]/.test(c.text));
+      const label = line.cells.filter((c) => !cells.includes(c)).map((c) => c.text).join(' ');
+      return { line, at, cells, v: cells.map((c) => figureOf(c)!.n), bare: /^\W*(?:t\s*o\s*t\s*a\s*l)?\W*$/i.test(label) };
+    });
+    const totals = rows.filter((r) => r.bare && r.v.length >= 2);
+    for (const a of totals) {
+      const b = totals.find((x) => x.at > a.at && x.v.length === a.v.length && x.v.filter((n, j) => n === a.v[j] && n > 0).length >= 2 && x.v.every((n, j) => Math.abs(n - a.v[j]) <= 1));
+      // between them the heading of the other side, and no line of the sheet larger than the total
+      if (!b || !lines.slice(a.at + 1, b.at).some((l) => /\b(?:assets|liabilities)\W*$/i.test(l.text))) continue;
+      const years = yearsOver(lines, a.at, a.cells, 80);
+      const scale = detectScale(page.text);
+      if (!years || !scale) continue;
+      const biggest = (j: number) => Math.max(...rows.filter((r) => r.at < b.at && r.v.length === a.v.length).map((r) => r.v[j]));
+      const where = b.at < page.lines.length ? page : P[pi + 1];
+      years.forEach((y, j) => {
+        if (y === null || a.v[j] !== b.v[j] || biggest(j) > a.v[j]) return;
+        const f = figureOf(b.cells[j])!;
+        add(ctx, 'fin.totalAssets', shiftDecimal(f.n, SCALE_EXP[scale]), { period: `FY${y}`, raw: f.raw, page: where, excerpt: b.line.text, bbox: lineBox([b.line]), locator: 'The total closing both sides of the balance sheet', confidence: 0.9, method: 'table', precision: shiftDecimal(1, SCALE_EXP[scale] - f.decimals), notes: ['The line has no name of its own; the same total closes the equity and liabilities and the assets'] });
+      });
+      if (has(ctx, 'fin.totalAssets')) return;
+    }
+  }
+}
+
 /** A part of the assets larger than all of them was read in a wrong unit or from another table: it is not used. */
 function partsWithinTotal(ctx: ExtractContext) {
   const totals = new Map<string, number>();
@@ -429,7 +511,9 @@ function partsWithinTotal(ctx: ExtractContext) {
 
 /** Fills what the readers of the offer document left blank. Run after them all. */
 export function fillGaps(ctx: ExtractContext): void {
+  balanceTotal(ctx);
   partsWithinTotal(ctx);
+  kindOfIssue(ctx);
   documentDate(ctx);
   programmeDates(ctx);
   shareCounts(ctx);

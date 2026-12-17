@@ -82,7 +82,7 @@ const MONTH = /\b(?:january|february|march|april|may|june|july|august|september|
 const HEAD_LINES = 45;
 
 /** The financial year to 31 March of each figure of a row, from the headings above it; null where one is not sure. */
-function yearsOver(lines: Line[], row: number, figures: Cell[], up = HEAD_LINES): (number | null)[] | null {
+export function yearsOver(lines: Line[], row: number, figures: Cell[], up = HEAD_LINES): (number | null)[] | null {
   const centres = figures.map(centre);
   const nearest = (x: number) => centres.reduce((b, c, j) => (Math.abs(c - x) < Math.abs(centres[b] - x) ? j : b), 0);
   const years: Set<number>[] = figures.map(() => new Set());

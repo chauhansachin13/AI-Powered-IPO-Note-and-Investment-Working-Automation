@@ -452,7 +452,8 @@ export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: 
   const h = firstFlat(P, /book running lead managers? to (?:the|this) (?:Offer|Issue),?\s*(?:namely|being|i\.e\.|in this case being)[,:]?\s+[“\"]?(?:M\/s\.?\s+)?([A-Z].{4,1200}?)(?=\s*[“"]?(?:Broker Cent|Bid Lot|Bidding Cent|$))/i, CH.definitions);
   if (!h) return null;
   const text = h.match[1]
-    .replace(/(?:[“"]?(?:Book\s+)?(?:Running\s+)?(?:Lead\s+)?)?Managers?[”"]\s+or\s+[“"]?BRLMs?[”"]/g, ' ')
+    .replace(/(?:[“"]?(?:Book\s+)?(?:Running\s+)?(?:Lead\s+)?)?Managers?(?:\(s\))?[”"]\s+or\s+[“"]?BRLMs?(?:\(s\))?[”"]/g, ' ')
+    .replace(/\bBRLMs?\s*\/\s*(?:Lead\s+)?Managers?\b/g, ' ')
     .replace(/[“"]?Managers?[”"]\s*\/\s*/g, ' ')
     // a footnote to the list ("# In compliance with the proviso to ...")
     .replace(/\.?\s*[*#^]\s*(?:In compliance|In accordance|Pursuant)\b.*$/i, '')
@@ -460,7 +461,7 @@ export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: 
     .replace(/\s*,?\s+SEBI Registered.*$/i, '')
     .replace(/(?:\s+or)?\s+[“"(]?BRLMs?[”")]?(?=\s)|\s+(?:Book\s+)?(?:Running\s+)?(?:Lead\s+Managers?|Managers?)(?:\s*\/\s*BRLMs?)?(?=\s|$)|\s+(?:Book\s+)?Running\s+Lead(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/[\s.;,”"]+$/, '');
+    .replace(/[\s.;,”"*#^]+$/, '');
   if (!/\b(?:Limited|Ltd\.?|LLP)\b/.test(text)) {
     // named by the short terms the definitions set ("Alpha, Beta and Gamma"): each one's own entry gives the name
     const short = text.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((x) => x.replace(/[*#^]+$/, '').trim()).filter(Boolean);
@@ -691,7 +692,10 @@ function cover(ctx: ExtractContext) {
     const named = inFull?.names.length ?? namedLeadManagers(P);
     const doubt = named !== null && named !== names.length ? `The definitions name ${named} book running lead manager${named > 1 ? 's' : ''}; ${names.length} read from the cover table. Confirm the list against the cover page.` : null;
     // where the two differ and the definitions print every name in full, theirs is the whole list
-    if (doubt && inFull) addHit(ctx, 'issue.brlms', inFull.names, inFull.hit, 0.92, { notes: [`The cover table gave ${names.length}; the list is the one the definitions print.`] });
+    // a word of a name lost on the cover ("Alpha Limited" for "Alpha Advisors Limited"): the definitions' names again
+    const words = (n: string) => n.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const cut = !doubt && inFull && !inFull.names.some((n) => /manager|brlm|[“”"/]/i.test(n)) && names.some((n) => !inFull.names.some((f) => firm(f) === firm(n))) && names.every((n) => inFull.names.some((f) => words(n).every((w) => words(f).includes(w))));
+    if ((doubt || cut) && inFull) addHit(ctx, 'issue.brlms', inFull.names, inFull.hit, 0.92, { notes: [`The cover table gave ${names.length}; the list is the one the definitions print.`] });
     else if (names.length) addColumnHit(ctx, 'issue.brlms', names, brlmCol, 'Details of the book running lead managers', doubt);
   }
   // a cover table with no column of names that can be told apart: the list the definitions print is

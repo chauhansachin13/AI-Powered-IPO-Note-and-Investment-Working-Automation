@@ -91,6 +91,61 @@ describe('facts of the issue found by the words beside them', () => {
   });
 });
 
+describe('what the first run on eight unseen prospectuses showed', () => {
+  const sheet = (second: string) => [
+    line(['Restated Statement of Assets and Liabilities', 100]),
+    line(['(Rs. in Lakhs)', 455]),
+    line(['Particulars', 60], ['March 31, 2025', 344], ['March 31, 2024', 420]),
+    line(['EQUITY AND LIABILITIES', 60]),
+    line(['Share Capital', 60], ['5.00', 350], ['5.00', 430]),
+    line(['Reserves', 60], ['1,195.50', 350], ['895.25', 430]),
+    line(['1,200.50', 350], ['900.25', 430]),
+    line(['ASSETS', 60]),
+    line(['Current assets', 60], ['1,200.50', 350], ['900.25', 430]),
+    line(['Total', 60], [second, 350], ['900.25', 430]),
+  ];
+  it('the same nameless total closing both sides of the balance sheet is the total of the assets', () => {
+    const ctx = ctxOf(page(50, sheet('1,200.50')));
+    fillGaps(ctx);
+    expect(got(ctx)).toEqual({ 'fin.totalAssets@FY2025': 120050000, 'fin.totalAssets@FY2024': 90025000 });
+    const apart = ctxOf(page(50, sheet('1,150.50')));
+    fillGaps(apart);
+    expect(got(apart)).toEqual({});
+  });
+  it('a date broken over the lines of a narrow cell, with the next heading run into it', () => {
+    const ctx = ctxOf(page(2, [line(['ANCHOR', 38], ['INVESTOR Thursday, December BID/ISSUE', 102], ['Friday,', 345]), line(['BID/ ISSUE PERIOD', 38], ['3, 2026', 187], ['OPENS ON', 249], ['December 4, 2026', 323])]));
+    have(ctx, 'issue.openDate', '2026-12-04');
+    fillGaps(ctx);
+    expect(got(ctx)['issue.anchorBidDate']).toBe('2026-12-03');
+  });
+  it('a later page and the cover that print two anchor dates are both shown', () => {
+    const ctx = ctxOf(page(2, [line(['ANCHOR INVESTOR', 34], ['Wednesday,', 153]), line(['December', 153]), line(['16, 2026 (1)', 153])]));
+    have(ctx, 'issue.openDate', '2026-12-17');
+    ctx.out.push({ fieldKey: 'issue.anchorBidDate', period: null, value: '2026-12-15', confidence: 0.96, citation: { page: 549 } } as never);
+    fillGaps(ctx);
+    expect(ctx.out.filter((c) => c.fieldKey === 'issue.anchorBidDate').map((c) => c.value)).toEqual(['2026-12-15', '2026-12-16']);
+  });
+  it('the kind of issue from what the whole document speaks of', () => {
+    const say = (words: string, n: number) => Array.from({ length: n }, () => line([words, 40]));
+    const kind = (net: number, sellers: number) => {
+      const ctx = ctxOf(page(1, [line(['Offer For Sale: Not applicable', 40])]), page(12, [...say('the Net Proceeds', net), ...say('each Selling Shareholder', sellers)]));
+      have(ctx, 'issue.type', 'Offer for sale');
+      fillGaps(ctx);
+      return got(ctx)['issue.type'];
+    };
+    expect([kind(30, 0), kind(30, 60), kind(0, 60), kind(8, 20)]).toEqual(['Fresh issue', 'Fresh issue and offer for sale', 'Offer for sale', 'Offer for sale']);
+  });
+  it('a row of years is no figure, and a registrar is no lead manager', () => {
+    const ctx = ctxOf(page(257, [line(['Earnings per equity share', 40]), line(['2025', 40], ['2025', 300], ['2024', 380])]));
+    have(ctx, 'fin.revenue', 1, 'FY2025');
+    have(ctx, 'issue.registrar', 'Example Registry Private Limited');
+    have(ctx, 'issue.brlms', ['Sample Capital Limited', 'Example Registry Pvt. Ltd.']);
+    fillGaps(ctx);
+    expect(got(ctx)['fin.epsBasic@FY2025']).toBeUndefined();
+    expect(got(ctx)['issue.brlms']).toEqual(['Sample Capital Limited']);
+  });
+});
+
 describe('whose accounts and which year', () => {
   it('the pages of the own accounts, in a chapter that also prints the group\'s', () => {
     const chapter = [page(283, [line(['Examination report on Restated Standalone Financial Information', 40])]), page(287, [line(['Balance sheet', 40])]), page(315, [line(['Restated Consolidated Balance Sheet', 40])]), page(316, [line(['Notes', 40])])];
