@@ -70,13 +70,13 @@ const MONTH = /\b(?:january|february|march|april|may|june|july|august|september|
 const HEAD_LINES = 45;
 
 /** The financial year to 31 March of each figure of a row, from the headings above it; null where one is not sure. */
-function yearsOver(lines: Line[], row: number, figures: Cell[]): (number | null)[] | null {
+function yearsOver(lines: Line[], row: number, figures: Cell[], up = HEAD_LINES): (number | null)[] | null {
   const centres = figures.map(centre);
   const nearest = (x: number) => centres.reduce((b, c, j) => (Math.abs(c - x) < Math.abs(centres[b] - x) ? j : b), 0);
   const years: Set<number>[] = figures.map(() => new Set());
   const months: Set<string>[] = figures.map(() => new Set());
   let head = -1;
-  for (let h = row - 1; h >= 0 && h > row - HEAD_LINES; h--) {
+  for (let h = row - 1; h >= 0 && h > row - up; h--) {
     const l = lines[h];
     // another row of figures: above the headings it belongs to the table before
     if (l.cells.filter((c) => isFigure(c.text) && /[,.]/.test(c.text)).length >= 2) {
@@ -119,7 +119,7 @@ const same = (a: number, b: number, precision: number) => Math.abs(a - b) <= Mat
 /** Every figure the document prints on a row of one of the names, by field and financial year. */
 export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<string, Map<number, Seen[]>> {
   const out = new Map<string, Map<number, Seen[]>>();
-  for (const page of pages) {
+  for (const [pi, page] of pages.entries()) {
     // figures there are of the market, of other companies, or of a project
     if (/INDUSTRY|GROUP COMPAN|OBJECTS OF|PROCEDURE|SUBSIDIAR|DIVIDEND/i.test(page.section ?? '')) continue;
     page.lines.forEach((line, i) => {
@@ -130,13 +130,17 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       const label = line.cells.slice(0, first).map((c) => c.text).join(' ');
       const name = rowName(label);
       // the bare "Total" that closes the assets, right above the heading of the other side
-      const closesAssets = name === 'total' && /^equity\s*(?:and|&)\s*liabilities\b/i.test(page.lines[i + 1]?.text.trim() ?? '');
+      // or right under the current assets, where the assets come last
+      const closesAssets = name === 'total' && (/^equity\s*(?:and|&)\s*liabilities\b/i.test(page.lines[i + 1]?.text.trim() ?? '') || /^total current assets\b/i.test(page.lines[i - 1]?.text.trim() ?? ''));
       const rule = closesAssets ? ROWS.find((r) => r.key === 'fin.totalAssets') : ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (r.key === 'val.ronw' || !MEASURE.test(name)));
       if (!rule) return;
       const unit: Unit = fieldDef(rule.key).unit;
-      const years = yearsOver(page.lines, i, figures);
+      // a table that runs onto the page without its headings: they are on the page before
+      const before = pages[pi - 1];
+      const runsOn = i < 25 && before?.pageNo === page.pageNo - 1 && before.section === page.section && !page.lines.slice(0, i).some((l) => /\b20[12]\d\b/.test(l.text));
+      const years = yearsOver(page.lines, i, figures) ?? (runsOn ? yearsOver([...before.lines, ...page.lines], before.lines.length + i, figures, 110) : null);
       if (!years) return;
-      const above = page.lines.slice(Math.max(0, i - 60), i).map((l) => l.text).join('\n');
+      const above = (runsOn ? [...before.lines, ...page.lines.slice(0, i)] : page.lines.slice(Math.max(0, i - 60), i)).map((l) => l.text).join('\n');
       const scale = unit === 'INR' ? detectScale(above) ?? fallback : null;
       if (unit === 'INR' && !scale) return;
       const exp = scale ? SCALE_EXP[scale] : 0;

@@ -48,4 +48,10 @@ describe('rows found by their name', () => {
     expect(found.get('fin.totalAssets')?.get(2025)?.map((s) => s.value)).toEqual([120050000]);
     expect(found.get('val.ronw')?.get(2024)?.[0].value).toBe(11.52);
   });
+  it('a balance sheet that runs onto the next page is read under the headings of the page before', () => {
+    const first = page(81, [...head, ...years], 'SUMMARY OF FINANCIAL STATEMENTS');
+    const next = page(82, [line(['Total current assets', 50], ['800.00', 300], ['600.00', 380], ['500.00', 460]), line(['TOTAL', 60], ['1,200.50', 300], ['900.25', 380], ['700.00', 460])], 'SUMMARY OF FINANCIAL STATEMENTS');
+    expect(findRows([first, next] as never, null).get('fin.totalAssets')?.get(2023)?.[0].value).toBe(70000000);
+    expect(findRows([first, { ...next, section: 'RISK FACTORS' }] as never, null).has('fin.totalAssets')).toBe(false);
+  });
 });

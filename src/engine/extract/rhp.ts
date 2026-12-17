@@ -137,7 +137,7 @@ function countUnderHeading(ctx: ExtractContext, heading: RegExp): TextHit | null
       const under = page.lines.slice(i + 1, i + 14).filter((l) => page.lines[i].y - l.y < 70);
       const used = under.filter((l) => l.cells.some((x) => x.x0 < c.x1 && x.x1 > c.x0));
       const text = used.map((l) => l.cells.filter((x) => x.x0 < c.x1 && x.x1 > c.x0).map((x) => x.text).join(' ')).join(' ').replace(/\s+/g, ' ');
-      const m = /^(?:(?:ISSUE |OFFER )?SIZE )?(?:UP ?TO )?([\d,]{6,})[*#^†]* EQUITY SHARES/i.exec(text);
+      const m = /^(?:(?:ISSUE |OFFER )?SIZE )?(?:\((?:₹|RS\.?) IN (?:LAKHS?|CRORES?|MILLIONS?)\) )?(?:UP ?TO )?([\d,]{6,})[*#^†]* EQUITY SHARES/i.exec(text);
       if (m) return { page, match: m, lines: used, excerpt: text.slice(0, 160) };
     }
   }
@@ -164,13 +164,13 @@ interface ColumnNames {
 /** A unit line under a cover-table heading: "(₹ In Lakh)", "Size (₹ in Lakhs)", "(in ₹ million)", "SIZE". */
 const UNIT_LINE = /^(?:SIZE\s*)?(?:\(\s*(?:IN\s+)?(?:₹|RS\.?|INR)?\s*(?:IN\s+)?(?:LAKHS?|CRORES?|MILLIONS?)?\s*\))?$/i;
 
-function coverCellUnder(ctx: ExtractContext, heading: RegExp): { text: string; page: ParsedPage; line: Line } | null {
+function coverCellUnder(ctx: ExtractContext, heading: RegExp, down = 5): { text: string; page: ParsedPage; line: Line } | null {
   for (const page of pagesIn(ctx.parsed, COVER)) {
     const L = page.lines;
     for (let i = 0; i < L.length; i++) {
       const c = L[i].cells.find((x) => heading.test(x.text.trim()));
       if (!c) continue;
-      for (let j = i + 1; j < Math.min(L.length, i + 5); j++) {
+      for (let j = i + 1; j < Math.min(L.length, i + down); j++) {
         const t = L[j].cells
           .filter((x) => x.x0 < c.x1 - 2 && x.x1 > c.x0 + 2)
           .map((x) => x.text)
@@ -445,7 +445,10 @@ function definedName(P: ParsedDocument, term: string): string | null {
  * taken out. Null unless every name ends as a company's does.
  */
 export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: TextHit } | null {
-  const h = firstFlat(P, /book running lead managers? to (?:the|this) (?:Offer|Issue),?\s*(?:namely|being|i\.e\.|in this case being)[,:]?\s+([A-Z].{4,1200}?)(?=\s*[“"]?(?:Broker Cent|Bid Lot|Bidding Cent|$))/i, CH.definitions);
+  // the one manager in quotes: "... in this case being “M/s. Alpha Services Limited”"
+  const one = firstFlat(P, /book running lead manager to (?:the|this) (?:Offer|Issue),?\s*(?:namely|being|in this case being)[,:]?\s+[“"](?:M\/s\.?\s+)?([A-Z][^“”"]{4,80}?\b(?:Limited|Ltd\.?|LLP))[”"]/i, CH.definitions);
+  if (one && !/\b(?:and|,)\s/.test(one.match[1].replace(/\band\s+\w+\s+(?:Limited|Ltd)/i, ''))) return { names: [one.match[1]], hit: one };
+  const h = firstFlat(P, /book running lead managers? to (?:the|this) (?:Offer|Issue),?\s*(?:namely|being|i\.e\.|in this case being)[,:]?\s+[“\"]?(?:M\/s\.?\s+)?([A-Z].{4,1200}?)(?=\s*[“"]?(?:Broker Cent|Bid Lot|Bidding Cent|$))/i, CH.definitions);
   if (!h) return null;
   const text = h.match[1]
     .replace(/[“"]?Managers?[”"]\s*\/\s*/g, ' ')
@@ -455,7 +458,7 @@ export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: 
     .replace(/\s*,?\s+SEBI Registered.*$/i, '')
     .replace(/(?:\s+or)?\s+[“"(]?BRLMs?[”")]?(?=\s)|\s+(?:Book\s+)?(?:Running\s+)?(?:Lead\s+Managers?|Managers?)(?:\s*\/\s*BRLMs?)?(?=\s|$)|\s+(?:Book\s+)?Running\s+Lead(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/[\s.;,]+$/, '');
+    .replace(/[\s.;,”"]+$/, '');
   if (!/\b(?:Limited|Ltd\.?|LLP)\b/.test(text)) {
     // named by the short terms the definitions set ("Alpha, Beta and Gamma"): each one's own entry gives the name
     const short = text.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((x) => x.replace(/[*#^]+$/, '').trim()).filter(Boolean);
@@ -550,7 +553,7 @@ function cover(ctx: ExtractContext) {
   const freshUnpriced = fresh || freshAmount ? null : firstFlat(P, /FRESH\s+ISSUE (?:OF )?UP ?TO \[\s*[●•]?\s*\]\s*EQUITY/i, COVER) ??
     // "BY WAY OF A FRESH ISSUE AGGREGATING UP TO ₹ 33,500.00 MILLION", with no offer for sale beside it
     firstFlat(P, /BY\s+WAY\s+OF\s+A\s+FRESH\s+ISSUE\s+AGGREGATING\s+UP\s?TO\s+₹/i, COVER);
-  const ofsCell = coverCellUnder(ctx, /^OFFER FOR SALE(?: SIZE)?\b/i);
+  const ofsCell = coverCellUnder(ctx, /^OFFER FOR SALE(?: SIZE)?\b/i) ?? coverCellUnder(ctx, /^OFS(?:\s+SIZE)?$/i, 8);
   const ofsNil = ofsCell && /^(?:Nil|NA|N\.A\.|Not applicable|-)$/i.test(ofsCell.text) ? ofsCell : null;
   const allFresh =
     firstFlat(P, /NOT APPLICABLE AS THE ENTIRE (?:ISSUE|OFFER) (?:CONSTITUTES|COMPRISES|IS) (?:A )?FRESH ISSUE/i, COVER) ??
@@ -967,6 +970,11 @@ function theOffer(ctx: ExtractContext) {
   // (more than one mark too: "Offer for Sale(1) (2) Up to 71,00,000 Equity Shares")
   let h = firstFlat(P, /Offer for Sale\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.ofsShares', intOf(h.match[1]), h, 0.97);
+  else if (!ctx.out.some((c) => c.fieldKey === 'issue.ofsShares')) {
+    // the count under its heading in the table of the cover
+    const u = countUnderHeading(ctx, /^OFFER FOR SALE(?: SIZE)?$/i);
+    if (u) addHit(ctx, 'issue.ofsShares', intOf(u.match[1]), { ...u, excerpt: `Details of the offer: offer for sale size - ${u.excerpt}` }, 0.93);
+  }
   h = firstFlat(P, /Fresh Issue\s*(?:(?:\(\d{1,2}\)|[*#^†]+)\s*){0,4}Up ?to ([\d,]+)\s*(?:\(\d\)|[*#^†]+)?\s*Equity Shares/i, S);
   if (h) addHit(ctx, 'issue.freshIssueShares', intOf(h.match[1]), h, 0.97);
   h = firstFlat(P, /Employee Reservation Portion\s*(?:\(\d\))*\s*Up to ([\d,]+) Equity Shares/i, S);
@@ -1757,7 +1765,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
   // "Industry Peer Group P/E ratio", "Industry Peer Group Price / Earnings (P/E) ratio"
   const H_PEERPE = heading(String.raw`Industry (?:Peer Group )?(?:P\/?E\b|Price\s*\/?\s*Earnings?\b)`, true);
   const H_RONW_ALONE = /^Return on Net Worth(?:\s*\([^)]{2,12}\))?\s*:?$/i;
-  const H_RONW = { test: (t: string) => heading('Return on Net Worth').test(t) || H_RONW_ALONE.test(t) };
+  const H_RONW = { test: (t: string) => heading('(?:Average )?Return on Net Worth').test(t) || H_RONW_ALONE.test(t) };
   const H_NAV_ALONE = /^Net Asset Value(?: per (?:Equity )?Share)?(?:\s*\([^)]{2,50}\))?\s*:?$/i;
   const H_NAV = { test: (t: string) => heading('Net Asset Value').test(t) || H_NAV_ALONE.test(t) };
   const H_PEERS = heading('Comparison of accounting ratios', true);
@@ -1788,9 +1796,11 @@ function basisForOfferPrice(ctx: ExtractContext) {
       // "Industry Peer Group P/E ratio", "Industry P/ E ratio": the peers', not the issuer's own
       else if (/^(?:\(?[a-z0-9]{1,3}[.)]\s*)?Industry(?:\s+Peers?)?(?:\s+Group)?\s+P\s?\/\s?E(?:\s+ratios?)?\s*:?$/i.test(t)) block = 'peerpe';
       else if (H_PE.test(t)) block = null;
+      // the peers' table under no heading of its own: "Particulars P/E Ratio*" right above "Highest"
+      else if (/^Particulars\s+P\s?\/\s?E(?:\s+Ratios?)?[*#^]*$/i.test(t) && /^Highest\b/i.test(page.lines[page.lines.indexOf(ln) + 1]?.text.trim() ?? '')) block = 'peerpe';
       else if (H_PEERPE.test(t)) block = 'peerpe';
       else if (H_RONW.test(t)) block = 'ronw';
-      else if (H_NAV.test(t)) block = 'nav';
+      else if (H_NAV.test(t) || /^Net Asset Value per (?:Equity )?Share as (?:on|at|of) [A-Z]/i.test(t)) block = 'nav';
       else if (H_PEERS.test(t)) {
         block = 'peers';
         peerBlocks.push([]);
@@ -1867,7 +1877,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
       } else if (block === 'nav') {
         // "As on March 31, 2026 57.33*": a footnote mark after the figure too
         // two columns, standalone then consolidated: the second
-        const nm = /^(?:\d{1,2}\.?\s+)?(?:(?:As (?:on|at|of)|(?:Financial Year|Period|Year) (?:ending|ended)|Net Asset Value per Equity Share as (?:on|at|of)) )?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+([\d,]+\.\d+)\*?$/i.exec(navBoth ? t.replace(/\s[\d,]+\.\d+(?=\s+[\d,]+\.\d+\*?$)/, '') : t);
+        const nm = /^(?:\d{1,2}\.?\s+)?(?:(?:As (?:on|at|of)|(?:Financial Year|Period|Year) (?:ending|ended)|Net Asset Value per Equity Share as (?:on|at|of)) )?([A-Za-z]+ \d{1,2},\s?\d{4})[*#^†]*\s+([\d,]+\.\d+)[*#^†]*$/i.exec(navBoth ? t.replace(/\s[\d,]+\.\d+(?=\s+[\d,]+\.\d+\*?$)/, '') : t.replace(/\s([\d,]+\.\d+)(?=\s+\1$)/, ''));
         if (nm) {
           const pk = periodFromRowDate(nm[1].replace(/,(?=\d{4})/, ', '));
           if (pk) add(ctx, 'val.navPerShare', parseNumber(nm[2]).value, { period: pk, raw: nm[2], page, excerpt: `Basis for Offer Price (e) NAV per share — ${t}`, bbox: box, locator: 'Basis for Offer Price: net asset value per share', confidence: confidenceForPage(page, 0.95), method: 'table', precision: 0.01 });
