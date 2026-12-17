@@ -2,7 +2,7 @@
 // physical page, printed page, section and the excerpt it was read from. Figures the RHP leaves
 // blank ([●]) are never filled in here: they come from later filings (price band ad, anchor letter).
 
-import type { Line, ParsedDocument, ParsedPage, TableValue } from '../types';
+import type { Candidate, Line, ParsedDocument, ParsedPage, TableValue } from '../types';
 import { checkWeekdayDate, parseDate } from '../util/dates';
 import { cleanProse, splitSentences, titleCase } from '../util/text';
 import { MoneyScale, parseNumber } from '../util/numbers';
@@ -35,6 +35,7 @@ import { readSummaryTables } from './summaryTables';
 import { industryWords } from '../resolve/industry';
 import { litigationSummary } from './litigation';
 import { signals } from './signals';
+import { fillGaps } from './gapFinder';
 import { fillFromRows } from './rowFinder';
 import { isContingentHeading, readContingentTable } from './contingent';
 
@@ -451,6 +452,7 @@ export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: 
   const h = firstFlat(P, /book running lead managers? to (?:the|this) (?:Offer|Issue),?\s*(?:namely|being|i\.e\.|in this case being)[,:]?\s+[“\"]?(?:M\/s\.?\s+)?([A-Z].{4,1200}?)(?=\s*[“"]?(?:Broker Cent|Bid Lot|Bidding Cent|$))/i, CH.definitions);
   if (!h) return null;
   const text = h.match[1]
+    .replace(/(?:[“"]?(?:Book\s+)?(?:Running\s+)?(?:Lead\s+)?)?Managers?[”"]\s+or\s+[“"]?BRLMs?[”"]/g, ' ')
     .replace(/[“"]?Managers?[”"]\s*\/\s*/g, ' ')
     // a footnote to the list ("# In compliance with the proviso to ...")
     .replace(/\.?\s*[*#^]\s*(?:In compliance|In accordance|Pursuant)\b.*$/i, '')
@@ -1781,10 +1783,14 @@ function basisForOfferPrice(ctx: ExtractContext) {
   const OF = (kind: string) => new RegExp(String.raw`^(?:\(?[a-z\d]{1,3}[.)]\s+)?(?:as per|based on|return on net worth as per|derived from)\b.{0,40}\b${kind}\b.{0,60}:?$`, 'i');
   const hasGroup = pages.some((p) => p.lines.some((l) => OF('consolidated').test(l.text.trim())));
   let alone = false;
+  // tables worked out as if an acquisition had already happened are not the company's own record
+  let proForma = false;
   let navBoth = false;
   for (const page of pages) {
     for (const ln of page.lines) {
       const t = ln.text.trim();
+      if (/\bpro\s?-?\s?forma\b/i.test(t) && t.length < 190 && !/\brestated\b/i.test(t)) proForma = true;
+      else if (MARK.test(t) || /\brestated\b/i.test(t)) proForma = false;
       if (OF('consolidated').test(t)) alone = false;
       else if (hasGroup && OF('standalone').test(t)) alone = true;
       if (/\bstandalone\b.{0,12}\bconsolidated\b/i.test(t) && t.length < 70) navBoth = true;
@@ -1806,7 +1812,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
         peerBlocks.push([]);
         continue;
       } else if (H_KPI.test(t)) block = null;
-      if (!block || (alone && (block === 'eps' || block === 'ronw'))) continue;
+      if (!block || ((alone || proForma) && (block === 'eps' || block === 'ronw'))) continue;
       if (block === 'peers') {
         const parts = peerBlocks[peerBlocks.length - 1];
         if (!parts.length || parts[parts.length - 1].page !== page) parts.push({ page, lines: [] });
@@ -2257,6 +2263,30 @@ function otherYearEnd(ctx: ExtractContext) {
   noteUnread(ctx, [...new Set(dated.map((c) => c.fieldKey))], `The issuer's financial year ends on ${month}, not 31 March: its figures are not filed under financial years to 31 March. A person enters them with their periods.`);
 }
 
+/**
+ * The pages of a chapter of statements that hold the company's own (standalone) accounts, in a chapter
+ * that also prints the group's: each page is of the kind last named above it in a title. Empty where
+ * the chapter names one kind only.
+ */
+export function ownAccountPages(chapter: ParsedPage[]): Set<number> {
+  const own = new Set<number>();
+  let kind: 'own' | 'group' | null = null;
+  let group = false;
+  for (const page of chapter) {
+    for (const l of page.lines.slice(0, 14)) {
+      if (l.text.length > 140 || !/\b(?:restated|statements?|information)\b/i.test(l.text)) continue;
+      const [a, b] = [/\bstandalone\b/i.test(l.text), /\bconsolidated\b/i.test(l.text)];
+      if (a === b) continue;
+      if (a) kind = 'own';
+      // the group's begin at one of their statements, not at a mention of them in a note
+      else if (/\bbalance sheet\b|\bassets and liabilities\b|\bprofits? (?:and|&) loss|\bcash flows?\b/i.test(l.text)) kind = 'group';
+    }
+    if (kind === 'own') own.add(page.pageNo);
+    if (kind === 'group') group = true;
+  }
+  return group ? own : new Set();
+}
+
 export function extractRhp(ctx: ExtractContext, options: { statements?: boolean } = {}): void {
   cover(ctx);
   theOffer(ctx);
@@ -2281,8 +2311,25 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   } else {
     const summary = pagesIn(ctx.parsed, CH.summaryFinancial);
     if (summary.length) extractStatementRows(ctx, readStatementTables(summary, scale), 'Summary Financial Information');
-    const restated = pagesIn(ctx.parsed, CH.restated).slice(0, 14);
+    const chapter = pagesIn(ctx.parsed, CH.restated);
+    const restated = chapter.slice(0, 14);
     if (restated.length) extractStatementRows(ctx, readStatementTables(restated, scale), 'Restated Financial Statements', 0.95);
+    // a chapter that prints the company's own accounts first and the group's after them: both are read,
+    // and where the two differ the group's stand, as everywhere else in the document
+    const own = ownAccountPages(chapter);
+    if (own.size && restated.some((p) => own.has(p.pageNo)) && chapter.some((p) => !own.has(p.pageNo) && p.pageNo > Math.min(...own))) {
+      const group = chapter.filter((p) => !own.has(p.pageNo) && p.pageNo > Math.min(...own) && !restated.includes(p)).slice(0, 14);
+      const before = ctx.out.length;
+      if (group.length) extractStatementRows(ctx, readStatementTables(group, scale), 'Restated Financial Statements', 0.95);
+      // a chapter of the group's accounts holds its main lines: without them these pages were notes
+      const read = ctx.out.slice(before);
+      if (!['fin.revenue', 'fin.totalAssets'].every((k) => read.some((c) => c.fieldKey === k))) ctx.out.length = before;
+      else {
+        const key = (c: Candidate) => `${c.fieldKey}@${c.period}`;
+        const ofGroup = new Set(read.map(key));
+        ctx.out = ctx.out.filter((c) => !(c.citation.page !== null && own.has(c.citation.page) && ofGroup.has(key(c))));
+      }
+    }
   }
   // the periods the statements report: the ratio tables below are read only for these
   const statementPeriods = new Set(ctx.out.flatMap((c) => (c.fieldKey.startsWith('fin.') && c.period ? [c.period] : [])));
@@ -2303,6 +2350,8 @@ export function extractRhp(ctx: ExtractContext, options: { statements?: boolean 
   extractPlainEbitda(ctx, otherFinancial, statementPeriods);
   // the figures still blank, from any row of the document that bears their name
   if (options.statements !== false) fillFromRows(ctx, null);
+  // and the facts of the issue and per-share figures still blank, by the words beside them
+  fillGaps(ctx);
   classify(ctx);
   otherYearEnd(ctx);
 }

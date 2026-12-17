@@ -341,7 +341,9 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   for (const rule of STATEMENT_RULES) {
     const score = (r: TRow): number => {
       // "oprating", "opertaing": a misspelling of the one word every cash flow rule turns on
-      const label = rule.stmt === 'CF' ? r.label.replace(/\b(?:oprating|opertaing|operatng|opearting|operting)\b/gi, 'operating').replace(/\bactivit(?:es|eis|is)\b/gi, 'activities') : r.label;
+      const label = rule.stmt === 'CF' ? r.label.replace(/\b(?:oprating|opertaing|operatng|opearting|operting)\b/gi, 'operating').replace(/\bactivit(?:es|eis|is)\b/gi, 'activities').replace(/\bcashflow/gi, 'cash flow') : r.label;
+      // the share of an associate's or a joint venture's result is one line of the statement, never its result
+      if (rule.key === 'fin.pat' && /^\W*share\s+of\b|\b(?:associates?|joint ventures?)\b/i.test(label)) return 0;
       const s = Math.max(matchLabel(label, rule.spec), rule.stmt === 'BS' ? matchLabel(withoutSubHeading(r.label), rule.spec) : 0);
       if (s > 0 || !rule.perShare) return s;
       return epsRowScore(r, rule.key === 'fin.epsDiluted' ? 'diluted' : 'basic');

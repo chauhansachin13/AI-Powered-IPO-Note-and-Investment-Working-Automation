@@ -25,6 +25,8 @@ interface RowName {
   near?: RegExp;
 }
 
+/** measures whose own names hold the words below */
+const OWN_NAME = new Set(['val.ronw', 'val.navPerShare', 'fin.epsBasic']);
 const MEASURE = /\b(?:margin|growth|percent|per|ratio|adjusted|segment|attributable|discontinu\w+|comprehensive|deferred)\b/;
 const ROWS: RowName[] = [
   { key: 'fin.revenue', is: /^(?:total )?(?:revenue|income) from operations?$/ },
@@ -43,7 +45,15 @@ const ROWS: RowName[] = [
   { key: 'fin.cfo', is: /^net cash\b.*\boperati(?:ng|on|ons)\b/, not: /\b(?:before|invest\w*|financ\w*)\b/ },
   { key: 'fin.cfi', is: /^net cash\b.*\binvest(?:ing|ment)\b/, not: /\b(?:before|operat\w*|financ\w*)\b/ },
   { key: 'fin.cff', is: /^net cash\b.*\bfinanc(?:ing|e)\b/, not: /\b(?:before|operat\w*|invest\w*)\b/ },
+  { key: 'val.navPerShare', is: /^(?:net assets? value|nav)(?: nav)?(?: per (?:equity )?shares?)(?: (?:rs|inr|in|basic|nav))*$/ },
+  { key: 'fin.epsBasic', is: /^(?:basic(?: (?:and )?diluted)? )?(?:earnings? per (?:equity )?shares?|eps)(?: eps)?(?: basic)?(?: (?:and )?diluted)?(?: (?:rs|inr|in))*$/, not: /^(?:earnings? per (?:equity )?shares?|eps)(?: eps)? diluted/ },
   { key: 'val.ronw', is: /^(?:return on (?:average )?net ?worth|ronw)(?: percent)?$/ },
+];
+
+const PARTS_OF_CASH = [
+  { key: 'fin.cfo', is: /\boperati(?:ng|ons?)\b.*\(\s*A\s*\)\s*$/i },
+  { key: 'fin.cfi', is: /\binvesting\b.*\(\s*B\s*\)\s*$/i },
+  { key: 'fin.cff', is: /\bfinancing\b.*\(\s*C\s*\)\s*$/i },
 ];
 
 /** A row's name without its numbering, notes, brackets and the words that only say which statement it is of. */
@@ -51,6 +61,7 @@ export function rowName(label: string): string {
   return label
     .toLowerCase()
     .replace(/%/g, ' percent ')
+    .replace(/\bcashflow/g, 'cash flow')
     .replace(/\([^)]*\)|\[[^\]]*\]/g, (m) => (/\bloss\b/.test(m) ? ' loss ' : ' '))
     .replace(/[’']/g, '')
     .replace(/[^a-z ]/g, ' ')
@@ -60,6 +71,7 @@ export function rowName(label: string): string {
     .trim();
 }
 
+export const ROW_LOCATOR = 'Row found by its name';
 const DASH = /^[-–—]$/;
 const isFigure = (t: string) => isNumberToken(t.trim()) || /^\(?-?\s*\d[\d,]*(?:\.\d+)?\)?\s?%?$/.test(t.trim());
 const centre = (c: Cell) => (c.x0 + c.x1) / 2;
@@ -132,7 +144,9 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       // the bare "Total" that closes the assets, right above the heading of the other side
       // or right under the current assets, where the assets come last
       const closesAssets = name === 'total' && (/^equity\s*(?:and|&)\s*liabilities\b/i.test(page.lines[i + 1]?.text.trim() ?? '') || /^total current assets\b/i.test(page.lines[i - 1]?.text.trim() ?? ''));
-      const rule = closesAssets ? ROWS.find((r) => r.key === 'fin.totalAssets') : ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (r.key === 'val.ronw' || !MEASURE.test(name)));
+      // "Cash generated from/(used in) operations (A)": the letter marks the total of its part of the statement
+      const part = /^cash\b/.test(name) && !/\bbefore\b/.test(name) ? PARTS_OF_CASH.find((x) => x.is.test(label)) : undefined;
+      const rule = part ? ROWS.find((r) => r.key === part.key) : closesAssets ? ROWS.find((r) => r.key === 'fin.totalAssets') : ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (OWN_NAME.has(r.key) || !MEASURE.test(name)));
       if (!rule) return;
       const unit: Unit = fieldDef(rule.key).unit;
       // a table that runs onto the page without its headings: they are on the page before
@@ -208,7 +222,7 @@ export function fillFromRows(ctx: ExtractContext, scale: MoneyScale | null): voi
         page: s.page,
         excerpt: s.line.text,
         bbox: lineBox([s.line]),
-        locator: 'Row found by its name',
+        locator: ROW_LOCATOR,
         confidence: sure ? 0.9 : 0.6,
         method: 'table',
         precision: s.precision,

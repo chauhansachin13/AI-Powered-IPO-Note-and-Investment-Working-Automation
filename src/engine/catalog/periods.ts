@@ -91,6 +91,8 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
   const h = header
     .replace(/(\d{1,2}(?:st|nd|rd|th)?\s*,?)\s*(?:[*#^†‡@]+|\(\d{1,2}\))\s*(?=(?:19|20)\d{2}\b)/g, '$1 ')
     .replace(/,(?=(?:19|20)\d{2}\b)/g, ', ')
+    // "30-09-" / "2025": a date in figures broken before its year in a narrow column
+    .replace(/\b(\d{1,2}[./-]\d{1,2}[./-])\s+(?=(?:19|20)\d{2}\b)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   context = context.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
