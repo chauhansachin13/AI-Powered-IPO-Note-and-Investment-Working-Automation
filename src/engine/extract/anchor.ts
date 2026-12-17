@@ -16,8 +16,9 @@ import { decideLayouts, joinWrapped, Run } from './rowLayout';
 const VALUE_LINE = /^(?:(\d{1,3})\.?\s+)?(.*?)\s*(\d{1,3}(?:,\d{2,3})+|\d{1,3})\s+(\d{1,3}\.\d{2})%\s+([\d,]+(?:\.\d{2})?)\s+([\d,]+\.\d{2})$/;
 // "TOTAL <shares> [<%>] <amount>": the percentage, its % sign and the paise are not always printed
 const TOTAL_LINE = /^TOTAL\s+([\d,]+)(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+([\d,]+(?:\.\d{2})?)$/i;
-// Some letters print the main table's total row without the word "TOTAL" ("1,23,456 2,34,56,789").
-const UNLABELED_TOTAL_LINE = /^(\d{1,3}(?:,\d{2,3})+|\d{4,})(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%?)?\s+(\d{1,3}(?:,\d{2,3})+(?:\.\d{2})?|\d{5,}(?:\.\d{2})?)$/;
+// Some letters print the main table's total row without the word "TOTAL" ("1,23,456 2,34,56,789" or with a "%" column);
+// requiring "%" on any middle figure prevents a bare "shares price amount" row from matching.
+const UNLABELED_TOTAL_LINE = /^(\d{1,3}(?:,\d{2,3})+|\d{4,})(?:\s+(\d{1,3}(?:\.\d{1,2})?)\s*%)?\s+(\d{1,3}(?:,\d{2,3})+(?:\.\d{2})?|\d{5,}(?:\.\d{2})?)$/;
 // Narrative prose separating the main allocation table from the mutual-fund and insurer sub-tables.
 const SUBTABLE_TRANSITION = /^Out of the total allocation\b/i;
 /** A line as the TOTAL pattern reads it: without the bars and rules OCR adds between and after the figures of a scanned row ("Total 62,40,518 | 100.00% ..."). */
@@ -269,10 +270,15 @@ export function parseAnchorRows(pages: ParsedPage[]): { rows: AnchorRow[]; total
         if (ev.i >= i) break;
         if (ev.kind === 'total') {
           if (!totals.some((x) => x.line === L[ev.i])) {
-            totals.push(totalOf(L[ev.i].text, table, w.page, L[ev.i]));
-            table++;
-            tableHasContent = false;
-            lastTableAdvancedAt = w.page.pageNo * 1e5 + ev.i;
+            // Only accept unlabeled total lines for table 0 (where t0Consistent double-locks against
+            // openShares x openPrice); in sub-tables a wrapped investor row can mimic shares/pct/amount.
+            const isLabeled = TOTAL_LINE.test(totalText(L[ev.i].text));
+            if (isLabeled || table === 0) {
+              totals.push(totalOf(L[ev.i].text, table, w.page, L[ev.i]));
+              table++;
+              tableHasContent = false;
+              lastTableAdvancedAt = w.page.pageNo * 1e5 + ev.i;
+            }
           }
         } else if (!seenBreaks.has(ev.i)) {
           seenBreaks.add(ev.i);
@@ -581,21 +587,46 @@ export function extractAnchor(ctx: ExtractContext): void {
       `Anchor allocation table: ${pt.rows} rows on page${pt.pages.length > 1 ? 's' : ''} ${pt.pages.join(', ')} could be checked by arithmetic (shares x allocation price = amount). They add up to ${pt.shares.toLocaleString('en-IN')} of the ${openShares!.toLocaleString('en-IN')} shares allocated, so at least one row did not read; the table and the number of anchor investors are not stated from this reading.`,
     );
   }
-  h = firstFlat(P, /([\d,]+)(?: Equity Shares)? \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:[a-z]+ )?\(?(\d+)\)? domestic Mutual Funds?/i);
+  h = firstFlat(P, /(?<![\d,])(\d{1,3}(?:[,\s]\d{2,3})+|\d+)(?: Equity Shares)? \(i\.e\.,?\s*([\d.]+)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:(?:[a-z]+ )?\(?(\d+)\)? )?domestic Mutual Funds?/i);
   if (h) {
-    const base = { page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), method: 'pattern' as const };
-    // a sentence read from a scanned page is only as sure as the OCR of that page
-    add(ctx, 'anchor.mfShares', intOf(h.match[1]), { ...base, raw: h.match[1], confidence: ocrConf(h.page, 0.97) });
-    add(ctx, 'anchor.mfPct', +h.match[2], { ...base, raw: h.match[2], confidence: ocrConf(h.page, 0.97), precision: 0.01 });
-    add(ctx, 'anchor.mfCount', +h.match[3], { ...base, raw: h.match[3], confidence: ocrConf(h.page, 0.95) });
+    const rawShares = h.match[1].replace(/[,\s]+/g, '');
+    const mfShares = intOf(rawShares);
+    const mfPct = +h.match[2];
+    const spaceRepaired = /\s/.test(h.match[1]);
+    // Domain & consistency lock: percentages must lie in [0, 100], and a space-repaired OCR share
+    // count must agree with openShares x mfPct (rejects garbled sentences like "136%" or clipped counts).
+    const expected = openShares ? (openShares * mfPct) / 100 : null;
+    const consistent = expected === null || mfShares === null || Math.abs(mfShares - expected) <= Math.max(100, 0.015 * expected);
+    if (mfPct >= 0 && mfPct <= 100 && (!spaceRepaired || consistent)) {
+      const base = { page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), method: 'pattern' as const };
+      // a sentence read from a scanned page is only as sure as the OCR of that page
+      if (consistent) {
+        add(ctx, 'anchor.mfShares', mfShares, {
+          ...base,
+          raw: h.match[1],
+          confidence: spaceRepaired ? Math.min(ocrConf(h.page, 0.85), 0.85) : ocrConf(h.page, 0.97),
+          notes: spaceRepaired ? [`OCR repair: space read inside "${h.match[1]}" (consistent with ${mfPct}% of ${openShares?.toLocaleString('en-IN') ?? 'total'})`] : undefined,
+        });
+      } else {
+        add(ctx, 'anchor.mfShares', mfShares, {
+          ...base,
+          raw: h.match[1],
+          confidence: 0.4,
+          notes: [`Share count ${mfShares?.toLocaleString('en-IN')} does not match ${mfPct}% of ${openShares!.toLocaleString('en-IN')} (${Math.round(expected!).toLocaleString('en-IN')}); verify against the letter`],
+        });
+      }
+      add(ctx, 'anchor.mfPct', mfPct, { ...base, raw: h.match[2], confidence: ocrConf(h.page, 0.97), precision: 0.01 });
+      if (h.match[3]) add(ctx, 'anchor.mfCount', +h.match[3], { ...base, raw: h.match[3], confidence: ocrConf(h.page, 0.95) });
+    }
   } else {
     // none to mutual funds: "0 (zero) (i.e. 0% of the total allocation to Anchor Investors) are
     // allocated to domestic mutual fund", or "No Mutual Funds, Life Insurance Companies, or Pension
-    // Funds have submitted applications in the Offer"
+    // Funds have submitted applications in the Offer", or "no equity shares are allocated to domestic mutual fund"
     const zero =
       firstFlat(P, /\b(0)\s*\((?:zero|nil)\)(?: Equity Shares)? \(i\.e\.,?\s*(0(?:\.0+)?)\s*% of the total allocation to (?:the )?Anchor Investors\)\s*(?:were|are|have been|has been) allocated to (?:the )?domestic Mutual Funds?/i) ??
       firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\b[^.]{0,80}?\b(?:have|has)\s+(?:submitted|made)\s+(?:any\s+)?(?:applications?|bids?)/i) ??
-      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\s+schemes?\b[^.]{0,80}?\b(?:have|has)\s+applied\s+through\s+(?:a\s+)?total\s+of\s+(?:nil|zero|0)\s+schemes?/i);
+      firstFlat(P, /\bNo\s+(?:domestic\s+)?Mutu\s?al\s+Funds?\s+schemes?\b[^.]{0,80}?\b(?:have|has)\s+applied\s+through\s+(?:a\s+)?total\s+of\s+(?:nil|zero|0)\s+schemes?/i) ??
+      firstFlat(P, /\bno\s+equity\s+shares?\s+(?:are|were|have\s+been)\s+allocated\s+to\s+(?:the\s+)?(?:domestic\s+)?mutual\s+funds?\b/i);
     if (zero) {
       const base = { page: zero.page, excerpt: zero.excerpt, bbox: lineBox(zero.lines), method: 'pattern' as const, raw: zero.match[0] };
       const note = ['The letter states that no shares were allocated to mutual funds'];
@@ -612,7 +643,7 @@ export function extractAnchor(ctx: ExtractContext): void {
   // the mutual fund sub-table total corroborates the sentence
   const t1 = totals.find((t) => t.table === 1 && t.legible);
   if (t1) add(ctx, 'anchor.mfShares', t1.shares, { raw: t1.line.text, page: t1.page, excerpt: `Mutual fund schemes — ${t1.line.text}`, bbox: lineBox([t1.line]), confidence: 0.95, method: 'table' });
-  if (t1 && t1.pct !== null) add(ctx, 'anchor.mfPct', t1.pct, { raw: t1.line.text, page: t1.page, excerpt: `Mutual fund schemes — ${t1.line.text}`, bbox: lineBox([t1.line]), confidence: 0.95, method: 'table', precision: 0.01 });
+  if (t1 && t1.pct !== null && t1.pct >= 0 && t1.pct <= 100) add(ctx, 'anchor.mfPct', t1.pct, { raw: t1.line.text, page: t1.page, excerpt: `Mutual fund schemes — ${t1.line.text}`, bbox: lineBox([t1.line]), confidence: 0.95, method: 'table', precision: 0.01 });
   // issuer details repeated on the letter
   h = firstFlat(P, /\bCIN:\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/);
   if (h) add(ctx, 'issuer.cin', h.match[1], { raw: h.match[1], page: h.page, excerpt: h.excerpt, bbox: lineBox(h.lines), confidence: 0.95, method: 'pattern' });

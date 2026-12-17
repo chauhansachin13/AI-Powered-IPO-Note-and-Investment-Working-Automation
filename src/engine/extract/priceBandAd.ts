@@ -36,12 +36,15 @@ function repairRupeeDigit(raw: string, plausible: (v: number) => boolean): { val
 // separator ("63,417 200" for "63,417,200"; not before the decimal part of an amount: "1,00,000 250.00")
 const SHARES = String.raw`(\d{1,3}(?:[.,] ?\d{2,3}){0,3}(?:[.,] ?| )\d{3})(?![\d,.]\d)[°"”'’*]*`;
 /**
- * "3,550.03", "42.430.26", "44 381.77": an amount with two decimals; group separators may be misread,
- * or not printed at all ("5250.00").
+ * "3,550.03", "42.430.26", "44 381.77", "1,22,510.69", "1,15,779:33", "1.15.779.33": an amount
+ * with two decimals; Indian 2-digit lakh/crore grouping and OCR-misread separators (including ":"
+ * as decimal point on grouped amounts) are tolerated without allowing 2-digit space groups to swallow
+ * adjacent columns.
  */
-const AMOUNT = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{4,}\.\d{2})(?!\d)`;
+const AMOUNT_CORE = String.raw`\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})+:\d{2}|\d{1,2}(?:[,.]\d{2})+[,.]\d{3}\.\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{4,}\.\d{2}`;
+const AMOUNT = String.raw`(${AMOUNT_CORE})(?![\d,]|\.\d)`;
 /** As AMOUNT, or digits alone ("192000" for "1,920.00"), for rows whose share counts are read and amounts are not. */
-const AMOUNT_LOOSE = String.raw`(\d{1,3}(?:[,. ]\d{3})*[. ]\d{2}|\d{1,3}(?:,\d{2,3})*,\d{5}|\d{4,}\.\d{2}|\d{5,})(?!\d)`;
+const AMOUNT_LOOSE = String.raw`(${AMOUNT_CORE}|\d{5,})(?![\d,]|\.\d)`;
 
 function sharesOf(raw: string): { value: number; repaired: string | null } {
   const clean = raw.replace(/[°"”'’*]+$/, '');
@@ -53,10 +56,14 @@ function amountOf(raw: string): { value: number; repaired: string | null } {
   // "40,09747": the decimal point was dropped and the last group has five digits
   const glued = /^(.*),(\d{3})(\d{2})$/.exec(raw.trim());
   if (glued) return { value: parseFloat(`${glued[1].replace(/,/g, '')}${glued[2]}.${glued[3]}`), repaired: `decimal point restored in "${raw.trim()}"` };
-  const m = /^(.*)[. ](\d{2})$/.exec(raw.trim())!;
+  const m = /^(.*)[.: ](\d{2})$/.exec(raw.trim())!;
   const intPart = m[1].replace(/[,. ]/g, '');
   const standard = /^\d{1,3}(?:,\d{2,3})*\.\d{2}$/.test(raw.trim()) || /^\d+\.\d{2}$/.test(raw.trim());
-  return { value: parseFloat(`${intPart}.${m[2]}`), repaired: standard ? null : `separators restored in "${raw.trim()}"` };
+  const colon = /:(\d{2})$/.test(raw.trim());
+  return {
+    value: parseFloat(`${intPart}.${m[2]}`),
+    repaired: standard ? null : colon ? `decimal separator ":" restored in "${raw.trim()}"` : `separators restored in "${raw.trim()}"`,
+  };
 }
 
 export function extractPriceBandAd(ctx: ExtractContext): void {
@@ -405,10 +412,24 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     const withShares = mcap.match.length > 3 && mcap.match[3] !== undefined && mcap.match[4] !== undefined;
     const floorRaw = withShares ? mcap.match[2] : mcap.match[1];
     const capRaw = withShares ? mcap.match[4] : mcap.match[2];
-    for (const [key, raw] of [['val.mcapAtFloor', floorRaw], ['val.mcapAtCap', capRaw]] as const) {
+    for (const [key, raw, shRaw, px] of [
+      ['val.mcapAtFloor', floorRaw, withShares ? mcap.match[1] : null, floor],
+      ['val.mcapAtCap', capRaw, withShares ? mcap.match[3] : null, cap],
+    ] as const) {
       const a = amountOf(raw);
+      // Causal-audit guard: when OCR punctuation was repaired (e.g. ":" decimal or dot grouping),
+      // require agreement with shares x price at the stated scale when both are present.
+      if (a.repaired && shRaw && px) {
+        const s = sharesOf(shRaw).value;
+        const exp = (s * px) / scaleDiv;
+        if (Math.abs(a.value - exp) > Math.max(0.5, 0.001 * exp)) continue;
+      }
       const m = money(String(a.value), scale)!;
-      put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), { precision: m.precision, doubts: scaleDoubt, notes: a.repaired ? [`OCR repair: ${a.repaired}`] : undefined });
+      put(key, m.value, mcap, a.repaired ? 0.6 : confidenceForPage(mcap.page, 0.85), {
+        precision: m.precision,
+        doubts: scaleDoubt,
+        notes: a.repaired ? [`OCR repair: ${a.repaired}${shRaw && px ? ' (verified against shares x price)' : ''}`] : undefined,
+      });
     }
     if (withShares) capShares(mcap, 'cap.postIssueShares', 'Post-offer shares');
   }

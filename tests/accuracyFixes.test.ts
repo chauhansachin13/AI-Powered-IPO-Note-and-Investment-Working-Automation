@@ -6,7 +6,8 @@ import { periodFromHeader } from '../src/engine/catalog/periods';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { extractAnchor, parseAnchorRows } from '../src/engine/extract/anchor';
 import { extractPriceBandAd } from '../src/engine/extract/priceBandAd';
-import { extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
+import { extractRhp } from '../src/engine/extract/rhp';
+import { extractKpiTable, extractStatementRows, readStatementTables } from '../src/engine/extract/statements';
 import { findSections, parseToc } from '../src/engine/pdf/sections';
 import { readTables } from '../src/engine/pdf/tables';
 import { runCrossChecks } from '../src/engine/resolve/crossChecks';
@@ -263,5 +264,121 @@ describe('price band ad: P/E wording, SME total label and OCR decimal restoratio
     expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')?.value).toBe(110_000_000);
     expect(ctx.out.find((c) => c.fieldKey === 'val.mcapAtCap')?.value).toBe(220_000_000);
     expect(ctx.out.find((c) => c.fieldKey === 'issue.openDate')?.value).toBe('2026-12-09');
+  });
+
+  it('repairs Indian lakh grouping and colon decimals only when shares x price agrees', () => {
+    const okPage = mkPage(1, [
+      mkLine(740, [[40, 'PRICE BAND: ₹100 TO ₹110 PER EQUITY SHARE OF FACE VALUE OF ₹10 EACH.']]),
+      mkLine(720, [[40, 'Particulars Up to amount (₹ in Lakhs) Up to amount (₹ in Lakhs)']]),
+      mkLine(702, [[40, 'Post Offer Market Capitalisation of our Company 10,00,00,000 1,00,000:00 10,00,00,000 1.10,000.00']]),
+    ], null, 'ocr');
+    const okCtx = mkDoc('PRICE_BAND_AD', [okPage]);
+    extractPriceBandAd(okCtx);
+    expect(okCtx.out.find((c) => c.fieldKey === 'val.mcapAtFloor')?.value).toBe(10_000_000_000);
+    expect(okCtx.out.find((c) => c.fieldKey === 'val.mcapAtFloor')?.confidence).toBe(0.6);
+    expect(okCtx.out.find((c) => c.fieldKey === 'val.mcapAtCap')?.value).toBe(11_000_000_000);
+
+    const badPage = mkPage(1, [
+      mkLine(740, [[40, 'PRICE BAND: ₹100 TO ₹110 PER EQUITY SHARE OF FACE VALUE OF ₹10 EACH.']]),
+      mkLine(720, [[40, 'Particulars Up to amount (₹ in Lakhs) Up to amount (₹ in Lakhs)']]),
+      mkLine(702, [[40, 'Post Offer Market Capitalisation of our Company 10,00,00,000 1,99,000:00 10,00,00,000 1.10,000.00']]),
+    ], null, 'ocr');
+    const badCtx = mkDoc('PRICE_BAND_AD', [badPage]);
+    extractPriceBandAd(badCtx);
+    expect(badCtx.out.find((c) => c.fieldKey === 'val.mcapAtFloor')).toBeUndefined();
+  });
+});
+
+describe('round 2: other income exclusion, Ind AS equity fallback, restated KPI half, anchor MF wording and contradiction gate', () => {
+  it('excludes Other Operating Income from fin.otherIncome and sums Ind AS equity only without NCI', () => {
+    const pl = mkPage(1, [
+      mkLine(760, [[40, 'Restated Statement of Profit and Loss (₹ in lakhs)']]),
+      mkLine(745, [[40, 'Particulars', 180], [280, '31st March 2026', 350], [400, '31st March 2025', 470]]),
+      mkLine(720, [[40, 'Other Operating Income', 180], [300, '-', 340], [420, '-', 460]]),
+      mkLine(704, [[40, 'Other income', 140], [300, '15.25', 340], [420, '8.50', 460]]),
+    ]);
+    const bsNoNci = mkPage(2, [
+      mkLine(760, [[40, 'Restated Statement of Assets and Liabilities (₹ in million)']]),
+      mkLine(745, [[40, 'Particulars', 180], [280, '31st March 2026', 350], [400, '31st March 2025', 470]]),
+      mkLine(720, [[40, 'Equity Share capital', 180], [300, '100.00', 340], [420, '100.00', 460]]),
+      mkLine(704, [[40, 'Other equity', 180], [300, '400.00', 340], [420, '300.00', 460]]),
+    ]);
+    const bsWithNci = mkPage(3, [
+      mkLine(760, [[40, 'Restated Statement of Assets and Liabilities (₹ in million)']]),
+      mkLine(745, [[40, 'Particulars', 180], [280, '31st March 2026', 350], [400, '31st March 2025', 470]]),
+      mkLine(720, [[40, 'Equity Share capital', 180], [300, '100.00', 340], [420, '100.00', 460]]),
+      mkLine(704, [[40, 'Other equity', 180], [300, '400.00', 340], [420, '300.00', 460]]),
+      mkLine(688, [[40, 'Non-controlling interests', 180], [300, '25.00', 340], [420, '20.00', 460]]),
+    ]);
+    const c1 = mkDoc('RHP', [pl, bsNoNci]);
+    extractStatementRows(c1, readStatementTables([pl, bsNoNci], 'LAKH'), 'Restated');
+    expect(c1.out.find((c) => c.fieldKey === 'fin.otherIncome' && c.period === 'FY2026')?.value).toBe(1_525_000);
+    expect(c1.out.find((c) => c.fieldKey === 'fin.totalEquity' && c.period === 'FY2026')?.value).toBe(500_000_000);
+
+    const c2 = mkDoc('RHP', [bsWithNci]);
+    extractStatementRows(c2, readStatementTables([bsWithNci], 'MILLION'), 'Restated');
+    expect(c2.out.find((c) => c.fieldKey === 'fin.totalEquity')).toBeUndefined();
+  });
+
+  it('reads only the Restated half of a side-by-side Restated vs Combined KPI table', () => {
+    const p1 = mkPage(1, [
+      mkLine(760, [[40, 'Key Performance Indicators (₹ in lakhs)']]),
+      mkLine(710, [[160, 'Restated Financial Statements', 300], [360, 'Special Purpose Combined Financial', 520]]),
+      mkLine(685, [[40, 'Particulars', 140], [180, 'March 31, 2026', 240], [260, 'March 31, 2025', 320], [360, 'March 31, 2026', 420], [440, 'March 31, 2025', 500]]),
+      mkLine(660, [[40, 'Revenue from Operations', 140], [190, '800.00', 240], [270, '600.00', 320], [370, '900.00', 420], [450, '700.00', 500]]),
+      mkLine(644, [[40, 'PAT Margin (%)', 140], [190, '12.50', 240], [270, '10.20', 320], [370, '15.90', 420], [450, '14.10', 500]]),
+    ]);
+    const ctx = mkDoc('RHP', [p1]);
+    extractKpiTable(ctx, [p1], new Set(['FY2026', 'FY2025']));
+    expect(ctx.out.find((c) => c.fieldKey === 'kpi.patMargin' && c.period === 'FY2026')?.value).toBe(12.5);
+    expect(ctx.out.find((c) => c.fieldKey === 'kpi.patMargin' && c.period === 'FY2025')?.value).toBe(10.2);
+  });
+
+  it('handles count-free MF sentence with OCR space repair and zero-MF phrasing', () => {
+    const p1 = mkPage(1, [
+      mkLine(740, [[40, 'The Board finalized allocation of 10,00,000 Equity Shares to Anchor Investors at Anchor Investor Allocation Price of ₹ 100 per Equity Share.']]),
+      mkLine(700, [[40, 'Out of the total allocation of 10,00,000 Equity Shares to the Anchor Investor 4,50 000 Equity Shares (i.e. 45.00% of the total allocation to Anchor Investors) are allocated to domestic mutual funds.']]),
+    ], null, 'ocr');
+    const c1 = mkDoc('ANCHOR_ALLOCATION', [p1]);
+    extractAnchor(c1);
+    expect(c1.out.find((c) => c.fieldKey === 'anchor.mfShares')?.value).toBe(450_000);
+    expect(c1.out.find((c) => c.fieldKey === 'anchor.mfPct')?.value).toBe(45);
+
+    const p2 = mkPage(1, [
+      mkLine(740, [[40, 'The Board finalized allocation of 1,00,000 Equity Shares to Anchor Investors at Anchor Investor Allocation Price of ₹ 100 per Equity Share.']]),
+      mkLine(700, [[40, 'Out of the total allocation of 1,00,000 equity shares to the Anchor investor, no equity shares are allocated to domestic mutual fund.']]),
+    ], null, 'ocr');
+    const c2 = mkDoc('ANCHOR_ALLOCATION', [p2]);
+    extractAnchor(c2);
+    expect(c2.out.find((c) => c.fieldKey === 'anchor.mfShares')?.value).toBe(0);
+    expect(c2.out.find((c) => c.fieldKey === 'anchor.mfPct')?.value).toBe(0);
+
+    // Reject impossible percentages (>100%) and inconsistent space-repaired counts from garbled OCR.
+    const pBad = mkPage(1, [
+      mkLine(740, [[40, 'The Board finalized allocation of 10,00,000 Equity Shares to Anchor Investors at Anchor Investor Allocation Price of ₹ 100 per Equity Share.']]),
+      mkLine(700, [[40, 'Out of the total allocation of 10,00,000 Equity Shares, 1,50 000 Equity Shares (i.e. 136% of the total allocation to Anchor Investors) were allocated to domestic mutual funds.']]),
+    ], null, 'ocr');
+    const cBad = mkDoc('ANCHOR_ALLOCATION', [pBad]);
+    extractAnchor(cBad);
+    expect(cBad.out.find((c) => c.fieldKey === 'anchor.mfShares')).toBeUndefined();
+    expect(cBad.out.find((c) => c.fieldKey === 'anchor.mfPct')).toBeUndefined();
+  });
+
+  it('flags intra-RHP programme date contradictions instead of silently picking the first date', () => {
+    const cover = mkPage(2, [
+      mkLine(740, [[40, 'ANCHOR INVESTOR BID/ OFFER PERIOD: Wednesday, December 16, 2026']]),
+      mkLine(720, [[40, 'BID/OFFER OPENS ON: Thursday, December 17, 2026']]),
+    ], null);
+    const terms = mkPage(10, [
+      mkLine(740, [[40, 'The Anchor Investor Bid/Offer Period shall be Tuesday, December 15, 2026, i.e., one Working Day prior to the Bid/Offer Opening Date.']]),
+      mkLine(720, [[40, 'BID/OFFER OPENS ON: Thursday, December 17, 2026']]),
+    ], '8');
+    const ctx = mkDoc('RHP', [mkPage(1, [mkLine(740, [[40, 'RED HERRING PROSPECTUS']])]), cover, ...Array.from({ length: 7 }, (_, k) => mkPage(k + 3, [mkLine(740, [[40, `Page ${k + 3}`]])])), terms]);
+    ctx.parsed.sections = [{ title: 'TERMS OF THE OFFER', startPage: 10, endPage: 10, level: 1 }];
+    extractRhp(ctx);
+    const anchorDates = ctx.out.filter((c) => c.fieldKey === 'issue.anchorBidDate').map((c) => c.value);
+    expect(anchorDates).toEqual(['2026-12-15', '2026-12-16']);
+    const openDates = ctx.out.filter((c) => c.fieldKey === 'issue.openDate').map((c) => c.value);
+    expect(openDates).toEqual(['2026-12-17']);
   });
 });

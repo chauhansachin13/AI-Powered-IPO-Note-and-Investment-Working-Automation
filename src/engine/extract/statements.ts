@@ -80,7 +80,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.totalEquityAndLiabilities', stmt: 'BS', spec: { any: ['total equity and liabilities', 'total liabilities and equity'] } },
   // profit and loss
   { key: 'fin.revenue', stmt: 'PL', spec: { any: ['revenue from operations'], not: ['growth', 'split'] } },
-  { key: 'fin.otherIncome', stmt: 'PL', spec: { any: ['other income'], not: ['comprehensive'] } },
+  { key: 'fin.otherIncome', stmt: 'PL', spec: { any: ['other income'], not: ['comprehensive', 'operating'] } },
   { key: 'fin.totalIncome', stmt: 'PL', spec: { any: ['total income'], not: ['comprehensive'] } },
   // the older Schedule III caption: "Total Revenue (I + II)", revenue from operations plus other income
   { key: 'fin.totalIncome', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['total revenue'], not: ['operations', 'comprehensive'] } },
@@ -510,9 +510,19 @@ function equityFromParts(ctx: ExtractContext, values: Map<string, { value: numbe
     const pk = m[1];
     const other = values.get(`fin.otherEquity@${pk}`);
     if (!other || emitted.has(`fin.totalEquity@${pk}`)) continue;
-    // Indian GAAP only, where shareholders' funds are exactly these two lines; an Ind AS balance sheet
-    // prints its own total equity, which may also hold non-controlling interests
-    if (!/reserves?\s*(?:&|and)\s*surplus/i.test(other.hit.row.label)) continue;
+    // Same balance sheet table only. Indian GAAP uses reserves and surplus; Ind AS may omit the
+    // Total Equity line when there is no non-controlling/minority interest row on the statement.
+    if (cap.hit.st.table !== other.hit.st.table) continue;
+    const isReserves = /reserves?\s*(?:&|and)\s*surplus/i.test(other.hit.row.label);
+    const hasNci = cap.hit.st.table.rows.some((r) => /\b(?:non[- ]?controlling|minority)\b/i.test(r.label));
+    if (!isReserves && (hasNci || !/other\s+equity/i.test(other.hit.row.label))) continue;
+    const tot = cap.value + other.value;
+    const ta = values.get(`fin.totalEquityAndLiabilities@${pk}`)?.value ?? values.get(`fin.totalAssets@${pk}`)?.value;
+    const ncl = values.get(`fin.nonCurrentLiabilities@${pk}`)?.value;
+    const cl = values.get(`fin.currentLiabilities@${pk}`)?.value;
+    if (!isReserves && ta !== undefined && ncl !== undefined && cl !== undefined) {
+      if (Math.abs(tot - (ta - ncl - cl)) > Math.max(cap.precision, other.precision) * 5) continue;
+    }
     const scale = cap.hit.st.table.scale;
     const unit = scale ? ` (₹ ${scale.toLowerCase()})` : '';
     const a = cap.hit.row.values[cap.hit.ci]!.text;
@@ -709,13 +719,18 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[], knownP
   // left alone and never filed under a period the company does not report.
   const reported = (t: Table): Table => (knownPeriods?.size ? { ...t, columns: t.columns.map((c) => (c.period && !knownPeriods.has(c.period.key) ? { ...c, period: null } : c)) } : t);
   // the first KPI table read (later tables compare peers); its continuation on the next page counts
-  let first: { pageNo: number; table: Table } | null = null;
+  let first: { pageNo: number; table: Table; fullCols: number } | null = null;
   for (const page of pages) {
     if (first && page.pageNo > first.pageNo + 1) break;
     if (!first && !/key performance indicators|\bKPIs?\b/i.test(page.text)) continue;
     for (const raw of readTables(page)) {
       let t = reported(raw);
+      let fullCols = t.columns.length;
       if (first) {
+        // Continuation after a side-by-side Restated | Combined KPI table: keep only the Restated half.
+        if (first.fullCols > first.table.columns.length && t.columns.length === first.fullCols && Math.abs(t.columns[0].right - first.table.columns[0].right) <= 12) {
+          t = { ...t, columns: t.columns.slice(0, first.table.columns.length) };
+        }
         // Carried over to the next page: either without a header row of its own, or with the same
         // period header row repeated across the page break ("Repeat Header Rows").
         const sameCols = sameColumns(first.table, t);
@@ -727,11 +742,16 @@ export function extractKpiTable(ctx: ExtractContext, pages: ParsedPage[], knownP
         const above = first.table;
         t = { ...t, scale: t.scale ?? above.scale, columns: t.columns.map((c, i) => ({ ...c, period: c.period ?? above.columns[i].period })) };
       } else if (t.columns.filter((c) => c.period).length < 2) continue;
-      // the same period in two columns: one column per company, a comparison with listed peers
-      else if (repeatsPeriod(t)) continue;
+      // the same period in two columns: peer comparison (skip), unless explicitly Restated vs Combined/Proforma
+      else if (repeatsPeriod(t)) {
+        const half = restatedHalf(page, t);
+        if (!half) continue;
+        fullCols = t.columns.length;
+        t = half;
+      }
       // KPI tables list our company only (peer comparison tables have company columns, no periods)
       const got = kpiRows(ctx, page, t, !!first);
-      if (got && !first) first = { pageNo: page.pageNo, table: t };
+      if (got && !first) first = { pageNo: page.pageNo, table: t, fullCols };
       n += got;
     }
   }
@@ -803,6 +823,28 @@ export function extractPlainEbitda(ctx: ExtractContext, pages: ParsedPage[], kno
 function repeatsPeriod(t: Table): boolean {
   const keys = t.columns.flatMap((c) => (c.period ? [c.period.key] : []));
   return new Set(keys).size < keys.length;
+}
+
+/**
+ * Side-by-side KPI table ("Restated Financial Statements" on the left, "Special Purpose Combined"
+ * or "Proforma" on the right) repeating the exact same period sequence twice: return only the
+ * Restated (left) half so standalone/restated company metrics are read without mixing combined figures.
+ */
+function restatedHalf(page: ParsedPage, t: Table): Table | null {
+  const pIdx = t.columns.map((c, i) => (c.period ? i : -1)).filter((i) => i >= 0);
+  if (pIdx.length < 4 || pIdx.length % 2 !== 0) return null;
+  const half = pIdx.length / 2;
+  const left = pIdx.slice(0, half).map((i) => t.columns[i].period!.key);
+  const right = pIdx.slice(half).map((i) => t.columns[i].period!.key);
+  if (new Set(left).size !== half || !left.every((k, j) => k === right[j])) return null;
+  const topY = t.rows[0]?.yTop;
+  if (topY === undefined) return null;
+  const headerLines = page.lines.filter((l) => l.y >= topY && l.y <= topY + 140);
+  const sameLine = headerLines.some((l) => /\bRestated\b.*\b(?:Special\s+Purpose\s+Combined|Combined\s+Financial|Pro[- ]?forma)\b/i.test(l.text));
+  const restatedLine = headerLines.find((l) => /\bRestated\b/i.test(l.text));
+  const combinedLine = headerLines.find((l) => /\b(?:Special\s+Purpose\s+Combined|Combined\s+Financial|Pro[- ]?forma)\b/i.test(l.text));
+  if (!sameLine && (!restatedLine || !combinedLine || combinedLine.x0 <= restatedLine.x0 + 30)) return null;
+  return { ...t, columns: t.columns.slice(0, pIdx[half]) };
 }
 
 /** Two tables with the same number of columns at the same places (a table continued on a new page). */
