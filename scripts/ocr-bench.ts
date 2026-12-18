@@ -8,6 +8,8 @@
 //   npx tsx scripts/ocr-bench.ts --agree             also: where the two modes read the same place,
 //                                                    do they agree, and is the figure right?
 //   npx tsx scripts/ocr-bench.ts --width 3600        render width in pixels (default 2600, as in the app)
+//   npx tsx scripts/ocr-bench.ts --settle            also: the in-app reading after the figure rules of
+//                                                    ocr/figureForm.ts (form, choice, third reading)
 //
 // A figure counts as read when the page's text holds it exactly (the rupee sign and trailing
 // punctuation aside), as many times as the hand list has it.
@@ -20,6 +22,8 @@ import { applyRupeeSecondReading, rupeeCheckRegions } from '../src/engine/ocr/ru
 import { RUPEE_SECOND_READING_LANG } from '../src/engine/ocr/settings';
 import type { OcrPage, OcrWord } from '../src/engine/platform';
 import { compareReadings, comparedFigure } from '../src/engine/ocr/agree';
+import { settleFigures } from '../src/engine/ocr/figureForm';
+import { FIGURE_MARGIN, FIGURE_ZOOM } from '../src/engine/ocr/settings';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name: string) => {
@@ -29,6 +33,7 @@ const arg = (name: string) => {
 const round = arg('round');
 const width = Number(arg('width') ?? 2600);
 const agree = process.argv.includes('--agree');
+const settle = process.argv.includes('--settle');
 
 const pf = useNodePlatform();
 const items = fs
@@ -107,6 +112,20 @@ for (const it of items) {
   add(it.round, 'in-app (mode 4 + rupee)', a.got, a.want, s1);
   add(it.round, 'mode 11', b.got, b.want, s2);
   let line = `${it.round} ${path.basename(it.pdf).slice(0, 40).padEnd(40)} p${it.page}  in-app ${a.got}/${a.want}  mode 11 ${b.got}/${b.want}`;
+  if (settle) {
+    // as the page loader does it (pdf/load.ts): compared by place, rupee signs put right, then the figure rules
+    t0 = Date.now();
+    let marked = compareReadings(raw, second).page;
+    if (rupeeRead) marked = applyRupeeSecondReading(marked, rupeeRead).page;
+    const third = async (w: OcrWord) => {
+      const cut = await pf.cutOut!(rendered.image, { x0: w.x0 - FIGURE_MARGIN, y0: w.y0 - FIGURE_MARGIN, x1: w.x1 + FIGURE_MARGIN, y1: w.y1 + FIGURE_MARGIN }, FIGURE_ZOOM);
+      return (await pf.ocr(cut, 'eng', { layout: 'line' })).lines.map((l) => l.text).join(' ');
+    };
+    const settled = await settleFigures(marked, it.page, third);
+    const c = score(wordsOf(settled.page).map((w) => w.text), it.exp);
+    add(it.round, 'in-app with the figure rules', c.got, c.want, s1 + (Date.now() - t0) / 1000);
+    line += `  with the figure rules ${c.got}/${c.want} (${settled.changes.length} changed)`;
+  }
   if (agree) {
     const left: Record<string, number> = { ...it.exp };
     const take = (k: string) => {

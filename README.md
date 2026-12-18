@@ -67,6 +67,20 @@ Round 4 keeps gold extraction at **`1,497/1,503 (99.6%)`, `0` wrong reliable** a
 
 *(To keep evaluation honest: `round-d`/`round-e` tuned the thin-rule parameters while `round-f` remained held-out for OCR figures; the 7 prior Dec 2026 IPOs and blind `Svatantra` were added outside the repo before fixing their failures in general code. First-run scores before general fixes remain the best estimate for an unseen layout.)*
 
+## Figures on scanned pages: three published methods (18 December 2026)
+
+Scanned anchor letters and newspaper advertisements are where a new IPO loses most of its values on a first run. Three methods from published work on combining and correcting OCR output were tried on the 26 hand-listed scanned pages (1,754 figures), and kept because none turned a right figure into a wrong one there (`src/engine/ocr/figureForm.ts`; [EVALUATION.md section 15](docs/EVALUATION.md)):
+
+| Method (source) | What it does | On the 26 pages |
+|---|---|---|
+| Written form (noisy-channel correction, Kernighan, Church and Gale 1990; syntax checks of cheque amounts, Oliveira et al. 2002) | A figure written in a form no figure has ("2,04.15.618", "18,46.000") is put right by the fewest swaps of its commas and points, when another reading gives the same figure | 10 repairs, all right |
+| Choice by form (selection between recognisers, Lund, Walker and Ringger 2011) | Where the two readings of the page differ and only one is a well-formed figure, that one is used | 18 changes, 13 right, 5 wrong in both readings |
+| A third reading (ROVER, Fiscus 1997; voting over OCR outputs, Reul et al. 2018) | Where both are figures and differ, the place is cut out, enlarged twice and read as one line; it decides only when it gives one of the two exactly | 20 changes, 18 right |
+
+Figures read right go from 1,392 (79.4%) to **1,432 (81.6%)**, and no right figure is made wrong. Every changed figure carries a doubt that names the readings, so the analyst checks it before it is used. On the value sets nothing that was right changed (Tonbo 102/102, the twelve earlier IPOs 857/858, round G 215/215, none wrong), and Tonbo's Jansatta edition now reads its offer size as printed instead of a misread the other editions had to outvote.
+
+These are the figures of the first reading, the text every reader uses on every scanned page. The second reading (sparse text, thin rules removed) is kept as a separate view on anchor letters and advertisements. The Round 3 table above gives 1,533 (87.4%) for it; run today with the repository's benchmark script and the app's settings (`npx tsx scripts/ocr-bench.ts`), it reads 1,490 (84.9%).
+
 ### On IPOs not used to build it
 
 Tonbo was used to build the engine, so its score says little about a new IPO. Fifteen more IPOs were run through it untouched, in six rounds, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
@@ -172,7 +186,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 1054 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
+npm test             # 1072 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed

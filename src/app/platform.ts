@@ -8,7 +8,7 @@ import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
-import { OCR_BLOCK_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { OCR_BLOCK_SEG_MODE, OCR_LINE_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { canvasToJpeg, readPageInCloud } from './cloudOcr';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -37,7 +37,7 @@ async function ocrWorker(lang: string, layout: OcrLayout = 'page') {
         workerBlobURL: false,
         logger: () => {},
       } as any);
-      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : OCR_PAGE_SEG_MODE;
+      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : layout === 'line' ? OCR_LINE_SEG_MODE : OCR_PAGE_SEG_MODE;
       await worker.setParameters({ tessedit_pageseg_mode: psm as any });
       return worker;
     });
@@ -96,6 +96,21 @@ export function browserPlatform(): Platform {
         const h = Math.min(src.height, b.y1) - y;
         if (w > 0 && h > 0) ctx.drawImage(src, x, y, w, h, x, y, w, h);
       }
+      return canvas;
+    },
+    async cutOut(image: unknown, box, zoom) {
+      const src = image as HTMLCanvasElement;
+      const x = Math.max(0, Math.floor(box.x0));
+      const y = Math.max(0, Math.floor(box.y0));
+      const w = Math.min(src.width, Math.ceil(box.x1)) - x;
+      const h = Math.min(src.height, Math.ceil(box.y1)) - y;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * zoom)) + 20;
+      canvas.height = Math.max(1, Math.round(h * zoom)) + 20;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (w > 0 && h > 0) ctx.drawImage(src, x, y, w, h, 10, 10, Math.round(w * zoom), Math.round(h * zoom));
       return canvas;
     },
     // used only when the analyst has turned cloud OCR on, and then only for public documents

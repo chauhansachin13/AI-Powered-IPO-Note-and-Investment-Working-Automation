@@ -145,7 +145,19 @@ export interface ParsedPage {
    * readings disagree on, each with both readings ('' where the second read nothing there), and the
    * figures they agree on. null when the second reading was not made or failed.
    */
-  ocrReadings?: { differ: { first: string; second: string; box?: [number, number, number, number] }[]; agreed: string[] } | null;
+  ocrReadings?: {
+    differ: { first: string; second: string; box?: [number, number, number, number] }[];
+    agreed: string[];
+    /**
+     * Figures the rules of ocr/figureForm.ts changed in the reading the readers see: what was read, what
+     * is used, its place, and either the doubt a value read from it carries (kind 'repaired': a figure
+     * put right by its form alone; 'chosen': one of two readings chosen by its form or by a third
+     * reading) or, where the second reading gives the repaired figure as read, a note.
+     */
+    changed?: { read: string; as: string; box?: [number, number, number, number]; kind: 'repaired' | 'chosen' | 'confirmed'; text: string }[];
+    /** the version of those rules the page was read with (FIGURE_RULES_VERSION); a cached page read with another is read again */
+    settled?: number;
+  } | null;
   /**
    * Companion OCR view from the thin-rule-cleaned sparse-text second pass (kept on anchor letters
    * and price-band ads only). Lets arithmetic-verified table readers and missing-field fallbacks
@@ -330,7 +342,7 @@ export interface Candidate {
 }
 
 /** The plausibility rules a reading or a value can fail. */
-export type PlausibilityRule = 'zero-or-placeholder' | 'part-as-total' | 'scale-vs-heading' | 'column-vs-period' | 'ocr-readings-differ';
+export type PlausibilityRule = 'zero-or-placeholder' | 'part-as-total' | 'scale-vs-heading' | 'column-vs-period' | 'ocr-readings-differ' | 'ocr-figure-repaired';
 
 export interface Doubt {
   rule: PlausibilityRule;

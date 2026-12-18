@@ -5,7 +5,8 @@ import { platform, OcrPage, OcrWord } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
-import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { FIGURE_MARGIN, FIGURE_ZOOM, RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { FIGURE_RULES_VERSION, settleFigures, type FigureChange } from '../ocr/figureForm';
 import { compareReadings, readingsOf } from '../ocr/agree';
 import { textLayerKind } from './scan';
 
@@ -211,8 +212,15 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
             const second = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i);
             const compared = second?.page ?? null;
             res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
+            // figures written in a form no figure has, or read differently by the two readings, put
+            // right where their form or a third reading of the place decides (ocr/figureForm.ts)
+            let changes: FigureChange[] = [];
+            if (compared) ({ page: res, changes } = await settleFigures(res, i, thirdReading(rendered.image, warnings, i)));
             const skew = estimateSkew(res);
-            ocrReadings = compared ? readingsOf(res, (w) => wordBox(w, scale, vp.height, skew)) : null;
+            const boxOf = (w: OcrWord) => wordBox(w, scale, vp.height, skew).map((v) => Math.round(v * 100) / 100) as [number, number, number, number];
+            ocrReadings = compared
+              ? { ...readingsOf(res, boxOf), changed: changes.map((c) => ({ read: c.read, as: c.as, box: boxOf(c.word), kind: c.kind, text: c.text })), settled: FIGURE_RULES_VERSION }
+              : null;
             if (second?.alt) {
               const altLines = ocrToLines(second.alt, scale, vp.height);
               ocrAlt = { lines: altLines, text: linesToText(altLines) };
@@ -307,6 +315,29 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
     warnings.push(`The second OCR reading for rupee signs failed on page ${pageNo}: ${(e as Error).message}`);
     return res;
   }
+}
+
+/**
+ * A third reading of one figure (ocr/figureForm.ts, rule 3): the first reading's box with a margin, cut
+ * out, enlarged and read as one line. Undefined when the platform cannot cut out a box; a failure reads
+ * nothing (the figure stays as the first reading gives it) and is noted once for the page.
+ */
+function thirdReading(image: unknown, warnings: string[], pageNo: number): ((w: OcrWord) => Promise<string | null>) | undefined {
+  const pf = platform();
+  if (!pf.cutOut) return undefined;
+  let failed = false;
+  return async (w) => {
+    if (failed) return null;
+    try {
+      const box = { x0: w.x0 - FIGURE_MARGIN, y0: w.y0 - FIGURE_MARGIN, x1: w.x1 + FIGURE_MARGIN, y1: w.y1 + FIGURE_MARGIN };
+      const read = await pf.ocr(await pf.cutOut!(image, box, FIGURE_ZOOM), 'eng', { layout: 'line' });
+      return read.lines.map((l) => l.text).join(' ').trim() || read.text.trim() || null;
+    } catch (e) {
+      failed = true;
+      warnings.push(`The third OCR reading of disputed figures failed on page ${pageNo}: ${(e as Error).message}`);
+      return null;
+    }
+  };
 }
 
 /**

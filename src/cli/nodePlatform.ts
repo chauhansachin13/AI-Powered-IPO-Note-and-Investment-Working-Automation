@@ -12,7 +12,7 @@ import { type PageImages, type PageTile, pageImageScale, tileBoxes } from '../en
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
-import { OCR_BLOCK_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
+import { OCR_BLOCK_SEG_MODE, OCR_LINE_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +31,7 @@ function workerFor(lang: string, layout: OcrLayout = 'page'): Promise<Worker> {
   let w = workers.get(key);
   if (!w) {
     w = createWorker(lang, 1, { langPath: LANG_PATH, gzip: true, cacheMethod: 'none', logger: () => {} } as any).then(async (worker) => {
-      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : ocrPageSegMode();
+      const psm = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : layout === 'line' ? OCR_LINE_SEG_MODE : ocrPageSegMode();
       await worker.setParameters({ tessedit_pageseg_mode: psm as any });
       return worker;
     });
@@ -159,6 +159,19 @@ export function nodePlatform(): Platform {
         const h = Math.min(img.height, b.y1) - y;
         if (w > 0 && h > 0) ctx.drawImage(img, x, y, w, h, x, y, w, h);
       }
+      return canvas.toBuffer('image/png');
+    },
+    async cutOut(image: unknown, box, zoom) {
+      const img = await loadImage(image as Buffer);
+      const x = Math.max(0, Math.floor(box.x0));
+      const y = Math.max(0, Math.floor(box.y0));
+      const w = Math.min(img.width, Math.ceil(box.x1)) - x;
+      const h = Math.min(img.height, Math.ceil(box.y1)) - y;
+      const canvas = createCanvas(Math.max(1, Math.round(w * zoom)) + 20, Math.max(1, Math.round(h * zoom)) + 20);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (w > 0 && h > 0) ctx.drawImage(img, x, y, w, h, 10, 10, Math.round(w * zoom), Math.round(h * zoom));
       return canvas.toBuffer('image/png');
     },
     ...(cloudOcrRequested() ? { cloudOcr: azureCloudOcr } : {}),

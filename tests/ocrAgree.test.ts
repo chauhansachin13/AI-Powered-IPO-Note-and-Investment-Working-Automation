@@ -120,7 +120,7 @@ describe('the second reading in the page loader', () => {
     const calls = fakePlatform({ english: ['Made-up', 'notice', 'without', 'figures'] });
     const e = await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
     expect(calls).toEqual([{ lang: 'eng' }]);
-    expect(e.pages[0].ocrReadings).toEqual({ differ: [], agreed: [] });
+    expect(e.pages[0].ocrReadings).toEqual({ differ: [], agreed: [], changed: [], settled: 2 });
   });
 
   it('reads a page once when the caller turns the second reading off, and says the page was not compared', async () => {

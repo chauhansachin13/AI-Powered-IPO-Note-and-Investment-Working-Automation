@@ -137,8 +137,12 @@ const boxesMeet = (a: BBox, b: BBox) => Math.min(a[2], b[2]) > Math.max(a[0], b[
  */
 export function ocrReadingDoubts(page: ParsedPage | null | undefined, raw: string, value: FieldValue, method: ExtractionMethod, bbox?: BBox | null): Doubt[] {
   const r = page?.source === 'ocr' ? page.ocrReadings : null;
-  if (!page || !r?.differ.length || typeof value !== 'number' || method === 'derived-in-source') return [];
+  if (!page || !r || typeof value !== 'number' || method === 'derived-in-source') return [];
   const inRaw = new Set(raw.split(/\s+/).filter((t) => /\d/.test(t)).map(figureOf));
+  // a figure the rules of ocr/figureForm.ts changed: the doubt says what was read
+  const changed = figureChangesBehind(r.changed, inRaw, value, bbox).filter((c) => c.kind !== 'confirmed');
+  const fromChanges = changed.map((c) => doubt(c.kind === 'repaired' ? 'ocr-figure-repaired' : 'ocr-readings-differ', c.text));
+  if (!r.differ.length) return mergeDoubts(fromChanges);
   // figures the two readings give alike: as stored, and those whose second reading has the rupee
   // sign read otherwise or different group separators (comparedFigure)
   const agreed = new Set([...r.agreed, ...r.differ.filter((d) => comparedFigure(d.first, d.second) === 'same').map((d) => figureOf(d.first))]);
@@ -150,7 +154,25 @@ export function ocrReadingDoubts(page: ParsedPage | null | undefined, raw: strin
     const text = `The two OCR readings of page ${page.pageNo} differ on this figure: "${d.first}" and "${d.second}". Check it on the page image`;
     if (!out.some((x) => x.text === text)) out.push(doubt('ocr-readings-differ', text));
   }
-  return out;
+  return mergeDoubts(fromChanges, out);
+}
+
+type FigureChangeRecord = NonNullable<NonNullable<ParsedPage['ocrReadings']>['changed']>[number];
+
+/** The changed figures (ocr/figureForm.ts) a value was read from: in its text, giving the value, and inside its box when both have one. */
+function figureChangesBehind(changed: FigureChangeRecord[] | undefined, inRaw: Set<string>, value: number, bbox?: BBox | null): FigureChangeRecord[] {
+  return (changed ?? []).filter((c) => {
+    const f = figureOf(c.as);
+    return !!f && inRaw.has(f) && figureGives(f, value) && !(bbox && c.box && !boxesMeet(bbox, c.box));
+  });
+}
+
+/** Notes on a number read from a figure the second reading confirmed after its form was put right (ocr/figureForm.ts). */
+export function ocrChangeNotes(page: ParsedPage | null | undefined, raw: string, value: FieldValue, method: ExtractionMethod, bbox?: BBox | null): string[] {
+  const r = page?.source === 'ocr' ? page.ocrReadings : null;
+  if (!page || !r?.changed?.length || typeof value !== 'number' || method === 'derived-in-source') return [];
+  const inRaw = new Set(raw.split(/\s+/).filter((t) => /\d/.test(t)).map(figureOf));
+  return [...new Set(figureChangesBehind(r.changed, inRaw, value, bbox).filter((c) => c.kind === 'confirmed').map((c) => c.text))];
 }
 
 /** The doubts of several readings and sources, each text once. */
@@ -179,7 +201,9 @@ export function add(ctx: ExtractContext, key: string, value: FieldValue, o: AddO
   const lost =
     o.page?.chapterNotFound ??
     (typeof inherited === 'string' ? (ctx.parsed.chaptersNotFound?.find((x) => x.name === inherited) ?? { name: inherited, searched: 'document' as const }) : inherited);
-  const notes = lost ? [...(o.notes ?? []), chapterNotFoundNote(lost)] : o.notes;
+  const ocrNotes = ocrChangeNotes(o.page, o.raw, value, o.method, o.bbox);
+  const withOcr = ocrNotes.length ? [...(o.notes ?? []), ...ocrNotes.filter((n) => !(o.notes ?? []).includes(n))] : o.notes;
+  const notes = lost ? [...(withOcr ?? []), chapterNotFoundNote(lost)] : withOcr;
   const c: Candidate = {
     id,
     fieldKey: key,

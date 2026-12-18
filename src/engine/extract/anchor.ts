@@ -162,8 +162,11 @@ function headCells(ln: Line): Cell[] | null {
  * Rows of the allocation tables of a letter. The table counter moves on at each TOTAL line
  * (0 = all anchor investors, 1 = mutual fund schemes, 2 = insurers and pension funds).
  * `doubts` lists what could not be settled from the layout; the caller lowers its confidence.
+ * `allocated`, the shares the letter's opening sentence allocates to anchor investors, where it was
+ * read: a line without the word TOTAL is the main table's total only when it gives that many shares
+ * (a wrapped investor row, "7,35,296 10,00,00,256", reads like an unlabelled total).
  */
-export function parseAnchorRows(pagesIn: ParsedPage[]): { rows: AnchorRow[]; totals: AnchorTotal[]; doubts: string[] } {
+export function parseAnchorRows(pagesIn: ParsedPage[], allocatedInProse: number | null = null): { rows: AnchorRow[]; totals: AnchorTotal[]; doubts: string[] } {
   // a row whose name wraps may have its figures set on two lines: they are put back on one first,
   // on pages with a text layer, checked against the shares the letter's total line allocates
   const firstTotal = pagesIn.flatMap((p) => p.lines).find((l) => TOTAL_LINE.test(totalText(l.text)));
@@ -336,7 +339,8 @@ export function parseAnchorRows(pagesIn: ParsedPage[]): { rows: AnchorRow[]; tot
             // Only accept unlabeled total lines for table 0 (where t0Consistent double-locks against
             // openShares x openPrice); in sub-tables a wrapped investor row can mimic shares/pct/amount.
             const isLabeled = TOTAL_LINE.test(totalText(L[ev.i].text));
-            if (isLabeled || table === 0) {
+            const unlabeledShares = isLabeled ? null : intOf(UNLABELED_TOTAL_LINE.exec(totalText(L[ev.i].text))?.[1] ?? '');
+            if (isLabeled || (table === 0 && (allocatedInProse === null || unlabeledShares === allocatedInProse))) {
               totals.push(totalOf(L[ev.i].text, table, w.page, L[ev.i]));
               table++;
               tableHasContent = false;
@@ -428,7 +432,7 @@ export function needsAnchorBlockRescue(pages: ParsedPage[]): boolean {
   const openShares = intOf(m[1].replace(/[.,\s]/g, ''));
   let openPrice = parseNumber(m[2]).value;
   if (!openShares || !openPrice) return false;
-  const { rows, totals } = parseAnchorRows(pages);
+  const { rows, totals } = parseAnchorRows(pages, openShares);
   const main = rows.filter((r) => r.table === 0);
   const t0 = totals.find((t) => t.table === 0 && t.legible && t.shares === openShares && Math.abs(t.amount - t.shares * openPrice!) <= 1);
   if (t0 && main.length > 0 && main.reduce((s, r) => s + r.shares, 0) === t0.shares) return false;
@@ -519,7 +523,7 @@ export function extractAnchor(ctx: ExtractContext, hintShares: number | null = n
     openShares = hintShares;
     openPrice = hintPrice;
   }
-  const { rows, totals, doubts } = parseAnchorRows(pages);
+  const { rows, totals, doubts } = parseAnchorRows(pages, openShares);
   const main = rows.filter((r) => r.table === 0);
   const mf = rows.filter((r) => r.table === 1);
   const ins = rows.filter((r) => r.table === 2);
