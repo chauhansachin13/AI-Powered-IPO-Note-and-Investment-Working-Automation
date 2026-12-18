@@ -65,21 +65,46 @@ Round 4 keeps gold extraction at **`1,497/1,503 (99.6%)`, `0` wrong reliable** a
 
 *(OCR research note: tested 5 Tesseract dumps across the 26-page benchmark. Single `noline2 + PSM 11` reads `1,522/1,754 (86.8%)`, naive 2-of-3 majority voting drops to `1,512/1,754 (86.2%)` and was rejected, while the 5-view oracle union reaches `1,602/1,754 (91.3%)` — `691/751 (92.0%)` on held-out `round-f` — explaining why arithmetic-oracle fusion outperforms naive voting.)*
 
+## Round 5 upgrades: Adaptive ~300-DPI Dual-View OCR, Multi-Scale ROVER Fusion & Post-OCR Punctuation Repair
+
+Building on Smith (2007) / Tesseract LSTM resolution guidelines (`~30–33px` cap height / `~300 DPI`), Nguyen et al. (2021, *ACM Computing Surveys* post-OCR rule-based numeric constraints), and confidence-weighted ROVER (Fiscus 1997; Reul et al. 2018):
+
+- **Post-OCR Numeric Punctuation Repair (`src/engine/ocr/punct.ts`).** Repairs only mathematically impossible Indian/Western comma-vs-dot confusions inside OCR readings (`.,` / `,.`, multi-dot trailing 3-digit groups, comma before `.ddd`, dot-before-3 + comma-before-1–2, and impossible `,\d{3},\d{1,2}$` groupings). Leaves dates (`12.10.2026`), section numbers (`1.2.3`), and valid figures untouched. Audit across all 26 benchmark pages: **`12/12` edits valid (`0` false positives), `+6` direct hits**.
+- **Adaptive ~300-DPI Dual-View Pass 2b (`src/engine/ocr/punct.ts`, `preprocess.ts`, `pdf/load.ts`, `app/platform.ts`, `cli/nodePlatform.ts`).** Root-cause analysis showed **140 of 218** remaining misses occurred on broadsheets whose pure-digit median height at `2600px` was only **`15–17px`** (`~200 DPI`). Pass 2b scales **both** render width (`3900px`) **and** `removeThinTableRules` parameters proportionally (`thinRuleOptionsForWidth`) **only** when `p50 <= 17px` (6/26 pages — **`0ms` overhead** on the other 20/26 pages, including all anchor letters), then fuses via `fuseScaledOcrReadings` (pivots on `~300 DPI` reading, keeps recovered tiny tokens, replaces with `2600px` only where `base.conf > scaled.conf + 8`).
+- **26-page OCR figure benchmark (`1,754` figures, 100% local Tesseract.js):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (held-out `round-f`: `624/751 = 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-f`: `670/751 = 89.2%`)
+  - **Round 5 Adaptive ~300-DPI + ROVER + Punctuation Repair:** **`1,570/1,754 (89.5%, +10.1 pp vs baseline)`** (**held-out `round-f`: `684/751 = 91.1%`**, `6/6` tiny-type pages gained, `0/20` normal pages regressed).
+- **Completeness Fixes (`src/engine/extract/rhp.ts`).** Narrows `promoterTableTotal` when a sub-heading restricts the table to Promoters alone (clearing **`milegears`** `cap.promoterPrePct` false conflict → **`validated: 91.66%`**) and marks `objects.freshIssueUse` `not-applicable` on single-object NBFC Tier I capital-base augmentations without a breakdown table (**`svatantra`**: mandatory **`80.6% → 80.9%`**, critical missing **`2 → 1`**).
+
+## Round 6 upgrades: ROVER Sparse-vs-Line Reconciliation, Decimal-Dot Restoration & `dot<comma` Invariant
+
+Error inspection of the remaining `181` misses after Round 5 showed that `PSM 11` (sparse text) caused two systematic errors even when the companion line-structured pass (`PSM 4`) read the figure cleanly: (a) fragmenting comma-grouped numbers (`27,72,000` → `"27" + "72,000"`), and (b) dropping faint 1–2px decimal dots (`4.31%` → `431%`, `1.47` → `147`).
+
+- **Extended `dot < comma` Invariant (`src/engine/ocr/punct.ts`).** In Indian/Western grouping, commas only appear left of a decimal point; any dot strictly left of an internal comma (with a digit after the comma, excluding `dd.mm.yyyy` dates) is a misread comma (`2,05.80,000 → 2,05,80,000`, `1.02.90,000 → 1,02,90,000`, `1.45,44,000 → 1,45,44,000`). Audit: **`3/3` valid, `0` false edits**.
+- **Zero-Cost Sparse-vs-Line ROVER Reconciliation (`reconcileSparseWithLinePass` & upgraded `fuseScaledOcrReadings`, `src/engine/ocr/punct.ts`, `src/engine/pdf/load.ts`).**
+  1. **Complete un-split number over strict substring fragment** (deduplicated so a split pair emits once, and guarded against rupee-lookalike prefixes `2`/`3`/`7`/`03`/`07` so `"5,000.00"` is never overwritten by `"75,000.00"`).
+  2. **Same-digits decimal-dot restoration** (`X.XX` over `XXX`, `100.0%` precision across 26 pages, `0` losses).
+- **26-page OCR benchmark (`1,754` figures, 100% local Tesseract.js — zero cloud, zero extra model downloads):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (`round-d 92.1%`, `round-e 71.7%`, held-out `round-f 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-d 95.4%`, `round-e 83.5%`, held-out `round-f 89.2%`)
+  - Round 5 adaptive `~300-DPI + ROVER + punct`: `1,570/1,754 (89.5%)` (`round-f 91.1%`)
+  - **Round 6 (`+ dot<comma + complete-over-fragment + dot-restore`):** **`1,591/1,754 (90.7%, +11.3 pp vs baseline)`** — `round-d` **`235/241 (97.5%)`**, `round-e` **`667/762 (87.5%)`**, **held-out `round-f` `689/751 (91.7%)`** (1 figure from Azure AI Document Intelligence's `690/751 = 91.9%`!). Even without adaptive `3900px`, **`1,567/1,754 (89.3%)`**!
+- **Tested & rejected:** standalone `tessdata_best` (float32 LSTM) with `thin-rules + PSM 11` scored **`1,483/1,754 (84.5%)`** (`1,528/1,754 = 87.1%` with adaptive `3900px`, `3×` slower, `+15 MB`), and heterogeneous `fast + best` added only `+3` figures (`1,579/1,754` vs `1,576/1,754`) — not worth the bundle bloat or latency.
+
 *(To keep evaluation honest: `round-d`/`round-e` tuned the thin-rule parameters while `round-f` remained held-out for OCR figures; the 7 prior Dec 2026 IPOs and blind `Svatantra` were added outside the repo before fixing their failures in general code. First-run scores before general fixes remain the best estimate for an unseen layout.)*
 
 ## Figures on scanned pages: three published methods (18 December 2026)
 
-Scanned anchor letters and newspaper advertisements are where a new IPO loses most of its values on a first run. Three methods from published work on combining and correcting OCR output were tried on the 26 hand-listed scanned pages (1,754 figures), and kept because none turned a right figure into a wrong one there (`src/engine/ocr/figureForm.ts`; [EVALUATION.md section 15](docs/EVALUATION.md)):
+Scanned anchor letters and newspaper advertisements are where a new IPO loses most of its values on a first run. Three methods from published work on combining and correcting OCR output were tried on the first reading of the 26 hand-listed scanned pages (1,754 figures), the text every reader uses, and kept because none turned a right figure into a wrong one there (`src/engine/ocr/figureForm.ts`; [EVALUATION.md section 17](docs/EVALUATION.md)):
 
 | Method (source) | What it does | On the 26 pages |
 |---|---|---|
-| Written form (noisy-channel correction, Kernighan, Church and Gale 1990; syntax checks of cheque amounts, Oliveira et al. 2002) | A figure written in a form no figure has ("2,04.15.618", "18,46.000") is put right by the fewest swaps of its commas and points, when another reading gives the same figure | 10 repairs, all right |
-| Choice by form (selection between recognisers, Lund, Walker and Ringger 2011) | Where the two readings of the page differ and only one is a well-formed figure, that one is used | 18 changes, 13 right, 5 wrong in both readings |
+| Written form (noisy-channel correction, Kernighan, Church and Gale 1990; syntax checks of cheque amounts, Oliveira et al. 2002) | A figure written in a form no figure has ("2,04.15.618", "18,46.000") is put right, when a third reading of the place gives the same figure | 14 changes, all right |
+| Choice by form (selection between recognisers, Lund, Walker and Ringger 2011) | Where the two readings give other digits and only one is a well-formed figure, that one is used | 7 changes, 3 right, 4 wrong in both readings |
 | A third reading (ROVER, Fiscus 1997; voting over OCR outputs, Reul et al. 2018) | Where both are figures and differ, the place is cut out, enlarged twice and read as one line; it decides only when it gives one of the two exactly | 20 changes, 18 right |
 
-Figures read right go from 1,392 (79.4%) to **1,432 (81.6%)**, and no right figure is made wrong. Every changed figure carries a doubt that names the readings, so the analyst checks it before it is used. On the value sets nothing that was right changed (Tonbo 102/102, the twelve earlier IPOs 857/858, round G 215/215, none wrong), and Tonbo's Jansatta edition now reads its offer size as printed instead of a misread the other editions had to outvote.
-
-These are the figures of the first reading, the text every reader uses on every scanned page. The second reading (sparse text, thin rules removed) is kept as a separate view on anchor letters and advertisements. The Round 3 table above gives 1,533 (87.4%) for it; run today with the repository's benchmark script and the app's settings (`npx tsx scripts/ocr-bench.ts`), it reads 1,490 (84.9%).
+The first reading gets 1,392 (79.4%) of the figures right before and **1,426 (81.3%)** after, with the second reading as it was before Rounds 5 and 6, and 1,391 (79.3%) without the rules and **1,431 (81.6%)** with them as the app runs it today, with the second reading of Rounds 5 and 6. Every changed figure carries a doubt that names the readings, so the analyst checks it before it is used, except a change of form all three readings give alike, which carries a note. On the value sets nothing that was right changed: Tonbo 102/102, the twelve earlier IPOs 857/858, round G 215/215, none wrong.
 
 ### On IPOs not used to build it
 

@@ -167,7 +167,8 @@ function figureChangesBehind(changed: FigureChangeRecord[] | undefined, inRaw: S
   });
 }
 
-/** Notes on a number read from a figure the second reading confirmed after its form was put right (ocr/figureForm.ts). */
+
+/** Notes on a number read from a figure whose form all three readings give alike (ocr/figureForm.ts, kind 'confirmed'). */
 export function ocrChangeNotes(page: ParsedPage | null | undefined, raw: string, value: FieldValue, method: ExtractionMethod, bbox?: BBox | null): string[] {
   const r = page?.source === 'ocr' ? page.ocrReadings : null;
   if (!page || !r?.changed?.length || typeof value !== 'number' || method === 'derived-in-source') return [];

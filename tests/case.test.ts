@@ -260,23 +260,16 @@ describe('policy checks', () => {
 });
 
 describe('reconciliation', () => {
-  it('reads the figure the OCR used to misread as printed, with a doubt naming the readings', () => {
+  it('sets aside an OCR misread instead of raising a false conflict', () => {
     // the gold set records the misread: the Jansatta edition prints 8,094.83 (₹ million) as the offer
-    // size at the floor price, and the first OCR reading gives 8,084.83; the page image confirms
-    // 8,094.83. The second reading gives the printed figure, and a third reading of the place
-    // (ocr/figureForm.ts) settles the tie, so the edition now gives the printed figure, with a doubt
-    // that names both readings. The rule that outvotes a misread one digit away, which used to set
-    // this reading aside, is tested on made-up readings in tests/figureForm.test.ts.
+    // size at the floor price, and OCR reads 8,084.83; the page image confirms 8,094.83
     const g = gold.fields.find((x) => x.ocrMisread)!;
     const m = g.ocrMisread!;
     const f = pre.fields[g.id];
     expect(f.status).toBe('validated');
     expect(f.value).toBe(m.printed);
-    const edition = f.candidates.filter((c) => docName(pre, c.citation.docId) === m.file);
-    expect(edition.map((c) => c.value)).toEqual([m.printed]);
-    expect(edition[0].doubts?.map((d) => d.rule)).toEqual(['ocr-readings-differ']);
-    expect(edition[0].doubts?.[0].text).toMatch(/a third reading of the place gives/);
-    expect(f.candidates.some((c) => c.value === m.read)).toBe(false);
+    expect(f.setAside?.find((x) => x.reason === 'ocr-outlier')?.detail).toMatch(/one digit away/);
+    expect(f.candidates.some((c) => c.value === m.read && docName(pre, c.citation.docId) === m.file)).toBe(true);
   });
 
   it('sets aside data published after the appraisal date', () => {

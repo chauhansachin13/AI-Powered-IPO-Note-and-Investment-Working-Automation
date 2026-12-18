@@ -1,10 +1,11 @@
 // Figures on a scanned page put right by their written form, by a choice between the two readings, or
-// by a third reading of the place (src/engine/ocr/figureForm.ts, EVALUATION.md section 15). Made-up
+// by a third reading of the place (src/engine/ocr/figureForm.ts, EVALUATION.md section 17). Made-up
 // pages and figures only.
 
 import { describe, expect, it } from 'vitest';
 import {
   FIGURE_RULES_VERSION,
+  formChange,
   readingsTie,
   repairedFigure,
   secondReadingWins,
@@ -63,14 +64,32 @@ describe('rule 1: a figure written in a form no figure has', () => {
   });
 });
 
-describe('rule 2: the two readings differ and only one is a well-formed figure', () => {
-  it('takes the second reading when the first is not written as a figure and the second is', () => {
-    expect(secondReadingWins('C514', '514')).toBe(true);
-    expect(secondReadingWins('3.68214', '3,68,214')).toBe(true);
-    expect(secondReadingWins('W030', '10.30')).toBe(true);
+describe('rule 1: the same digits written as a figure', () => {
+  it('is the one repair of the separators, or else the second reading\'s figure when it has the same digits', () => {
+    expect(formChange('2,04.15.618', '')).toBe('2,04,15,618');
+    expect(formChange('3.68214', '3,68,214')).toBe('3,68,214');
+    expect(formChange('C514', '514')).toBe('514');
+    expect(formChange('(C514)', '514')).toBe('(514)');
   });
 
-  it('keeps the first when both are figures, when it is a date or a reference, or when the second only adds a rupee sign read as a digit', () => {
+  it('is nothing for a well-formed figure, a date, other digits, or a rupee sign read as a digit', () => {
+    expect(formChange('2,140', '2,190')).toBe(null);
+    expect(formChange('31.03.2025', '31,03,2025')).toBe(null);
+    expect(formChange('W030', '10.30')).toBe(null);
+    expect(formChange('¥520', '7520')).toBe(null);
+  });
+});
+
+describe('rule 2: the two readings give other digits and only one is a well-formed figure', () => {
+  it('takes the second reading when the first is not written as a figure and the second is', () => {
+    expect(secondReadingWins('W030', '10.30')).toBe(true);
+    expect(secondReadingWins('1,2B,456', '1,28,456')).toBe(true);
+  });
+
+  it('keeps the first when both are figures, when it is a date or a reference, when the digits are the same, or when the second only adds a rupee sign read as a digit', () => {
+    // the same digits written otherwise are a change of form, for rule 1 and its third reading
+    expect(secondReadingWins('C514', '514')).toBe(false);
+    expect(secondReadingWins('3.68214', '3,68,214')).toBe(false);
     expect(secondReadingWins('2,140', '2,190')).toBe(false);
     expect(secondReadingWins('31.03.2025', '31,03,2025')).toBe(false);
     expect(secondReadingWins('12-13', '1213')).toBe(false);
@@ -111,22 +130,26 @@ describe('the rules on a page of the first reading', () => {
 
   it('puts right what the rules decide, says why, and leaves the rest marked as it was', async () => {
     const asked: string[] = [];
+    const third: Record<string, string> = { '4,318.276': '4,318,276', C514: '₹514', '2,315': '2,375', '18,46.000': '18,46,000' };
     const { page: p, changes } = await settleFigures(page(), 3, async (w) => {
       asked.push(w.text);
-      return w.text === '2,315' ? '2,375' : w.text === '18,46.000' ? '18,46,000' : '7,391';
+      return third[w.text] ?? '7,391';
     });
     expect(p.lines.map((l) => l.text)).toEqual(['Equity 4,318,276 shares', 'Cap 514 Floor 2,375', 'Total 18,46,000 7,331', 'Lot 61']);
     expect(changes.map((c) => [c.read, c.as, c.kind])).toEqual([
       ['4,318.276', '4,318,276', 'confirmed'],
-      ['C514', '514', 'chosen'],
+      ['C514', '514', 'confirmed'],
       ['2,315', '2,375', 'chosen'],
       ['18,46.000', '18,46,000', 'repaired'],
     ]);
-    // a third reading is asked for the ties, and for a repair no second reading gives
-    expect(asked).toEqual(['2,315', '18,46.000', '7,331']);
+    // a third reading is asked for each change of form and each tie
+    expect(asked).toEqual(['4,318.276', 'C514', '2,315', '18,46.000', '7,331']);
+    // all three readings give the same digits: a note; only the third gives the figure: a doubt
+    expect(changes[0].text).toBe('The OCR read "4,318.276" on page 3, which is not written as a figure; the second reading gives "4,318,276" and a third reading of the place gives 4,318,276, so 4,318,276 is used.');
+    expect(changes[3].text).toBe('The OCR read "18,46.000" on page 3, which is not written as a figure; a third reading of the place gives 18,46,000, so 18,46,000 is used. Check it on the page image');
     expect(changes[2].text).toBe('The two OCR readings of page 3 differ on this figure: "2,315" and "2,375"; a third reading of the place gives "2,375", so 2,375 is used. Check it on the page image');
-    // the repaired figure the second reading gives as read now agrees; the chosen ones lose their mark
-    expect(p.lines[0].words[1]).toMatchObject({ text: '4,318,276', agreed: true });
+    // the changed figures lose their mark: the change carries the doubt
+    expect(p.lines[0].words[1]).toMatchObject({ text: '4,318,276' });
     expect(p.lines[0].words[1].second).toBeUndefined();
     expect(p.lines[1].words[3].second).toBeUndefined();
     // the tie the third reading did not settle keeps both readings, for the doubt that names them
@@ -134,10 +157,18 @@ describe('the rules on a page of the first reading', () => {
     expect(p.lines[3]).toEqual(page().lines[3]);
   });
 
-  it('leaves ties as they were without a third reading', async () => {
+  it('changes no form and settles no tie without a third reading', async () => {
     const { page: p, changes } = await settleFigures(page(), 3);
     expect(p.lines[1].words[3]).toMatchObject({ text: '2,315', second: '2,375' });
-    expect(changes.map((c) => c.read)).toEqual(['4,318.276', 'C514']);
+    expect(p.lines[0].words[1]).toMatchObject({ text: '4,318.276', second: '4,318,276' });
+    expect(changes).toEqual([]);
+  });
+
+  it('takes a second reading with other digits by its form alone', async () => {
+    const one = () => pageOf([line([word('Lot', 100), word('W030', 200, { second: '10.30' })])]);
+    const { page: p, changes } = await settleFigures(one(), 4, async () => null);
+    expect(p.lines[0].text).toBe('Lot 10.30');
+    expect(changes.map((c) => [c.read, c.as, c.kind])).toEqual([['W030', '10.30', 'chosen']]);
   });
 
   it('repairs the form of a figure both readings gave alike only when a third reading gives the repaired figure', async () => {
@@ -154,19 +185,19 @@ describe('the rules on a page of the first reading', () => {
 });
 
 // One scanned page for the page loader, as in tests/ocrAgree.test.ts, with a platform that can cut out a figure.
-function fakePlatform(third: string | Error) {
+function fakePlatform(third: ((x0: number) => string) | Error) {
   const calls: { lang: string; layout?: string }[] = [];
   const p: Platform = {
     pdfjs: { getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getViewport: ({ scale }: { scale: number }) => ({ width: 500 * scale, height: 700 * scale }), getTextContent: async () => ({ items: [] }) }) }) }) },
     renderPage: async () => ({ image: { cut: false }, width: 1000, height: 1400 }),
     keepRegions: async () => ({ masked: true }),
-    cutOut: async () => ({ cut: true }),
+    cutOut: async (_image, box) => ({ cut: true, x0: box.x0 }),
     ocr: async (image: unknown, lang: string, o) => {
       calls.push({ lang, ...(o?.layout ? { layout: o.layout } : {}) });
       if (lang === RUPEE_SECOND_READING_LANG) return pageOf([]);
       if (o?.layout === 'line') {
         if (third instanceof Error) throw third;
-        return pageOf([line([word(third, 10)])]);
+        return pageOf([line([word(third((image as { x0: number }).x0), 10)])]);
       }
       const texts = o?.layout === 'sparse' ? ['PRICE', 'BAND', '2,375', 'TO', '2,450.00', 'Lot', '6'] : ['PRICE', 'BAND', '2,315', 'TO', '2,450,00', 'Lot', '6'];
       return pageOf([line(texts.map((t, i) => word(t, 100 + i * 120)))]);
@@ -178,7 +209,8 @@ function fakePlatform(third: string | Error) {
 
 describe('the rules in the page loader', () => {
   it('reads a disputed figure a third time, uses the figure two readings give, and records each change', async () => {
-    const calls = fakePlatform('2,375');
+    // the third reading of each place: the floor price and the second figure, as printed
+    const calls = fakePlatform((x0) => (x0 < 450 ? '2,375' : '2,450.00'));
     const d = await parsePdf('d1', new Uint8Array(8), { ocr: 'auto' });
     expect(calls).toContainEqual({ lang: 'eng', layout: 'line' });
     const p = d.pages[0];
@@ -226,19 +258,19 @@ describe('a value read from a changed figure', () => {
 
   it('carries the doubt of a chosen or repaired figure, and the note of a confirmed one', () => {
     const chosen = 'The two OCR readings of page 1 differ on this figure: "₹438" and "₹433"; a third reading of the place gives "₹433", so ₹433 is used. Check it on the page image';
-    const get = read({ differ: [], agreed: ['412', '2'], changed: [{ read: '₹438', as: '₹433', kind: 'chosen', text: chosen }], settled: 2 });
+    const get = read({ differ: [], agreed: ['412', '2'], changed: [{ read: '₹438', as: '₹433', kind: 'chosen', text: chosen }], settled: 5 });
     expect(get('issue.priceBandHigh').doubts).toEqual([{ rule: 'ocr-readings-differ', text: chosen }]);
     expect(get('issue.priceBandLow').doubts).toBeUndefined();
     const repaired = 'The OCR read "₹4.12" on page 1, which is not written as a figure; read as ₹412.';
-    expect(read({ differ: [], agreed: [], changed: [{ read: '₹4.12', as: '₹412', kind: 'repaired', text: repaired }], settled: 2 })('issue.priceBandLow').doubts).toEqual([{ rule: 'ocr-figure-repaired', text: repaired }]);
-    const confirmed = 'The OCR read "₹4,33" on page 1; the second reading gives ₹433, which is used.';
-    const c = read({ differ: [], agreed: [], changed: [{ read: '₹4,33', as: '₹433', kind: 'confirmed', text: confirmed }], settled: 2 })('issue.priceBandHigh');
+    expect(read({ differ: [], agreed: [], changed: [{ read: '₹4.12', as: '₹412', kind: 'repaired', text: repaired }], settled: 5 })('issue.priceBandLow').doubts).toEqual([{ rule: 'ocr-figure-repaired', text: repaired }]);
+    const confirmed = 'The OCR read "₹4,33" on page 1; the second reading gives "₹433" and a third reading of the place gives 433, so ₹433 is used.';
+    const c = read({ differ: [], agreed: [], changed: [{ read: '₹4,33', as: '₹433', kind: 'confirmed', text: confirmed }], settled: 5 })('issue.priceBandHigh');
     expect(c.doubts).toBeUndefined();
     expect(c.notes).toContain(confirmed);
   });
 
   it('counts only a change inside the reading\'s place, when both have one, and only for the value the figure gives', () => {
-    const page = scanned([textLine(724, 'Lot 610 shares'), textLine(500, 'Lot 610 shares')], { differ: [], agreed: [], changed: [{ read: '6l0', as: '610', box: [60, 500, 75, 509], kind: 'chosen', text: 'chosen' }], settled: 2 });
+    const page = scanned([textLine(724, 'Lot 610 shares'), textLine(500, 'Lot 610 shares')], { differ: [], agreed: [], changed: [{ read: '6l0', as: '610', box: [60, 500, 75, 509], kind: 'chosen', text: 'chosen' }], settled: 5 });
     expect(ocrReadingDoubts(page, '610', 610, 'pattern', [40, 498, 105, 509])).toHaveLength(1);
     expect(ocrReadingDoubts(page, '610', 610, 'pattern', [40, 722, 105, 733])).toEqual([]);
     expect(ocrReadingDoubts(page, '610', 611, 'pattern')).toEqual([]);

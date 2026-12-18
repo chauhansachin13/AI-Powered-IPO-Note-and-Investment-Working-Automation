@@ -10,6 +10,9 @@
 //   npx tsx scripts/ocr-bench.ts --width 3600        render width in pixels (default 2600, as in the app)
 //   npx tsx scripts/ocr-bench.ts --settle            also: the in-app reading after the figure rules of
 //                                                    ocr/figureForm.ts (form, choice, third reading)
+//   npx tsx scripts/ocr-bench.ts --loader            the page loader itself (pdf/load.ts: both readings,
+//                                                    the rupee rule, the figure rules), with and without
+//                                                    the figure rules: the text every reader sees
 //
 // A figure counts as read when the page's text holds it exactly (the rupee sign and trailing
 // punctuation aside), as many times as the hand list has it.
@@ -90,6 +93,24 @@ const ag = tally();
 // kind the hand lists hold; a bare number may be a date, a footnote or a phone number, which they do not
 const fm = tally();
 const FORMATTED = /^\d{1,3}(?:,\d{2,3})+(?:\.\d+)?%?$|^\d+\.\d+%?$|^\d+(?:\.\d+)?%$/;
+
+if (process.argv.includes('--loader')) {
+  // each file parsed once per setting, as the application parses it; the benchmark's pages scored
+  const { parsePdf } = await import('../src/engine/pdf/load');
+  for (const rules of [false, true]) {
+    const parsed = new Map<string, Awaited<ReturnType<typeof parsePdf>>>();
+    for (const it of items) {
+      if (!parsed.has(it.pdf)) parsed.set(it.pdf, await parsePdf(it.pdf, new Uint8Array(fs.readFileSync(path.join(ROOT, it.pdf))), { ocr: 'auto', ocrTargetWidth: width, figureRules: rules }));
+      const pg = parsed.get(it.pdf)!.pages[it.page - 1];
+      const s = score([pg.text], it.exp);
+      add(it.round, rules ? 'loader with the figure rules' : 'loader without them', s.got, s.want, 0);
+      if (rules) console.log(`${it.round} ${path.basename(it.pdf).slice(0, 40).padEnd(40)} p${it.page}  ${s.got}/${s.want}, ${pg.ocrReadings?.changed?.length ?? 0} changed`);
+    }
+  }
+  for (const [r, ks] of Object.entries(totals)) console.log(`${r}: ${Object.entries(ks).map(([k, t]) => `${k} ${t.got}/${t.want} (${((100 * t.got) / t.want).toFixed(1)}%)`).join('; ')}`);
+  await terminateOcr();
+  process.exit(0);
+}
 
 for (const it of items) {
   const data = new Uint8Array(fs.readFileSync(path.join(ROOT, it.pdf)));

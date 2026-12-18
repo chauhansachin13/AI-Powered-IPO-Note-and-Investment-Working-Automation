@@ -1101,6 +1101,12 @@ function promoterTableTotal(ctx: ExtractContext) {
         }
         continue;
       }
+      // Sub-heading under "Promoters and Promoter Group" that narrows the table to Promoters alone:
+      // e.g. "(i) Equity Shareholding of the Promoters"
+      if (/^(?:\(?(?:[ivx]{1,5}|[a-h]|\d{1,2})[.)]\s*)(?:Equity\s+)?Shareholding\s+of\s+(?:the|our)\s+Promoters?\s*$/i.test(t)) {
+        seenGroup = false;
+        continue;
+      }
       if (!/^(?:Grand\s+)?Total\b/i.test(t)) continue;
       const row = wrappedRowText(page.lines, i);
       if (/^Total\s*(?:\(\s*[A-Z]\s*\)|[–-]\s*[A-Z])\s(?!\s*\+)/i.test(t)) continue; // a sub-total of one group ("Total (A)", "Total – A"), not "Total (A) + (B)"
@@ -1158,7 +1164,13 @@ function objects(ctx: ExtractContext) {
   if (h) addHit(ctx, 'objects.summary', cleanProse(h.match[1]), h, 0.95);
   // fresh issue: the table of objects and amounts under "Utilisation of Net Proceeds"
   const t = readProceedsTable(pagesIn(P, S));
-  if (!t) return;
+  if (!t) {
+    const tierH = firstFlat(P, /((?:Our Company|We) proposes? to utili[sz]e the Net Proceeds(?: from the Fresh Issue)? towards augmenting (?:our|the)(?: Company['’]s)? Tier[- ]?(?:I|1) capital base[^.]{0,240}\.)/i, S);
+    if (tierH) {
+      noteAbsent(ctx, ['objects.freshIssueUse'], `Single-object augmentation of Tier I capital base — no breakdown table in the Objects chapter (${ctx.doc.fileName}, page ${tierH.page.printedPage ?? tierH.page.pageNo}).`);
+    }
+    return;
+  }
   // a chapter that names its objects only in that table ("... in the following manner:"): the
   // summary lists them, as the table names them
   if (!h && t.rows.length && !t.doubts.length) {

@@ -11,7 +11,7 @@ import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { type PageImages, type PageTile, pageImageScale, tileBoxes } from '../engine/ai/second';
 import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
+import { preprocessRgbaForOcr, thinRuleOptionsForWidth } from '../engine/ocr/preprocess';
 import { OCR_BLOCK_SEG_MODE, OCR_LINE_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
@@ -134,7 +134,7 @@ export function nodePlatform(): Platform {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0);
         const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height, thinRuleOptionsForWidth(canvas.width));
         const out = ctx.createImageData(canvas.width, canvas.height);
         out.data.set(cleaned);
         ctx.putImageData(out, 0, 0);

@@ -150,11 +150,12 @@ export interface ParsedPage {
     agreed: string[];
     /**
      * Figures the rules of ocr/figureForm.ts changed in the reading the readers see: what was read, what
-     * is used, its place, and either the doubt a value read from it carries (kind 'repaired': a figure
-     * put right by its form alone; 'chosen': one of two readings chosen by its form or by a third
-     * reading) or, where the second reading gives the repaired figure as read, a note.
+     * is used, its place, and the doubt a value read from it carries (kind 'repaired': its form put
+     * right, a third reading giving the same figure; 'chosen': one of two readings with other digits,
+     * chosen by its form or by a third reading) or, for 'confirmed' (a change of form the second and
+     * the third readings both give), the note it carries.
      */
-    changed?: { read: string; as: string; box?: [number, number, number, number]; kind: 'repaired' | 'chosen' | 'confirmed'; text: string }[];
+    changed?: { read: string; as: string; box?: [number, number, number, number]; kind: 'repaired' | 'confirmed' | 'chosen'; text: string }[];
     /** the version of those rules the page was read with (FIGURE_RULES_VERSION); a cached page read with another is read again */
     settled?: number;
   } | null;

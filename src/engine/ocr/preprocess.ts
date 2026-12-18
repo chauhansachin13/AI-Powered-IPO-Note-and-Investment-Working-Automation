@@ -41,6 +41,20 @@ export const DEFAULT_THIN_RULE_OPTIONS: Required<ThinRuleOptions> = {
   maxThickness: 4,
 };
 
+/**
+ * Scale thin-rule removal parameters proportionally when rendering wider than the 2600px baseline
+ * (e.g. adaptive 3900px pass for tiny-type broadsheets: 1.5x -> minH=83, minV=83, maxThickness=6).
+ */
+export function thinRuleOptionsForWidth(widthPx: number): Required<ThinRuleOptions> {
+  const s = Math.max(1, widthPx / 2600);
+  return {
+    minHorizontal: Math.round(DEFAULT_THIN_RULE_OPTIONS.minHorizontal * s),
+    minVertical: Math.round(DEFAULT_THIN_RULE_OPTIONS.minVertical * s),
+    darkThreshold: DEFAULT_THIN_RULE_OPTIONS.darkThreshold,
+    maxThickness: Math.round(DEFAULT_THIN_RULE_OPTIONS.maxThickness * s),
+  };
+}
+
 /** Convert RGBA pixel buffer (length = width * height * 4) to Rec. 709 grayscale. */
 export function rgbaToGray(rgba: ArrayLike<number>, width: number, height: number): GrayImage {
   const n = width * height;

@@ -1,42 +1,44 @@
 // How figures are written in Indian offer documents, and three ways of putting right what OCR makes of
-// them on a scanned page (EVALUATION.md section 15). Each was measured on the 26 hand-listed scanned
-// pages (scripts/ocr-bench.ts --settle): together they raise the figures read right from 1,392 to 1,432
-// of 1,754, and none of them turns a right figure into a wrong one there.
+// them on a scanned page (EVALUATION.md section 17), measured on the 26 hand-listed scanned pages
+// (scripts/ocr-bench.ts --settle). None of them turns a right figure into a wrong one there.
 //
 // 1. A figure written in a form no figure has. OCR confuses the comma and the point more than any
 //    other pair in a figure (EVALUATION.md section 14.1), and a figure read with a point among its
 //    groups ("2,04.15.618") or with three decimals after grouped digits ("18,46.000") is parsed into a
-//    wrong number or none. It is put right when the fewest swaps of its separators give exactly one
-//    well-formed figure. This is the noisy-channel correction of a misspelt word (Kernighan, Church
-//    and Gale, COLING 1990) with the candidates limited by the grammar of written amounts, as a cheque
-//    reader verifies the syntax of the amount it reads before it accepts it (Oliveira, Sabourin,
-//    Bortolozzi and Suen 2002). The form says where the separators go, not that the digits are right,
-//    and both readings can misread a digit alike ("1.78,76,000" for 1,79,76,000): the repair stands
-//    only when the second reading gives the same figure read otherwise, or a third reading of the
-//    place gives the repaired figure exactly.
-// 2. The two readings of the page differ, and only one is a well-formed figure: that one is used.
-//    Selection between the outputs of several recognisers by a feature of each output (Lund, Walker and
-//    Ringger, ICDAR 2011), here whether it can be a figure at all.
-// 3. Both readings are well-formed figures and they differ. Two readers cannot outvote each other, so a
-//    third reads the place: the first reading's box, enlarged twice and read as one line of text. It
-//    decides only when it gives one of the two figures exactly (ROVER, Fiscus 1997; voting over the
-//    outputs of differently trained or differently fed recognisers, Reul et al. 2018 and Lund et al.
-//    2013). Otherwise the first reading stays, as before.
+//    wrong number or none. Its form is put right when the fewest swaps of its separators give exactly
+//    one well-formed figure, or when the second reading gives the same digits as a well-formed figure.
+//    This is the noisy-channel correction of a misspelt word (Kernighan, Church and Gale, COLING 1990)
+//    with the candidates limited by the grammar of written amounts, as a cheque reader verifies the
+//    syntax of the amount it reads before it accepts it (Oliveira, Sabourin, Bortolozzi and Suen
+//    2002). The form says where the separators go, not that the digits are right: both readings can
+//    misread a digit alike ("1.78,76,000" for 1,79,76,000), and the second reading's own separators
+//    may have been put right by rule (ocr/punct.ts). So a change of form stands only when a third
+//    reading of the place gives the new figure exactly.
+// 2. The two readings of the page give other digits, and only one is a well-formed figure: that one
+//    is used. Selection between the outputs of several recognisers by a feature of each output (Lund,
+//    Walker and Ringger, ICDAR 2011), here whether it can be a figure at all.
+// 3. Both readings are well-formed figures with other digits. Two readers cannot outvote each other,
+//    so a third reads the place: the first reading's box, enlarged twice and read as one line of
+//    text. It decides only when it gives one of the two figures exactly (ROVER, Fiscus 1997; voting
+//    over the outputs of differently trained or differently fed recognisers, Reul et al. 2018 and
+//    Lund et al. 2013). Otherwise the first reading stays, as before.
 //
-// Nothing here is silent. A figure changed by rule 2 or 3, or by rule 1 where the second reading does
-// not give the same figure, carries a doubt naming what was read (extract/common.ts), so a person sees
-// it before the value is used (rule 3 of the project). A rule 1 repair that the second reading gives as
-// read carries a note.
+// Nothing here is silent. Every figure changed carries a doubt naming what was read (extract/common.ts),
+// so a person sees it before the value is used (rule 3 of the project), except a change of form that
+// the second and the third readings both give: all three readings then have the same digits, and the
+// change carries a note.
 
 import type { OcrPage, OcrWord } from '../platform';
 import { comparedFigure, figureOf } from './agree';
 
 /**
  * The version of these rules a page was read with (ParsedPage.ocrReadings.settled). A cached page read
- * with another version is read again: the rules need the page image. 2: a repair of a figure's form
- * stands only when another reading gives the same figure.
+ * with another version is read again: the rules need the page image. 3: a change of form stands only
+ * when a third reading gives the new figure. 4: the figures are compared with the second reading before
+ * it is reconciled with the first (pdf/load.ts). 5: a change of form the second and third readings both
+ * give carries a note, not a doubt.
  */
-export const FIGURE_RULES_VERSION = 2;
+export const FIGURE_RULES_VERSION = 5;
 
 /** A token as lead (brackets, a rupee sign), figure and tail (a "/-", per cent sign, brackets, punctuation). */
 export function splitFigure(token: string): { lead: string; core: string; tail: string } {
@@ -112,9 +114,10 @@ function figureLike(core: string): boolean {
 }
 
 /**
- * Rule 2: the first reading is not a well-formed figure and the second is, with about as many digits.
- * Not when the second differs only by a digit 3 or 7 in front, a rupee sign read as a digit ("¥520" and
- * "7520" are both ₹520 as the page prints it; ocr/agree.ts).
+ * Rule 2: the first reading is not a well-formed figure and the second is, with other digits but about
+ * as many. Not when the second differs only by a digit 3 or 7 in front, a rupee sign read as a digit
+ * ("¥520" and "7520" are both ₹520 as the page prints it; ocr/agree.ts). The same digits written
+ * otherwise are a change of form (rule 1).
  */
 export function secondReadingWins(first: string, second: string): boolean {
   const a = splitFigure(first).core;
@@ -122,8 +125,23 @@ export function secondReadingWins(first: string, second: string): boolean {
   if (!figureLike(a) || wellFormedFigure(a) || !wellFormedFigure(b)) return false;
   const da = digitsOf(a);
   const db = digitsOf(b);
+  if (da === db) return false;
   if (db.length === da.length + 1 && /^[37]/.test(db) && db.slice(1) === da) return false;
   return db.length >= da.length - 1;
+}
+
+/**
+ * Rule 1's candidate for a figure the first reading wrote in a form no figure has: the one figure the
+ * fewest separator swaps give, or else the second reading's figure when it has the same digits and is
+ * well formed. Null when neither applies.
+ */
+export function formChange(first: string, second: string): string | null {
+  const repaired = repairedFigure(first);
+  if (repaired) return repaired;
+  const { lead, core, tail } = splitFigure(first);
+  const b = splitFigure(second).core;
+  if (!second || !figureLike(core) || wellFormedFigure(core) || !wellFormedFigure(b) || digitsOf(core) !== digitsOf(b)) return null;
+  return lead + b + tail;
 }
 
 /** Rule 3 applies: both readings are well-formed figures, and other figures (not the same digits read with other separators). */
@@ -149,8 +167,12 @@ export interface FigureChange {
   word: OcrWord;
   read: string;
   as: string;
-  /** repaired: put right by its form alone (a doubt); chosen: one of two readings (a doubt); confirmed: the repair is what the second reading gives (a note) */
-  kind: 'repaired' | 'chosen' | 'confirmed';
+  /**
+   * repaired: its form put right, a third reading giving the same figure (a doubt); confirmed: the
+   * same, and the second reading gives it too (a note); chosen: one of two readings with other digits
+   * (rules 2 and 3; a doubt).
+   */
+  kind: 'repaired' | 'confirmed' | 'chosen';
   text: string;
 }
 
@@ -171,52 +193,47 @@ export async function settleFigures(page: OcrPage, pageNo: number, readThird?: (
         continue;
       }
       const read = w.text.trim();
-      const second = w.second ? (repairedFigure(w.second) ?? w.second) : '';
-      let repaired = repairedFigure(read);
-      let thirdRead: string | null = null;
-      if (repaired && second && comparedFigure(repaired, second) === 'same') {
-        // rule 1, and the second reading, read otherwise, gives the same figure: the two now agree
-        const nw: OcrWord = { ...w, text: repaired, agreed: true };
-        delete nw.second;
-        changes.push({ word: nw, read, as: repaired, kind: 'confirmed', text: `The OCR read "${read}" on page ${pageNo}, which is not written as a figure; the second reading of the page gives ${w.second}, so ${repaired} is used.` });
-        words.push(nw);
-        continue;
-      }
-      if (repaired) {
-        // the form alone says where the commas and the point go, not that the digits are right: both
-        // readings may make the same misreading ("1.78,76,000" for 1,79,76,000). The repair stands
-        // only when a third reading of the place gives the repaired figure exactly.
-        thirdRead = readThird ? await readThird(w) : null;
-        if (!thirdRead || thirdReadingSides(repaired, '', thirdRead) !== 'first') repaired = null;
-      }
-      const a = repaired ?? read;
-      const { lead, tail } = splitFigure(a);
-      if (second && secondReadingWins(a, second)) {
-        const as = lead + splitFigure(second).core + tail;
-        const nw: OcrWord = { ...w, text: as };
-        delete nw.second;
-        delete nw.agreed;
-        changes.push({ word: nw, read, as, kind: 'chosen', text: `The first OCR reading of page ${pageNo} gives "${read}" here, which is not written as a figure; the second reading gives "${w.second}", read as ${as}. Check it on the page image` });
-        words.push(nw);
-        continue;
-      }
-      if (second && readThird && readingsTie(a, second)) {
-        const third = thirdRead ?? (await readThird(w));
-        if (third && thirdReadingSides(a, second, third) === 'second') {
-          const as = lead + splitFigure(second).core + tail;
-          const nw: OcrWord = { ...w, text: as };
+      const second = w.second ?? '';
+      // rule 1: the same digits in a well-formed form, when a third reading gives that figure exactly
+      const form = formChange(read, second);
+      if (form && readThird) {
+        const third = await readThird(w);
+        if (third && thirdReadingSides(form, '', third) === 'first') {
+          const nw: OcrWord = { ...w, text: form };
           delete nw.second;
           delete nw.agreed;
-          changes.push({ word: nw, read, as, kind: 'chosen', text: `The two OCR readings of page ${pageNo} differ on this figure: "${read}" and "${w.second}"; a third reading of the place gives "${figureOf(third)}", so ${as} is used. Check it on the page image` });
+          const secondGives = !!second && second !== read && figureOf(repairedFigure(second) ?? second) === figureOf(form);
+          if (secondGives)
+            changes.push({ word: nw, read, as: form, kind: 'confirmed', text: `The OCR read "${read}" on page ${pageNo}, which is not written as a figure; the second reading gives "${second}" and a third reading of the place gives ${figureOf(third)}, so ${form} is used.` });
+          else {
+            const said = second && second !== read ? `the second reading gives "${second}"; ` : '';
+            changes.push({ word: nw, read, as: form, kind: 'repaired', text: `The OCR read "${read}" on page ${pageNo}, which is not written as a figure; ${said}a third reading of the place gives ${figureOf(third)}, so ${form} is used. Check it on the page image` });
+          }
           words.push(nw);
           continue;
         }
       }
-      if (repaired) {
-        const nw: OcrWord = { ...w, text: a };
-        changes.push({ word: nw, read, as: a, kind: 'repaired', text: `The OCR read "${read}" on page ${pageNo}, which is not written as a figure; a third reading of the place gives ${figureOf(thirdRead ?? a)}, the only figure the fewest changes of its commas and points give, so ${a} is used. Check it on the page image` });
+      const { lead, tail } = splitFigure(read);
+      if (second && secondReadingWins(read, second)) {
+        const as = lead + splitFigure(second).core + tail;
+        const nw: OcrWord = { ...w, text: as };
+        delete nw.second;
+        delete nw.agreed;
+        changes.push({ word: nw, read, as, kind: 'chosen', text: `The first OCR reading of page ${pageNo} gives "${read}" here, which is not written as a figure; the second reading gives "${second}", read as ${as}. Check it on the page image` });
         words.push(nw);
         continue;
+      }
+      if (second && readThird && readingsTie(read, second)) {
+        const third = await readThird(w);
+        if (third && thirdReadingSides(read, second, third) === 'second') {
+          const as = lead + splitFigure(second).core + tail;
+          const nw: OcrWord = { ...w, text: as };
+          delete nw.second;
+          delete nw.agreed;
+          changes.push({ word: nw, read, as, kind: 'chosen', text: `The two OCR readings of page ${pageNo} differ on this figure: "${read}" and "${second}"; a third reading of the place gives "${figureOf(third)}", so ${as} is used. Check it on the page image` });
+          words.push(nw);
+          continue;
+        }
       }
       words.push(w);
     }

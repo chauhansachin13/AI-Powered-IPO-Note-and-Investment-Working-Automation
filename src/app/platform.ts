@@ -7,7 +7,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { OcrLayout, Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
-import { preprocessRgbaForOcr } from '../engine/ocr/preprocess';
+import { preprocessRgbaForOcr, thinRuleOptionsForWidth } from '../engine/ocr/preprocess';
 import { OCR_BLOCK_SEG_MODE, OCR_LINE_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from '../engine/ocr/settings';
 import { canvasToJpeg, readPageInCloud } from './cloudOcr';
 
@@ -71,7 +71,7 @@ export function browserPlatform(): Platform {
         const ctx = canvas.getContext('2d')!;
         ctx.drawImage(src, 0, 0);
         const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height, thinRuleOptionsForWidth(canvas.width));
         const out = ctx.createImageData(canvas.width, canvas.height);
         out.data.set(cleaned);
         ctx.putImageData(out, 0, 0);
