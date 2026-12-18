@@ -13,6 +13,7 @@ import { PAGES_FORMAT, type PagesFile, buildCorpus, buildPagesFile, compactPages
 import { PageIndex, terms, tokenize } from '../src/engine/ai/search';
 import { ASK_SYSTEM, CaseCorpus, DRAFT_SYSTEM, FIND_SYSTEM, NO_AI_DRAFT, answerLines, expandQuery, askDocuments, draftAllowed, draftInput, draftNarrative, draftSupport, findFieldValue, findable, periodWords, sectionLevel } from '../src/engine/ai/tasks';
 import { canonicalFigure, checkFigures, datesIn, figuresIn, findSpan, moneyScale, parseDate, quoteHasDate } from '../src/engine/ai/text';
+import { parseMarkdown } from '../src/app/ai/markdown';
 import { FIELD_MAP } from '../src/engine/catalog/fields';
 import type { FieldRecord, NoteSection, ParsedDocument, SourceDocument } from '../src/engine/types';
 import { type MockApi, type MockRequest, cite, requestDocuments, requestPrompt, startMockApi } from './helpers/mockMessagesApi';
@@ -73,6 +74,55 @@ describe('figure check', () => {
     expect(checkFigures('₹105 to ₹111', [quote]).some((c) => c.found)).toBe(false);
     // a band printed with its rupee signs supports only its own figures
     expect(checkFigures('₹65 to ₹70', ['Price Band: ₹ 665 to ₹ 700 per equity share']).some((c) => c.found)).toBe(false);
+  });
+  it('checks numeric calendar dates as whole dates instead of splitting them into decimals', () => {
+    expect(checkFigures('Published on 12.10.2026 in the daily.', ['MONDAY, OCTOBER 12, 2026'])).toEqual([
+      { figure: '12.10.2026', found: true },
+    ]);
+    expect(checkFigures('Published on 12.10.2026 in the daily.', ['12.10.2026'])).toEqual([
+      { figure: '12.10.2026', found: true },
+    ]);
+    expect(checkFigures('Published on 12.10.2026 in the daily.', ['Price Band: Rs. 665 to Rs. 700'])).toEqual([
+      { figure: '12.10.2026', found: false },
+    ]);
+  });
+});
+
+describe('answer markdown parser', () => {
+  it('renders bold, italic, code, bullets and tables while preserving inline citation markers', () => {
+    const ast = parseMarkdown([
+      { text: 'The price band is **Rs. 665 to Rs. 700**', refs: [1] },
+      { text: '.\n\n- **Daily notice (12.10.2026):** Same band', refs: [2] },
+      { text: ' and *face value* `Rs. 2` Shares*.\n- **Discount:** Rs. 65.', refs: [] },
+    ]);
+    expect(ast).toHaveLength(2);
+    expect(ast[0].kind).toBe('paragraph');
+    if (ast[0].kind === 'paragraph') {
+      expect(ast[0].lines[0].map((p) => [p.style, p.text, p.markers.map((m) => m.refs)])).toEqual([
+        ['plain', 'The price band is ', []],
+        ['bold', 'Rs. 665 to Rs. 700', []],
+        ['plain', '', [[1]]],
+        ['plain', '.', []],
+      ]);
+    }
+    expect(ast[1].kind).toBe('ul');
+    if (ast[1].kind === 'ul') {
+      expect(ast[1].items).toHaveLength(2);
+      expect(ast[1].items[0][0]).toMatchObject({ style: 'bold', text: 'Daily notice (12.10.2026):' });
+      expect(ast[1].items[0][1].markers).toEqual([{ pos: 10, refs: [2] }]);
+      expect(ast[1].items[0].some((p) => p.style === 'italic' && p.text === 'face value')).toBe(true);
+      expect(ast[1].items[0].some((p) => p.style === 'code' && p.text === 'Rs. 2')).toBe(true);
+      expect(ast[1].items[0].map((p) => p.text).join('')).toContain('Shares*.');
+    }
+  });
+  it('hides an unclosed trailing ** only while streaming and keeps raw HTML as literal text', () => {
+    const live = parseMarkdown([{ text: 'Band is **Rs. 665', refs: [] }], true);
+    expect(live[0].kind === 'paragraph' && live[0].lines[0].map((p) => [p.style, p.text])).toEqual([
+      ['plain', 'Band is '],
+      ['bold', 'Rs. 665'],
+    ]);
+    const final = parseMarkdown([{ text: '<b>hi</b> and **unclosed', refs: [] }], false);
+    expect(final[0].kind === 'paragraph' && final[0].lines[0][0]).toMatchObject({ style: 'plain', text: '<b>hi</b> and **unclosed' });
   });
 });
 

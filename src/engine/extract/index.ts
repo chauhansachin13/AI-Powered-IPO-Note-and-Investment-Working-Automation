@@ -35,15 +35,48 @@ export function extractDocument(doc: SourceDocument, parsed: ParsedDocument, opt
       case 'ABRIDGED_PROSPECTUS':
         extractAbridged(ctx);
         break;
-      case 'ANCHOR_ALLOCATION':
+      case 'ANCHOR_ALLOCATION': {
         extractAnchor(ctx);
+        if (parsed.pages.some((p) => p.ocrAlt)) {
+          const altParsed: ParsedDocument = {
+            ...parsed,
+            pages: parsed.pages.map((p) => (p.ocrAlt ? { ...p, lines: p.ocrAlt.lines, text: p.ocrAlt.text, ocrAlt: undefined } : p)),
+          };
+          const altCtx = newContext(doc, altParsed);
+          // Share Primary's clean prose openShares/openPrice when checking the companion sparse table
+          const pShares = ctx.out.find((c) => c.fieldKey === 'anchor.shares')?.value;
+          const pPrice = ctx.out.find((c) => c.fieldKey === 'anchor.price')?.value;
+          extractAnchor(altCtx, typeof pShares === 'number' ? pShares : null, typeof pPrice === 'number' ? pPrice : null);
+          const have = new Set(ctx.out.map((c) => c.fieldKey));
+          for (const c of altCtx.out) {
+            if (!have.has(c.fieldKey)) {
+              ctx.out.push({ ...c, notes: [...(c.notes ?? []), 'Read from thin-rule-cleaned sparse OCR second pass'] });
+            }
+          }
+        }
         break;
+      }
       case 'EXCHANGE_ISSUE_INFO':
         extractExchangeParameters(ctx);
         break;
       case 'PRICE_BAND_AD':
-        if (parsed.pages.some((p) => p.text.replace(/\s/g, '').length > 200)) extractPriceBandAd(ctx);
-        else ctx.notes.push('No readable text; nothing extracted.');
+        if (parsed.pages.some((p) => p.text.replace(/\s/g, '').length > 200)) {
+          extractPriceBandAd(ctx);
+          if (parsed.pages.some((p) => p.ocrAlt)) {
+            const altParsed: ParsedDocument = {
+              ...parsed,
+              pages: parsed.pages.map((p) => (p.ocrAlt ? { ...p, lines: p.ocrAlt.lines, text: p.ocrAlt.text, ocrAlt: undefined } : p)),
+            };
+            const altCtx = newContext(doc, altParsed);
+            extractPriceBandAd(altCtx);
+            const have = new Set(ctx.out.map((c) => c.fieldKey));
+            for (const c of altCtx.out) {
+              if (!have.has(c.fieldKey)) {
+                ctx.out.push({ ...c, notes: [...(c.notes ?? []), 'Read from thin-rule-cleaned sparse OCR second pass'] });
+              }
+            }
+          }
+        } else ctx.notes.push('No readable text; nothing extracted.');
         break;
       case 'PUBLIC_SNAPSHOT':
         extractSnapshot(ctx);

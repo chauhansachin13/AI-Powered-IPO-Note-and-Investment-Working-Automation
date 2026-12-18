@@ -146,10 +146,10 @@ describe('a scanned document read by several workers', () => {
     expect(done).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it('reads a single page both ways at once, and once only where that is asked for', async () => {
+  it('reads a page both ways, and once only where that is asked for', async () => {
     const asked = scanned(1, 4);
     await parsePdf('d', new Uint8Array(8), { ocr: 'auto' });
-    expect(asked).toEqual(['1s', '1']);
+    expect(asked).toEqual(['1', '1s']);
     const once = scanned(1, 4);
     await parsePdf('d', new Uint8Array(8), { ocr: 'auto', ocrTwice: false });
     expect(once).toEqual(['1']);

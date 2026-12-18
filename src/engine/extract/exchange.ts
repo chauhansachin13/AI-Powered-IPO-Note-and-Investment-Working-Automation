@@ -93,7 +93,7 @@ export function extractExchangeParameters(ctx: ExtractContext): void {
     hit(ctx, 'issue.priceBandLow', parseNumber(h.match[1]).value, h, 0.97, { precision: 1 });
     hit(ctx, 'issue.priceBandHigh', parseNumber(h.match[2]).value, h, 0.97, { precision: 1 });
   }
-  h = firstFlat(P, /Discount\s+Rs\.?\s*([\d,.]+?)(?:\/-)?\s+per Equity Share[^.]{0,30}?offered to Eligible Employees/i);
+  h = firstFlat(P, /Discount\s+(?:of\s+)?Rs\.?\s*([\d,.]+?)(?:\/-)?\s+per Equity Share[^.]{0,45}?offered to Eligible Employees/i);
   hit(ctx, 'issue.employeeDiscount', h ? parseNumber(h.match[1]).value : null, h, 0.96);
   h = firstFlat(P, /Lot size\s+(\d+)\s+Equity shares/i);
   hit(ctx, 'issue.lotSize', h ? +h.match[1] : null, h, 0.97);

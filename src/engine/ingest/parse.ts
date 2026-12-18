@@ -7,6 +7,7 @@ import { readWorkbook, workbookText } from './workbook';
 import { readSlides } from './slides';
 import type { Snapshot } from '../extract/snapshot';
 import { AZURE_READ_NAME } from '../ocr/azureRead';
+import { needsAnchorBlockRescue } from '../extract/anchor';
 
 export interface ParseOptions {
   ocr?: PdfParseOptions['ocr'];
@@ -102,7 +103,8 @@ export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts
     const hint = ocrLanguageFor(doc.fileName);
     const lang = opts.ocrLang !== undefined ? opts.ocrLang : hint.lang;
     const ocr = lang === null ? 'off' : opts.ocr ?? 'auto';
-    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', ocrEngine: cloudOcrAllowed(doc, opts) ? 'cloud' : 'local', ocrTwice: opts.ocrTwice, onProgress: opts.onProgress });
+    const shouldRunBlockRescue = doc.docType === 'ANCHOR_ALLOCATION' && lang === 'eng' && opts.ocrTwice !== false ? needsAnchorBlockRescue : undefined;
+    const parsed = await parsePdf(doc.docId, bytes, { ocr, ocrLang: lang ?? 'eng', ocrEngine: cloudOcrAllowed(doc, opts) ? 'cloud' : 'local', ocrTwice: opts.ocrTwice, shouldRunBlockRescue, onProgress: opts.onProgress });
     doc.pageCount = parsed.pages.length;
     doc.ocrPages = parsed.pages.filter((p) => p.source === 'ocr').map((p) => p.pageNo);
     const cloudPages = parsed.pages.filter((p) => p.source === 'ocr' && p.ocrEngine === 'cloud').map((p) => p.pageNo);
@@ -117,6 +119,11 @@ export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts
     const textless = parsed.pages.filter((p) => p.text.replace(/\s/g, '').length < 20).length;
     if (textless && lang === null) parsed.warnings.push(`${textless} of ${parsed.pages.length} pages have no text layer and were not OCR'd.`);
     if (!doc.versionDate) doc.versionDate = dateFromFileName(doc.fileName);
+    // Keep companion thin-rule sparse OCR view only on anchor letters and price-band ads (where
+    // dense ruled tables live), avoiding cache bloat on long prospectuses.
+    if (doc.docType !== 'ANCHOR_ALLOCATION' && doc.docType !== 'PRICE_BAND_AD') {
+      for (const p of parsed.pages) delete p.ocrAlt;
+    }
     return parsed;
   }
   return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], warnings: [`Unsupported file type ${mt}; registered for reference only.`] };

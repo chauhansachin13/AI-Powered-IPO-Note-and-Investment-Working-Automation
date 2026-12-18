@@ -7,6 +7,7 @@ import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
 import { compareReadings, readingsOf } from '../ocr/agree';
+import { ADAPTIVE_OCR_TARGET_WIDTH, fuseScaledOcrReadings, medianDigitHeightPx, reconcileSparseWithLinePass, repairOcrPagePunctuation, TINY_DIGIT_HEIGHT_THRESHOLD_PX } from '../ocr/punct';
 import { textLayerKind } from './scan';
 
 export interface PdfParseOptions {
@@ -28,6 +29,12 @@ export interface PdfParseOptions {
    * browser offers it as a choice. Off, the page's ocrReadings is null: not compared.
    */
   ocrTwice?: boolean;
+  /**
+   * Optional predicate run after the main page loop: when it returns true, scanned local English
+   * pages (up to 10) are read a third time with thin-rule removal in uniform-block mode (PSM 6),
+   * attaching `ocrBlock` for stubborn table layouts.
+   */
+  shouldRunBlockRescue?: (pages: ParsedPage[]) => boolean;
   maxPages?: number;
   onProgress?: (done: number, total: number, phase: 'text' | 'ocr') => void;
 }
@@ -111,6 +118,34 @@ export async function outlineOf(bytes: Uint8Array): Promise<OutlineEntry[]> {
   }
 }
 
+/**
+ * The number of pages and the text of the first page, enough to guess the type of a file when it
+ * is added: its text layer, or, where the page is a scan and `ocr` is asked for, one reading by
+ * OCR in English at the resolution the document is read at later. `read` says which: 'none' is a
+ * scan that was not read.
+ */
+export async function firstPageOf(bytes: Uint8Array, opts: { ocr?: boolean } = {}): Promise<{ pageCount: number; text: string; read: 'text' | 'ocr' | 'none' }> {
+  const pf = platform();
+  const pdf = await pf.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0, ...(pf.pdfjsOptions ?? {}) }).promise;
+  try {
+    const page = await pdf.getPage(1);
+    const tc = await page.getTextContent();
+    const text = linesToText(buildLines(itemsFromPdfjs(tc.items)));
+    if (!textLayerNeedsOcr(text)) return { pageCount: pdf.numPages, text, read: 'text' };
+    if (!opts.ocr) return { pageCount: pdf.numPages, text: '', read: 'none' };
+    const vp = page.getViewport({ scale: 1 });
+    const scale = Math.max(1, Math.min(4, FIRST_PAGE_OCR_WIDTH / vp.width));
+    const rendered = await pf.renderPage(page, scale);
+    const res = await pf.ocr(rendered.image, 'eng');
+    return { pageCount: pdf.numPages, text: linesToText(ocrToLines(res, scale, vp.height)), read: 'ocr' };
+  } finally {
+    await pdf.destroy?.();
+  }
+}
+
+/** the width in pixels a scanned first page is rendered at for OCR: that of parsePdf's default */
+const FIRST_PAGE_OCR_WIDTH = 2600;
+
 export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseOptions): Promise<ParsedDocument> {
   const pf = platform();
   const data = new Uint8Array(bytes); // PDF.js may detach the buffer
@@ -127,8 +162,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
   // Scanned pages are read side by side where the platform has several OCR workers. Cloud OCR is
   // asked for one page at a time, as before: the service limits how fast it may be called.
   const lanes = opts.ocrEngine === 'cloud' && pf.cloudOcr ? 1 : Math.max(1, Math.min(total, pf.ocrLanes ?? 1));
-  // a document of fewer pages than there are workers: the two readings of a page run side by side
-  const together = !(opts.ocrEngine === 'cloud' && pf.cloudOcr) && total < (pf.ocrLanes ?? 1);
+  const blockCandidates: { pageIdx: number; pageNo: number; image: unknown; scale: number; heightPt: number }[] = [];
   let finished = 0;
   const readPage = async (i: number) => {
     const warnings: string[] = (pageWarnings[i] = []);
@@ -142,6 +176,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
     let ocrConfidence: number | undefined;
     let ocrEngine: 'local' | 'cloud' | undefined;
     let ocrReadings: ParsedPage['ocrReadings'];
+    let ocrAlt: ParsedPage['ocrAlt'];
     let needsOcr = opts.ocr === 'force' || (opts.ocr === 'auto' && textLayerNeedsOcr(text));
     // A page with a usable text layer may still be a scan: one image, with the words a scanner
     // read drawn invisibly over it. That reading is not relied on; the page is read by OCR here.
@@ -174,17 +209,24 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
         }
         if (!res) {
           const lang = opts.ocrLang ?? 'eng';
-          const early = together && lang === 'eng' && opts.ocrTwice !== false ? pf.ocr(rendered.image, 'eng', { layout: 'sparse' }) : undefined;
-          early?.catch(() => undefined); // its failure is dealt with where the second reading is used
           res = await pf.ocr(rendered.image, lang);
           ocrEngine = 'local';
           if (lang === 'eng') {
             // the figures compared with a second reading first, then the rupee signs put right:
-            // the comparison is of the digits both read, and the readers see the corrected words
-            const compared = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i, early);
+            // the comparison is of the digits both read, and the readers see the corrected words.
+            // Pass 2 uses thin-rule removal + sparse layout (different preprocessing & segmentation).
+            const second = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, page, vp.width, target, rendered.width, warnings, i);
+            const compared = second?.page ?? null;
             res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
             const skew = estimateSkew(res);
             ocrReadings = compared ? readingsOf(res, (w) => wordBox(w, scale, vp.height, skew)) : null;
+            if (second?.alt) {
+              const altLines = ocrToLines(second.alt, scale, vp.height);
+              ocrAlt = { lines: altLines, text: linesToText(altLines) };
+            }
+            if (opts.shouldRunBlockRescue && blockCandidates.length < 10) {
+              blockCandidates.push({ pageIdx: i - 1, pageNo: i, image: rendered.image, scale, heightPt: vp.height });
+            }
           }
         }
         lines = ocrToLines(res, scale, vp.height);
@@ -201,6 +243,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
             ocrConfidence = undefined;
             ocrEngine = undefined;
             ocrReadings = undefined;
+            ocrAlt = undefined;
             scannerLayerKept.push(i);
           } else scannerLayerRead.push(i);
         }
@@ -222,6 +265,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       ocrConfidence,
       ...(source === 'ocr' && ocrEngine ? { ocrEngine } : {}),
       ...(source === 'ocr' && ocrReadings !== undefined ? { ocrReadings } : {}),
+      ...(source === 'ocr' && ocrAlt ? { ocrAlt } : {}),
     };
     page.cleanup?.();
   };
@@ -234,6 +278,23 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
   scannerLayerRead.sort((x, y) => x - y);
   scannerLayerKept.sort((x, y) => x - y);
   await pdf.destroy?.();
+  // Conditional third-pass table-block rescue (thin-rules + PSM 6): zero cost unless triggered.
+  blockCandidates.sort((a, b) => a.pageIdx - b.pageIdx);
+  if (opts.shouldRunBlockRescue && blockCandidates.length > 0 && opts.shouldRunBlockRescue(pages)) {
+    for (const bc of blockCandidates) {
+      const target = pages[bc.pageIdx];
+      if (target?.source !== 'ocr' || target.ocrEngine !== 'local') continue;
+      try {
+        const blk = await pf.ocr(bc.image, 'eng', { layout: 'block', preprocess: 'thin-rules' });
+        const blkLines = ocrToLines(blk, bc.scale, bc.heightPt);
+        target.ocrBlock = { lines: blkLines, text: linesToText(blkLines) };
+      } catch (e) {
+        target.ocrBlock = null;
+        warnings.push(`The third OCR table-block pass failed on page ${bc.pageNo}: ${(e as Error).message}`);
+      }
+    }
+  }
+  blockCandidates.length = 0;
   const pagesText = (ps: number[]) => (ps.length === 1 ? `Page ${ps[0]} is a scan` : `Pages ${ps.join(', ')} are scans`);
   if (scannerLayerRead.length)
     warnings.push(`${pagesText(scannerLayerRead)} with a text layer made by the scanner. That text is not relied on: ${scannerLayerRead.length === 1 ? 'the page was' : 'the pages were'} read by OCR.`);
@@ -265,16 +326,44 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
 }
 
 /**
- * The page read a second time in sparse-text mode, and each figure of the first reading marked by
- * what the second gives at the same place (ocr/agree.ts). Null when the second reading failed: the
- * page is then as the first reading left it, and the document says so. `early` is that second reading
- * where it was started along with the first.
+ * The page read a second time with thin table rules removed in sparse-text mode, and each figure of
+ * the first reading marked by what the second gives at the same place (ocr/agree.ts). Also returns
+ * the raw second OcrPage so anchor/ad readers can fall back to it without extra OCR calls.
+ * Null when the second reading failed: the page is then as the first reading left it.
  */
-async function sparseSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number, early?: Promise<OcrPage>): Promise<OcrPage | null> {
-  if (!res.lines.some((l) => l.words.some((w) => /\d/.test(w.text)))) return res;
+async function sparseSecondReading(
+  res: OcrPage,
+  image: unknown,
+  page: any,
+  pageWidthPt: number,
+  targetWidth: number,
+  renderedWidth: number,
+  warnings: string[],
+  pageNo: number,
+): Promise<{ page: OcrPage; alt?: OcrPage } | null> {
+  if (!res.lines.some((l) => l.words.some((w) => /\d/.test(w.text)))) return { page: res };
   try {
-    const second = await (early ?? platform().ocr(image, 'eng', { layout: 'sparse' }));
-    return compareReadings(res, second).page;
+    const pf = platform();
+    const base = await pf.ocr(image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
+    let alt = base;
+    // Adaptive ~300-DPI pass ONLY on genuinely tiny-type scans (p50 pure-digit height <= 17px at 2600px).
+    // Normal-sized pages and anchor letters skip this with zero extra OCR time.
+    const medH = medianDigitHeightPx(base);
+    if (targetWidth < ADAPTIVE_OCR_TARGET_WIDTH && medH > 0 && medH <= TINY_DIGIT_HEIGHT_THRESHOLD_PX && page && pageWidthPt > 0) {
+      const hiScale = Math.max(1, Math.min(4, ADAPTIVE_OCR_TARGET_WIDTH / pageWidthPt));
+      if (hiScale > renderedWidth / pageWidthPt * 1.05) {
+        try {
+          const hiRendered = await pf.renderPage(page, hiScale);
+          const hiAlt = await pf.ocr(hiRendered.image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
+          alt = fuseScaledOcrReadings(base, hiAlt, hiRendered.width / Math.max(1, renderedWidth));
+        } catch (e) {
+          warnings.push(`The adaptive high-resolution OCR pass failed on page ${pageNo}: ${(e as Error).message}`);
+        }
+      }
+    }
+    alt = repairOcrPagePunctuation(alt);
+    alt = reconcileSparseWithLinePass(alt, res);
+    return { page: compareReadings(res, alt).page, alt };
   } catch (e) {
     warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);
     return null;

@@ -91,3 +91,32 @@ export function zeroWithoutPrint(fields: Record<string, FieldRecord>, docs: Sour
     ]);
   }
 }
+
+/**
+ * SEBI ICDR invariant: the Anchor Investor Allocation Price must lie within the offer price band
+ * [priceBandLow, priceBandHigh]. An OCR misread of the leading rupee glyph ("₹110" -> "2110") can
+ * produce a value far outside the band and propagate into a derived anchor.amount. Flag both as
+ * low-confidence so a person checks the page image and a wrong OCR reading is never presented as
+ * reliable.
+ */
+export function anchorPriceInBand(fields: Record<string, FieldRecord>): void {
+  const ap = fields['anchor.price'];
+  const lo = fields['issue.priceBandLow'];
+  const hi = fields['issue.priceBandHigh'];
+  if (!ap || ap.override || !FLAGGABLE.has(ap.status) || typeof ap.value !== 'number') return;
+  if (!lo || !hi || typeof lo.value !== 'number' || typeof hi.value !== 'number' || lo.value <= 0 || hi.value < lo.value) return;
+  if (ap.value >= lo.value - 0.01 && ap.value <= hi.value + 0.01) return;
+  const behind = supportingReadings(ap);
+  const text = `Anchor allocation price ${ap.value} lies outside the offer price band ${lo.value} to ${hi.value}. Check the page image (a rupee sign may have been misread as a leading digit)`;
+  addFlags(ap, [{ rule: 'anchor-price-outside-band', text, candidateIds: behind.map((c) => c.id) }]);
+  const am = fields['anchor.amount'];
+  if (am && !am.override && FLAGGABLE.has(am.status) && am.primary?.method === 'derived-in-source' && am.primary.derivedFrom?.includes('anchor.price')) {
+    addFlags(am, [
+      {
+        rule: 'anchor-price-outside-band',
+        text: `Computed from anchor allocation price ${ap.value}, which lies outside the offer price band ${lo.value} to ${hi.value}`,
+        candidateIds: supportingReadings(am).map((c) => c.id),
+      },
+    ]);
+  }
+}

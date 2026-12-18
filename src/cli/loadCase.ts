@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
+import type { Confidentiality, DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
 import { registerDocument } from '../engine/ingest/registry';
 import { cloudOcrAllowed, ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
 import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
@@ -11,10 +11,13 @@ import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { type SectionRoute, assignSections } from '../engine/pdf/sections';
 import { detectPrintedPage } from '../engine/pdf/layout';
 import { outlineOf, textLayerNeedsOcr } from '../engine/pdf/load';
+import { needsAnchorBlockRescue } from '../engine/extract/anchor';
 
 export interface ManifestDoc {
   path: string;
   docType?: DocType;
+  /** the class, where it is not the default of the type (a type found from the first page does not open it) */
+  confidentiality?: Confidentiality;
   title?: string;
   versionDate?: string;
   sourceUrl?: string;
@@ -79,6 +82,7 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     fileName: path.basename(abs),
     bytes,
     docType: m.docType,
+    confidentiality: m.confidentiality,
     title: m.title,
     versionDate: m.versionDate ?? null,
     sourceUrl: m.sourceUrl ?? null,
@@ -106,12 +110,15 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   // left as cached.
   // A page read by the OCR in the application before pages were read twice (WP8; it has no
   // ocrReadings) is parsed again too; documents with no such page keep their cached parse.
+  const wantsAlt = doc.docType === 'ANCHOR_ALLOCATION' || doc.docType === 'PRICE_BAND_AD';
   const stale =
     !!c &&
     lang !== 'none' &&
     doc.mediaType === 'application/pdf' &&
     ((c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`))) ||
-      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)));
+      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)) ||
+      (lang === 'eng' && wantsAlt && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrAlt === undefined)) ||
+      (lang === 'eng' && doc.docType === 'ANCHOR_ALLOCATION' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrBlock === undefined) && needsAnchorBlockRescue(c.parsed.pages as ParsedPage[])));
   if (c && !stale) {
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again

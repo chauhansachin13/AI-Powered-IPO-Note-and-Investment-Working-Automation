@@ -8,6 +8,7 @@ import type { Platform, RenderedPage } from '../engine/platform';
 import { setPlatform, hasPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { OcrPool, ocrLanesFor, type OcrWorker } from '../engine/ocr/pool';
+import { preprocessRgbaForOcr, thinRuleOptionsForWidth } from '../engine/ocr/preprocess';
 import { canvasToJpeg, readPageInCloud } from './cloudOcr';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -61,7 +62,22 @@ export function browserPlatform(): Platform {
       return { image: canvas, width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
-      return tesseractToOcrPage(await pool().read(image, lang, opts?.layout), 0, 0);
+      let input: unknown = image;
+      if (opts?.preprocess === 'thin-rules') {
+        const src = image as HTMLCanvasElement;
+        const canvas = document.createElement('canvas');
+        canvas.width = src.width;
+        canvas.height = src.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(src, 0, 0);
+        const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height, thinRuleOptionsForWidth(canvas.width));
+        const out = ctx.createImageData(canvas.width, canvas.height);
+        out.data.set(cleaned);
+        ctx.putImageData(out, 0, 0);
+        input = canvas;
+      }
+      return tesseractToOcrPage(await pool().read(input, lang, opts?.layout), 0, 0);
     },
     ocrLanes: ocrLanes(),
     async keepRegions(image: unknown, boxes) {

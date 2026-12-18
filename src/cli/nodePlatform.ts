@@ -14,6 +14,7 @@ import { setPlatform } from '../engine/platform';
 import { tesseractToOcrPage } from '../engine/ocr/tesseractResult';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { OcrPool, ocrLanesFor, type OcrWorker } from '../engine/ocr/pool';
+import { preprocessRgbaForOcr, thinRuleOptionsForWidth } from '../engine/ocr/preprocess';
 import { AZURE_JPEG_QUALITY, AZURE_MAX_IMAGE_BYTES, azureRead, azureReadToOcrPage, type AzureFetch } from '../engine/ocr/azureRead';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -127,7 +128,20 @@ export function nodePlatform(): Platform {
       return { image: canvas.toBuffer('image/png'), width: canvas.width, height: canvas.height };
     },
     async ocr(image: unknown, lang: string, opts) {
-      return tesseractToOcrPage(await pool().read(image, lang, opts?.layout), 0, 0);
+      let input = image as Buffer;
+      if (opts?.preprocess === 'thin-rules') {
+        const img = await loadImage(input);
+        const canvas = createCanvas(img.width, img.height);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const cleaned = preprocessRgbaForOcr(id.data, canvas.width, canvas.height, thinRuleOptionsForWidth(canvas.width));
+        const out = ctx.createImageData(canvas.width, canvas.height);
+        out.data.set(cleaned);
+        ctx.putImageData(out, 0, 0);
+        input = canvas.toBuffer('image/png');
+      }
+      return tesseractToOcrPage(await pool().read(input, lang, opts?.layout), 0, 0);
     },
     ocrLanes: ocrLanes(),
     async keepRegions(image: unknown, boxes) {

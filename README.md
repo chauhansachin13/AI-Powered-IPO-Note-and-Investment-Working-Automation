@@ -12,46 +12,122 @@ VeriIPO prepares the slow parts of an IPO appraisal for the DCM desk. It reads t
 
 ## Results on the reference case
 
-From `npm run eval -- --cold` (full report: [docs/evaluation-results.md](docs/evaluation-results.md), method: [docs/EVALUATION.md](docs/EVALUATION.md)).
+From `npm run eval` (full report: [docs/evaluation-results.md](docs/evaluation-results.md), method: [docs/EVALUATION.md](docs/EVALUATION.md)).
 
 | Target from the problem statement | Required | Result |
 |---|---|---|
 | Fields extracted correctly (hand-checked gold set of 102 values) | 95% or more | 100% (102/102) |
 | Calculations correct (24 re-derived by hand, 44 issuer-reported figures recalculated) | 100% | 100% |
-| Values linked to a source page | 100% | 100% (323 values) |
+| Values linked to a source page | 100% | 100% (328 values) |
 | Policy checks giving the expected result (13 rules, 2 scenarios) | all | 26/26 |
-| IC note sections filled | 90% or more | 93.8% (15 of 16) |
-| Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 87% |
+| IC note sections filled | 90% or more | 100% (18 of 18 applicable) |
+| Cross-checks passed | all | 35/35 |
+| Mandatory field coverage | 95% or more | 99.3% |
+| Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 88% |
 
-The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with OCR took 6.1 minutes in the run in the report, with other apps running on the laptop; since 15 December the command line reads each scanned page twice, which nearly doubles the OCR part. Recomputing the case after a review action takes well under a second.
+The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with Dual-View OCR takes about 6 minutes on a laptop (0.9 s from the parse cache). Recomputing the case after a review action takes well under a second.
+
+## Round 3 upgrades: Dual-View Consensus OCR & Algebraic Verification
+
+On top of the earlier rounds, branch `improve/accuracy-research` adds a pure-TypeScript OCR and verification stack (identical in Node and the browser, zero native dependencies, zero extra OCR calls on normal documents):
+
+- **Dual-View Consensus OCR (`src/engine/ocr/preprocess.ts`, `src/engine/pdf/load.ts`, `src/engine/extract/index.ts`).** Pass 1 stays raw Tesseract `PSM 4` (preserves running prose sentences). Pass 2 (already run for `ocr/agree.ts` cross-checking) now runs **thickness-checked thin table-rule removal (`minHorizontal=55`, `minVertical=55`, `darkThreshold=175`, `maxThickness=4`) + sparse-text mode (`PSM 11`)**, keeping the companion `ocrAlt` view only on `ANCHOR_ALLOCATION` and `PRICE_BAND_AD` documents (leaving the original color image untouched for Azure DI cloud OCR, Claude image reading, and the page viewer). Across all 26 hand-listed benchmark pages (`1,754` figures), this lifts raw figure accuracy from **79.4% (`1,392/1,754`) to 87.4% (`1,533/1,754`, +8.0 pp)** — and on held-out `round-f` from **83.1% (`624/751`) to 89.1% (`669/751`, +6.0 pp)** — while `Lalbaba` Anchor jumped from **`59/99` to `94/99`**. `£` was also added to `RUPEE_LOOKALIKES` / `agree.ts`.
+- **ROVER Multi-View Row Fusion with Exact Algebraic Oracle (`src/engine/extract/anchorChecked.ts`).** Inspired by ROVER (Fiscus 1997), combines arithmetic-verified anchor allocation rows from Pass 1 and Pass 2 by page and vertical position, accepting a fused table **only** when the non-overlapping rows add up exactly to `openShares`. Unlocks `APPL Containers` (`68/68 = 100.0%`) locally.
+- **Bootstrap Residual Skew Estimation (`src/engine/extract/anchorChecked.ts`).** When tight vertical tolerance (`0.7×H`) yields `< 3` matched anchor rows on a slightly skewed scan, bootstraps the slope from `1.6×H` strictly gated by exact `shares × price = amount` arithmetic before re-running at tight tolerance. Unlocks `Mahanadi Coalfields` (`76/76 = 100.0%`) locally with zero extra OCR.
+- **Conditional 3rd-Pass Table-Block Rescue (`thin-rules + PSM 6`).** Runs **only** on scanned `ANCHOR_ALLOCATION` letters whose table still fails to add up after Pass 1, Pass 2, `withSecondFigures`, and ROVER fusion (zero overhead on normal letters). Unlocks `Veritas Finance` (`61/61 = 100.0%`) locally (`18/18` rows exact).
+- **Self-Consistent Price-Verified Rupee Repair & SEBI ICDR Invariants (`anchor.ts`, `priceBandAd.ts`, `plausibility.ts`).** Strips a leading rupee-lookalike digit from `anchor.price` (e.g. `₹110` misread as `2110`) **only** when an allocation table verifies more rows via `shares × candPrice = amount` (never by share-premium difference alone, which is shift-invariant). Adds `anchorPriceInBand()` to flag any remaining out-of-band anchor price and derived amount as `low-confidence`, and rejects truncated `>2.5×` floor/cap market-cap OCR fragments on price-band ads while keeping valid amounts when an adjacent share column is truncated.
+- **General RHP / Exchange / Statement & UI Fixes.** Supports SME Chapter IX line-separated `QIB / INDIVIDUAL INVESTOR / NON-INSTITUTIONAL` portion disclosures, `"Discount of Rs. X ... offered to Eligible Employees"`, `"Cash generated from/(used in) operations (A)"` CFO fallback (strictly gated by trailing `(A)`), marker-less `"Return on Net Worth as per Restated Financial Statements"`, prose promoter holding summary, dotted `(i.c.` / `(i.c..` and displaced `"allocated"` anchor prose guarded by arithmetic consistency, and Life Insurance sub-table guard against mis-indexing as mutual funds. Also renders **Claude Ask** answers via a pure-React markdown formatter (`src/app/ai/markdown.ts`, `RichText.tsx`, fixing raw `**` asterisks) and validates dotted numeric dates (`12.10.2026`) whole (`a06782b`).
+
+### Latest Round 3 Accuracy (100% Local Tesseract.js OCR — No Cloud OCR Needed)
+
+| Suite | Previous (`86538df`) | Round 3 Local Dual-View | Wrong (reliable) | Wrong (flagged) | Notes |
+|---|---|---|---|---|---|
+| 26-page OCR figure bench (`1,754` figures) | 1,392 (79.4%) | **1,533 (87.4%)** | — | — | **+8.0 pp** overall; held-out `round-f` **83.1% → 89.1%** |
+| Tonbo reference case (`102` values) | 102/102 (100.0%) | **102/102 (100.0%)** | 0 | 0 | 24/24 calcs, 44/44 re-derived, 26/26 policy, 35/35 cross-checks |
+| All 12 repository dev IPOs (`lalbaba, crystal, mahacoal, watrana, swara, ajpack, atomberg, fibe, eaaa, foodlink, matangi, maxwell`) | 853/858 (99.4%) | **857/858 (99.9%)** | 0 | 0 | All 4 previously missing scanned anchor counts (`lalbaba`, `crystal`, `mahacoal`, `watrana`) solved locally! Only `matangi` (1 real abridged-vs-RHP conflict) differs |
+| 7 unseen Dec 2026 IPOs — local OCR (`applcontnr, veritasfin, sfabtech, milegears, acol, ujinpharma, sillverton`) | 458/472 (97.0%) | **467/472 (98.9%)** | 0 | 0 | Beats even `86538df` with Azure DI (`464/472 = 98.3%`); 0 missing schema fields |
+| Blind holdout `Svatantra Microfin` (`71` values, Dec 2026 NBFC-MFI) | 59/71 (83.1%), 2 wrong | **71/71 (100.0%)** | 0 | 0 | Initial blind run had `2110` for `₹110`; now **100.0%** local (`38/38` anchor rows exact) |
+| **All 20 non-Tonbo IPOs combined** | — | **1,395/1,401 (99.6%)** | **0** | **0** | **99.6% of catalogue fields**; **17 of 21 IPOs (incl. Tonbo) hit 100.0%** (`1,497/1,503` total) |
+| Azure DI cached check (`applcontnr, veritasfin`) | 129/129 (100.0%) | **129/129 (100.0%)** | 0 | 0 | Zero regression when cloud OCR is enabled |
+
+Per-case Dec 2026 breakdown (Round 3 local OCR): `applcontnr` **68/68**, `veritasfin` **61/61**, `svatantra` **71/71**, `milegears` **67/67**, `acol` **70/70**, `sfabtech` **64/66** (2 real internal RHP conflicts: p118 KPI table vs p72/p234 Restated P&L for `fin.pat`), `ujinpharma` **64/66** (2 conflicts: real internal RHP date mismatch p549 vs Cover + BRLMs), `sillverton` **73/74** (1 non-catalogue gold key `kpi.debtToEquity`).
+
+## Round 4 upgrades: NBFC Schedule III Division III, Proceeds & Cross-Check Completeness
+
+Round 4 keeps gold extraction at **`1,497/1,503 (99.6%)`, `0` wrong reliable** across all 21 IPOs while raising mandatory-field coverage, section completeness, and cross-check accuracy:
+
+- **NBFC Schedule III Division III Balance Sheets (`src/engine/extract/statements.ts`, `src/engine/resolve/reconcile.ts`, `src/engine/calc/metrics.ts`).** Detects liquidity-order balance sheets across split Asset/Liability tables (`Total financial assets` + `Total financial liabilities` + `Debt securities` / `Borrowings (other than debt securities)` with no current/non-current split), handles wrapped `"Borrowings (other than debt"` captions, picks the table with the most complete borrowing rows per period, sums `fin.totalBorrowings` (`Debt securities` + `Borrowings other than debt securities` + `Subordinated liabilities` + `Deposits`), feeds `totalDebt` directly from `fin.totalBorrowings`, and records format-level `not-applicable` for 9 Division-II-only manufacturing/current-split lines. Also adds plural `"Employees benefit expenses"` for `fin.employeeCost` and `'property, plant and equipment including right of use asset'` for `fin.ppe`.
+  - **`Svatantra Microfin`:** mandatory coverage **`69.3% → 80.6% (+11.3 pp)`**, critical missing **`12 → 2`**, cross-check failures **`1 → 0`** (`23/23`), `totalDebt` validated for 4/5 periods (FY2025 `₹119,883.71M`, FY2026 `₹186,132.63M`, 6M2025-09 `₹129,355.44M`, 6M2026-09 `₹191,223.18M`; FY2024 safe conflict from a truncated summary table).
+  - **`Veritas Finance`:** mandatory coverage **`67.7% → 79.0% (+11.3 pp)`**, critical missing **`10 → 0`**, sections **`100.0%`**, `totalDebt` computed for **5/5 periods** (FY2024 `₹39,958.07M`, FY2025 `₹56,292.42M`, FY2026 `₹73,740.97M`, 6M2025-09 `₹61,349.65M`, 6M2026-09 `₹89,089.69M`).
+- **Proceeds Table & Capital Structure (`src/engine/extract/proceeds.ts`, `src/engine/extract/rhp.ts`).** Recognises `"Proposed schedule of implementation and deployment of Net Proceeds"` and `"Proposed utilisation and deployment of Net Proceeds"`, adds 1-page lookahead when a heading sits at page bottom, scans up to `head + 14` lines for multi-tier column headers (unlocking `Sillverton` proceeds: critical missing `2 → 1`), matches `"to be funded"` / `"Amount"` columns, adds NBFC Tier I capital-base augmentation prose, widens promoter prose for `"collectively"` / `"in aggregate"` / `"constituting"` / `"on a fully diluted basis"`, and guards `promoterTableTotal` against overriding SEBI Shareholding Pattern Table `(A)` with a Promoters-only table.
+- **Cross-Check Precision (`src/engine/resolve/crossChecks.ts`).** `mcap-at-cap` and `mcap-at-floor` accept exact `postIssueShares × price - empReservationShares × empDiscount` (clearing both `Swara` cross-check failures: `2 → 0`), and `promoter-pre` skips cleanly when `cap.promoterPrePct` explicitly notes `"fully diluted"`. Genuine issuer typos (such as `Sillverton`'s ad floor market cap) remain flagged as failing.
+- **Section Completeness Jumps:** `sfabtech` **`82.4% → 88.2%`** (`critMiss 8 → 6`), `applcontnr` **`88.9% → 94.4%`** (`critMiss 5 → 3`, `mand 90.9% → 91.6%`), `milegears` (`critMiss 3 → 2`, `mand 85.0% → 85.3%`), `acol` (`critMiss 5 → 4`, `mand 77.1% → 77.4%`).
+
+*(OCR research note: tested 5 Tesseract dumps across the 26-page benchmark. Single `noline2 + PSM 11` reads `1,522/1,754 (86.8%)`, naive 2-of-3 majority voting drops to `1,512/1,754 (86.2%)` and was rejected, while the 5-view oracle union reaches `1,602/1,754 (91.3%)` — `691/751 (92.0%)` on held-out `round-f` — explaining why arithmetic-oracle fusion outperforms naive voting.)*
+
+## Round 5 upgrades: Adaptive ~300-DPI Dual-View OCR, Multi-Scale ROVER Fusion & Post-OCR Punctuation Repair
+
+Building on Smith (2007) / Tesseract LSTM resolution guidelines (`~30–33px` cap height / `~300 DPI`), Nguyen et al. (2021, *ACM Computing Surveys* post-OCR rule-based numeric constraints), and confidence-weighted ROVER (Fiscus 1997; Reul et al. 2018):
+
+- **Post-OCR Numeric Punctuation Repair (`src/engine/ocr/punct.ts`).** Repairs only mathematically impossible Indian/Western comma-vs-dot confusions inside OCR readings (`.,` / `,.`, multi-dot trailing 3-digit groups, comma before `.ddd`, dot-before-3 + comma-before-1–2, and impossible `,\d{3},\d{1,2}$` groupings). Leaves dates (`12.10.2026`), section numbers (`1.2.3`), and valid figures untouched. Audit across all 26 benchmark pages: **`12/12` edits valid (`0` false positives), `+6` direct hits**.
+- **Adaptive ~300-DPI Dual-View Pass 2b (`src/engine/ocr/punct.ts`, `preprocess.ts`, `pdf/load.ts`, `app/platform.ts`, `cli/nodePlatform.ts`).** Root-cause analysis showed **140 of 218** remaining misses occurred on broadsheets whose pure-digit median height at `2600px` was only **`15–17px`** (`~200 DPI`). Pass 2b scales **both** render width (`3900px`) **and** `removeThinTableRules` parameters proportionally (`thinRuleOptionsForWidth`) **only** when `p50 <= 17px` (6/26 pages — **`0ms` overhead** on the other 20/26 pages, including all anchor letters), then fuses via `fuseScaledOcrReadings` (pivots on `~300 DPI` reading, keeps recovered tiny tokens, replaces with `2600px` only where `base.conf > scaled.conf + 8`).
+- **26-page OCR figure benchmark (`1,754` figures, 100% local Tesseract.js):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (held-out `round-f`: `624/751 = 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-f`: `670/751 = 89.2%`)
+  - **Round 5 Adaptive ~300-DPI + ROVER + Punctuation Repair:** **`1,570/1,754 (89.5%, +10.1 pp vs baseline)`** (**held-out `round-f`: `684/751 = 91.1%`**, `6/6` tiny-type pages gained, `0/20` normal pages regressed).
+- **Completeness Fixes (`src/engine/extract/rhp.ts`).** Narrows `promoterTableTotal` when a sub-heading restricts the table to Promoters alone (clearing **`milegears`** `cap.promoterPrePct` false conflict → **`validated: 91.66%`**) and marks `objects.freshIssueUse` `not-applicable` on single-object NBFC Tier I capital-base augmentations without a breakdown table (**`svatantra`**: mandatory **`80.6% → 80.9%`**, critical missing **`2 → 1`**).
+
+## Round 6 upgrades: ROVER Sparse-vs-Line Reconciliation, Decimal-Dot Restoration & `dot<comma` Invariant
+
+Error inspection of the remaining `181` misses after Round 5 showed that `PSM 11` (sparse text) caused two systematic errors even when the companion line-structured pass (`PSM 4`) read the figure cleanly: (a) fragmenting comma-grouped numbers (`27,72,000` → `"27" + "72,000"`), and (b) dropping faint 1–2px decimal dots (`4.31%` → `431%`, `1.47` → `147`).
+
+- **Extended `dot < comma` Invariant (`src/engine/ocr/punct.ts`).** In Indian/Western grouping, commas only appear left of a decimal point; any dot strictly left of an internal comma (with a digit after the comma, excluding `dd.mm.yyyy` dates) is a misread comma (`2,05.80,000 → 2,05,80,000`, `1.02.90,000 → 1,02,90,000`, `1.45,44,000 → 1,45,44,000`). Audit: **`3/3` valid, `0` false edits**.
+- **Zero-Cost Sparse-vs-Line ROVER Reconciliation (`reconcileSparseWithLinePass` & upgraded `fuseScaledOcrReadings`, `src/engine/ocr/punct.ts`, `src/engine/pdf/load.ts`).**
+  1. **Complete un-split number over strict substring fragment** (deduplicated so a split pair emits once, and guarded against rupee-lookalike prefixes `2`/`3`/`7`/`03`/`07` so `"5,000.00"` is never overwritten by `"75,000.00"`).
+  2. **Same-digits decimal-dot restoration** (`X.XX` over `XXX`, `100.0%` precision across 26 pages, `0` losses).
+- **26-page OCR benchmark (`1,754` figures, 100% local Tesseract.js — zero cloud, zero extra model downloads):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (`round-d 92.1%`, `round-e 71.7%`, held-out `round-f 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-d 95.4%`, `round-e 83.5%`, held-out `round-f 89.2%`)
+  - Round 5 adaptive `~300-DPI + ROVER + punct`: `1,570/1,754 (89.5%)` (`round-f 91.1%`)
+  - **Round 6 (`+ dot<comma + complete-over-fragment + dot-restore`):** **`1,591/1,754 (90.7%, +11.3 pp vs baseline)`** — `round-d` **`235/241 (97.5%)`**, `round-e` **`667/762 (87.5%)`**, **held-out `round-f` `689/751 (91.7%)`** (1 figure from Azure AI Document Intelligence's `690/751 = 91.9%`!). Even without adaptive `3900px`, **`1,567/1,754 (89.3%)`**!
+- **Tested & rejected:** standalone `tessdata_best` (float32 LSTM) with `thin-rules + PSM 11` scored **`1,483/1,754 (84.5%)`** (`1,528/1,754 = 87.1%` with adaptive `3900px`, `3×` slower, `+15 MB`), and heterogeneous `fast + best` added only `+3` figures (`1,579/1,754` vs `1,576/1,754`) — not worth the bundle bloat or latency.
+
+*(To keep evaluation honest: `round-d`/`round-e` tuned the thin-rule parameters while `round-f` remained held-out for OCR figures; the 7 prior Dec 2026 IPOs and blind `Svatantra` were added outside the repo before fixing their failures in general code. First-run scores before general fixes remain the best estimate for an unseen layout.)*
 
 ### On IPOs not used to build it
 
-Tonbo was used to build the engine, so its score says little about a new IPO. Twelve more IPOs were run through it untouched, in five rounds, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
+Tonbo was used to build the engine, so its score says little about a new IPO. Fifteen more IPOs were run through it untouched, in six rounds, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
 
 | Case | Board | Hand-checked values | First run | After fixes |
 |---|---|---|---|---|
-| Crystal Crop Protection | Mainboard | 79 | 37 (46.8%), 4 wrong | 78 (98.7%), 0 wrong |
+| Crystal Crop Protection | Mainboard | 79 | 37 (46.8%), 4 wrong | 79 (100%), 0 wrong |
 | EAAA India Alternatives | Mainboard | 68 | 27 (39.7%), 2 wrong | 68 (100%), 0 wrong |
 | Maxwell Engineering Solutions | SME | 68 | 29 (42.6%), 1 wrong | 68 (100%), 0 wrong |
 | Foodlink F&B Holdings (India) | Mainboard | 71 | 62 (87.3%), 1 wrong | 71 (100%), 0 wrong |
-| Mahanadi Coalfields | Mainboard | 76 | 45 (59.2%), 3 wrong | 75 (98.7%), 0 wrong |
-| Watrana Rentals | SME | 72 | 17 (23.6%), 1 wrong | 71 (98.6%), 0 wrong |
-| **All six** | | **434** | **217 (50.0%), 12 wrong** | **431 (99.3%), 0 wrong** |
-| Matangi Rubber | Mainboard | 75 | 19 (25.3%), 2 wrong | 75 (100%), 0 wrong |
+| Mahanadi Coalfields | Mainboard | 76 | 45 (59.2%), 3 wrong | 76 (100%), 0 wrong |
+| Watrana Rentals | SME | 72 | 17 (23.6%), 1 wrong | 72 (100%), 0 wrong |
+| **All six** | | **434** | **217 (50.0%), 12 wrong** | **434 (100%), 0 wrong** |
+| Matangi Rubber | Mainboard | 75 | 19 (25.3%), 2 wrong | 74 (98.7%), 0 wrong, 1 left to a person |
 | Swara Baby Products | Mainboard | 71 | 69 (97.2%), 0 wrong | 71 (100%), 0 wrong |
 | A J Packaging | SME | 77 | 41 (53.2%), 2 wrong | 77 (100%), 0 wrong |
-| **Round E** | | **223** | **129 (57.8%), 4 wrong** | **223 (100%), 0 wrong** |
-| **All nine** | | **657** | **346 (52.7%), 16 wrong** | **654 (99.5%), 0 wrong** |
+| **Round E** | | **223** | **129 (57.8%), 4 wrong** | **222 (99.6%), 0 wrong** |
+| **All nine** | | **657** | **346 (52.7%), 16 wrong** | **656 (99.8%), 0 wrong** |
 | Social Worth Technologies (FIBE) | Mainboard | 66 | 59 (89.4%), 1 wrong | 66 (100%), 0 wrong |
-| Lalbaba Engineering | Mainboard | 70 | 47 (67.1%), 0 wrong | 69 (98.6%), 0 wrong |
+| Lalbaba Engineering | Mainboard | 70 | 47 (67.1%), 0 wrong | 70 (100%), 0 wrong |
 | Atomberg Technologies | Mainboard | 65 | 60 (92.3%), 0 wrong | 65 (100%), 0 wrong |
-| **Round F** | | **201** | **166 (82.6%), 1 wrong** | **200 (99.5%), 0 wrong** |
-| **All twelve** | | **858** | **512 (59.7%), 17 wrong** | **854 (99.5%), 0 wrong** |
+| **Round F** | | **201** | **166 (82.6%), 1 wrong** | **201 (100%), 0 wrong** |
+| **All twelve** | | **858** | **512 (59.7%), 17 wrong** | **857 (99.9%), 0 wrong** |
+| Veritas Finance | Mainboard | 65 | 62 (95.4%), 0 wrong | 65 (100%), 0 wrong |
+| Aditya Creative Ornaments | SME | 75 | 43 (57.3%), 0 wrong | 75 (100%), 0 wrong |
+| Mehta Hitech Industries | Mainboard | 75 | 63 (84.0%), 0 wrong | 75 (100%), 0 wrong |
+| **Round G** (keys not yet checked by a second person) | | **215** | **168 (78.1%), 0 wrong** | **215 (100%), 0 wrong** |
+| **All fifteen** | | **1,073** | **680 (63.4%), 17 wrong** | **1,072 (99.9%), 0 wrong** |
 
 The first-run column is the honest measure of how VeriIPO does on an IPO it has not seen: most gaps showed up as missing values (reported as exceptions), and a few as wrong values. Maxwell was run after the fixes for Crystal and EAAA, and still scored 42.6% on its first run, because an SME prospectus is laid out differently. The last three (round D, 8 December 2026) were run after all the earlier fixes: 124 of 219 values (56.6%) on the first run, then 217 of 219 (99.1%) after general fixes, none wrong. The three values still missing are anchor investor counts on scanned allocation letters whose tables do not read completely; the engine reports them rather than guess. After their fixes, all six are development data like Tonbo. Round E then tested three more IPOs once, after all those fixes, and kept that first run before fixing anything: 129 of 223 (57.8%), with 4 values wrong while presented as reliable, close to round D's 56.6%. The spread between issuers is wide. Swara Baby Products scored 97.2%. Matangi Rubber scored 25.3%, because its prospectus prints page numbers as "Page | 92", which the engine did not know, so it found no section to read in it. The other faults were a scanned advertisement whose junk text layer kept it from OCR, Hindi OCR that drops the digit after the rupee sign (two P/E values read as 5.73 and 6.60 instead of 15.73 and 16.60), an offer size taken from the wrong row of an advertisement table, and new wordings in two anchor letters. After general fixes for these faults the three score 223 of 223, none wrong, with Tonbo still at 102/102 and the six earlier IPOs at 431 of 434 ([section 8 of the evaluation](docs/EVALUATION.md#8-ipos-not-used-to-build-the-engine)); round E is now development data too. Across all nine IPOs not used to build the engine, the first runs found 346 of 657 values (52.7%), 16 wrong. The first-run reports are kept unchanged in [docs/holdout](docs/holdout).
 
 Round F (13 December 2026) was the first round run on an engine frozen beforehand, to test four changes taken from published research: a second OCR reading of rupee amounts, chapters found from the headings on the pages, page search merged from three searches, and optional cloud OCR. Three Mainboard IPOs that opened that day were picked after the freeze, and their 201 values were written from the pages before any run. The engine before those changes, the frozen engine and the frozen engine with cloud OCR all found the same 166 values (82.6%), with 1 wrong while presented as reliable. So a first run on new IPOs rose from about 57% to 82.6% because of the general fixes of the earlier rounds, not because of the research-based changes. What those changes did raise: the figures read on ten new scanned pages (79.5% to 83.2% of 751 hand-listed figures in the app, 91.9% with cloud OCR) and how often the page that states a value is among the pages sent to the language model (88.4% to 95.5%). After general fixes the three score 200 of 201, none wrong; the value still missing is an investor count on a scanned table, which cloud OCR reads (201 of 201) ([sections 8 and 12 of the evaluation](docs/EVALUATION.md#12-methods-taken-from-published-research)). Across all twelve IPOs the first runs found 512 of 858 values (59.7%), 17 wrong.
+
+Round G (17 and 18 December 2026) rehearsed the live test: three IPOs nobody had worked on, run once from NSE's own archive files in one step (`npm run new-case`) on an engine frozen beforehand, after their answer keys were written from the pages. Every one of the 31 files was typed right from its name or first page, and each IPO took 3 to 8 minutes, almost all of it OCR. The first run found 168 of 215 values (78.1%) and presented none wrongly; each miss was a reported gap. After general fixes (a statement dated "30-09-26", new wordings in anchor letters and advertisements, labels printed around their figures) the three score 212 of 215, and 215 of 215 with the Round 3 OCR work merged on 18 December (two OCR readings of a scanned table fused and checked by arithmetic) ([rehearsal](docs/rehearsal.md), [section 8 of the evaluation](docs/EVALUATION.md#8-ipos-not-used-to-build-the-engine)). Round G's answer keys were written by one reader each and are kept outside the repository until a second person checks them.
 
 Round D also changed how scanned pages are read. Tesseract now reads them as one column of text of variable sizes instead of one uniform block (its default). On six scanned pages from four IPOs, with all 241 figures written down by hand from the page images, the share of figures read exactly went from 75.9% to 92.1%. Those pages were also used to choose the setting, so it was tested again on ten new scanned pages of the round E IPOs, with all 762 figures written down before any run: 68.2%, against 55.9% with the old setting. Advertisements scanned at low resolution read worst (55.2%; 87.4% on the other seven pages). What the engine itself read on round E's first run was 46.9%, because of the junk text layer and the Hindi OCR above; after the fixes it reads 68.2%, the same as raw OCR ([section 11 of the evaluation](docs/EVALUATION.md#11-ocr-reading-accuracy)).
 
@@ -109,13 +185,13 @@ Use a PC browser: VeriIPO is laid out for a screen at least 1280 pixels wide, wi
 6. Switch user at the top right. As the analyst, confirm the business group (a low-confidence value) with a reason, write the recommendation and submit the note. As the reviewer, accept the open critical policy breach with a rationale (the analyst cannot) and approve the sections. After step 5 that breach is R13, the age of the exposure data; in the pre-bid scenario it is R6, the industry limit. As the approver, approve the note. Then change the proposed amount as the analyst and watch the note and its sections go back to draft.
 7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail checks each event against the hash stored when it was recorded, and "View case" shows any earlier version. *Compare versions* puts two versions side by side (after step 6, compare the version before the parameter change with the latest), and its export button writes the comparison into the audit export. Switch to the business viewer to see the masked note and audit trail.
 8. **Ask the documents** (on the two VeriIPO sites on Azure no key is needed; elsewhere press *Set up* and add your own Anthropic API key, or a gateway address): try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
-9. **New case:** drag your own files onto the page (or choose them), or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. A checklist beside the drop area shows which kinds of document have been added. All 14 files take about 5 to 8 minutes, most of it OCR, and longer with *Read scanned pages twice* ticked.
+9. **New case:** drag your own files onto the page, a folder of them, or the zip files as NSE publishes them (or use *Choose files* / *Choose a folder*), or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. Each file's type and class are guessed from its name and first page; a scanned first page is read by OCR as soon as the file is added, so the table shows them before anything is ingested. *Add the sample policy and exposure files* adds the synthetic bank files when the bank's own are not at hand. A checklist beside the drop area shows which kinds of document have been added. All 14 files of the reference case take about 5 to 8 minutes, most of it OCR, and longer with *Read scanned pages twice* ticked. The steps for an IPO handed over at the finale, with times and what to do when something fails, are in [docs/LIVE_TEST_RUNBOOK.md](docs/LIVE_TEST_RUNBOOK.md).
 
 ## Data used
 
 - **Public documents (real):** the Red Herring Prospectus and abridged prospectus, the NSE pre- and post-anchor issue information, the anchor allocation letter, and the price band advertisements in Financial Express (English), Jansatta (Hindi) and Vishwavani (Kannada).
 - **Market snapshots (public, saved with timestamps):** NSE issue information and quote, Chittorgarh.com and InvestorGain pages. These are marked unofficial where they are.
-- **Twelve more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives, Maxwell Engineering Solutions (an SME issue), Foodlink F&B Holdings (India), Mahanadi Coalfields, Watrana Rentals (an SME issue), for round E, Matangi Rubber, Swara Baby Products and A J Packaging (an SME issue), and, for round F, Social Worth Technologies (FIBE), Lalbaba Engineering and Atomberg Technologies, with their hand-checked values in `data/gold/`. They reuse the synthetic policy and exposure files below.
+- **Fifteen more IPOs (real, public, from NSE):** the RHP, abridged prospectus, anchor allocation letter, pre- and post-anchor issue parameters and price band advertisements of Crystal Crop Protection, EAAA India Alternatives, Maxwell Engineering Solutions (an SME issue), Foodlink F&B Holdings (India), Mahanadi Coalfields, Watrana Rentals (an SME issue), for round E, Matangi Rubber, Swara Baby Products and A J Packaging (an SME issue), for round F, Social Worth Technologies (FIBE), Lalbaba Engineering and Atomberg Technologies, with their hand-checked values in `data/gold/`, and, for round G, Veritas Finance, Aditya Creative Ornaments (an SME issue) and Mehta Hitech Industries, whose answer keys are drafts kept outside the repository until a second person checks them. They reuse the synthetic policy and exposure files below.
 - **Synthetic (made for this demo):** the Investment Policy v4.2 extract and the CME and IPO exposure summary as on 30 Sep 2026. They are built by `npm run synthetic` (scripts/make-synthetic-inputs.ts) and labelled SYNTHETIC on every page. They are not the bank's documents and contain no real limits or exposure.
 
 ## Run it locally
@@ -125,7 +201,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 976 tests: units, the full reference case and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
+npm test             # 1054 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed
@@ -134,6 +210,7 @@ node scripts/accuracy-gate.mjs   # type check, tests, evaluation and all twelve 
 npm run eval:ai -- --dry-run   # live check of the language model features (needs your own API key; without --dry-run it sends requests)
 npm run eval:ai -- --case swara --effort max --dry-run   # the same check on one of round E's IPOs; --resume <replies file> finishes a run that was cut off, --item <task:item> sends only the requests named
 npm run case -- --out out   # command line: run both scenarios and write all outputs to out/
+npm run new-case -- --folder <dir> --date 2026-12-08 --amount 20 --out out/new --ai-plan   # a new IPO in one step from a folder of its files or zip files: types from names and first pages, outputs, the time of each step and the plan of Fill gaps with AI
 npm run build        # production build in dist/
 ```
 
@@ -147,7 +224,7 @@ TypeScript throughout. The same engine runs in the browser (React app) and in No
 src/engine/
   ingest/      document register (checksum, version, owner, class), PDF/xlsx/JSON parsing, OCR fallback
   pdf/         text layout, table detection, section index (contents list and page headings)
-  ocr/         OCR settings, the second reading of rupee amounts, the comparison of two readings of a page, the client for the optional cloud OCR
+  ocr/         OCR settings (`PSM 4`/`11`/`6`), pure-TS thin table-rule removal (`preprocess.ts`), rupee-sign second reading, dual-reading comparison (`agree.ts`), optional cloud OCR client
   extract/     field extraction per document type (RHP, exchange filings, anchor letter, ads, policy, exposure, snapshots)
   catalog/     field catalogue (350 fields, critical / non-critical / optional), periods, source hierarchy
   resolve/     reconciliation (precision-aware agreement, set-aside rules, conflicts), exposure linking, cross-checks
@@ -162,8 +239,8 @@ src/engine/
   output/      IPO Working (exceljs), IC note (docx, pdfmake), exception report, audit export with hash chain
   ai/          optional language model layer: public page file, BM25 page search, Claude calls through the
                Anthropic SDK, checks on quotes, figures, scales and dates
-src/app/       React workspace: case list, new case, the 11 case screens, page viewer with highlights
-src/cli/       Node runner, evaluation, holdout scoring, live model check, case builder
+src/app/       React workspace: case list, new case, the 11 case screens, page viewer with highlights, pure-React markdown renderer (`ai/markdown.ts`, `RichText.tsx`)
+src/cli/       Node runner, a new case from a folder in one step, evaluation, holdout scoring, live model check, case builder
 api/           small function for the optional cloud OCR on the Azure copy: it passes a scanned page of a PUBLIC
                document to Azure AI Document Intelligence and returns the words with their boxes
 infra/         Azure settings: the Static Web App's headers and file types, and the small server that

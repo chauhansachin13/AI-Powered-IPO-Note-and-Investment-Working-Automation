@@ -16,8 +16,10 @@ export interface OcrWord {
   second?: string;
 }
 
-/** How the text lies on the image: a page of running text, or separate pieces scattered on it. */
-export type OcrLayout = 'page' | 'sparse';
+/** How the text lies on the image: a page of running text, separate pieces scattered on it, or one uniform table block. */
+export type OcrLayout = 'page' | 'sparse' | 'block';
+/** Optional pixel preprocessing applied before local OCR (leaves the original image intact for cloud OCR / viewer). */
+export type OcrPreprocess = 'none' | 'thin-rules';
 
 export interface OcrLine {
   text: string;
@@ -51,7 +53,7 @@ export interface Platform {
   /** Extra options merged into getDocument() (worker settings, font paths...). */
   pdfjsOptions?: Record<string, unknown>;
   renderPage(page: any, scale: number): Promise<RenderedPage>;
-  ocr(image: unknown, lang: string, opts?: { layout?: OcrLayout }): Promise<OcrPage>;
+  ocr(image: unknown, lang: string, opts?: { layout?: OcrLayout; preprocess?: OcrPreprocess }): Promise<OcrPage>;
   /** How many pages ocr() can read at the same time; 1 where it is not given. */
   ocrLanes?: number;
   /**

@@ -20,6 +20,53 @@ export interface TocEntry {
 }
 
 const TOC_LINE = /^(.{3,140}?)\s*(?:\.{2,}|…+|\s{2,}|\.\s)\s*\.*\s*(\d{1,4})\s*$/;
+// Single-space-separated TOC entries (common in SME prospectuses without leader dots):
+// require a letter-bearing title starting with a capital letter and a trailing printed page number.
+const SIMPLE_TOC_LINE = /^([A-Z][A-Za-z0-9 &(),.’'’\/–—-]{2,140}?)\s+(\d{1,4})\s*$/;
+const BARE_TOC_PAGE = /^(?:[IVXLC]+\.\s+)?(\d{1,4})\s*(.*)$/;
+
+function parseSimpleToc(tocPages: ParsedPage[], pageCount: number): TocEntry[] {
+  const entries: TocEntry[] = [];
+  for (const p of tocPages) {
+    const lines = p.text.split('\n').map((l) => l.trim()).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (/^(?:table of contents?|contents|section\s+contents\s+page\s+no\.?)$/i.test(ln.replace(/\s+/g, ' '))) continue;
+      if (/^[IVXLC]+\.\s+[A-Z ]+$/.test(ln) && !/\d+$/.test(ln)) continue; // part banner without page number
+      let title: string | null = null;
+      let printed: number | null = null;
+      const m = SIMPLE_TOC_LINE.exec(ln);
+      if (m) {
+        title = m[1];
+        printed = +m[2];
+      } else if (i + 1 < lines.length && /^[A-Z][A-Z0-9 &(),.’'’\/–—-]{3,140}$/.test(ln) && !/\d$/.test(ln)) {
+        // Wrapped title whose page number sits on the next line ("CERTAIN CONVENTIONS ... AND" / "19" / "MARKET DATA..."
+        // or "MAIN PROVISIONS OF ... OUR" / "VIII. 370" / "COMPANY")
+        const b = BARE_TOC_PAGE.exec(lines[i + 1]);
+        if (b && +b[1] >= 1 && +b[1] <= pageCount) {
+          printed = +b[1];
+          let cont = b[2].trim();
+          if (!cont && i + 2 < lines.length && /^[A-Z][A-Z0-9 &(),.’'’\/–—-]{2,80}$/.test(lines[i + 2]) && !/\d$/.test(lines[i + 2])) {
+            cont = lines[i + 2];
+            i++;
+          }
+          title = `${ln} ${cont}`.trim();
+          i++;
+        }
+      }
+      if (!title || printed === null || printed < 1 || printed > pageCount) continue;
+      title = title.replace(/[.\s]+$/, '').replace(/\s+/g, ' ').trim();
+      if (!/[A-Za-z]{3,}/.test(title) || /table of contents?\b/i.test(title)) continue;
+      if (/\b(?:19|20)\d{2}\b/.test(String(printed)) && printed > pageCount) continue;
+      entries.push({ title, printed, level: /^section\s*[-–—]?\s*[ivxlc\d]+\b/i.test(title) ? 1 : 2 });
+    }
+  }
+  if (entries.length < HEADINGS_MIN_FOUND) return [];
+  // Monotonicity gate: printed page numbers in a real contents list do not jump backward.
+  let nonDec = 0;
+  for (let i = 1; i < entries.length; i++) if (entries[i].printed >= entries[i - 1].printed) nonDec++;
+  return nonDec >= Math.floor((entries.length - 1) * 0.9) ? entries : [];
+}
 
 export function parseToc(pages: ParsedPage[]): TocEntry[] {
   // "Table of Contents", or "Table of Content" as some SME prospectuses print it
@@ -47,6 +94,10 @@ export function parseToc(pages: ParsedPage[]): TocEntry[] {
       // "SECTION III - INTRODUCTION", "SECTION - III INTRODUCTION", "SECTION VII- ISSUE RELATED INFORMATION"
       entries.push({ title, printed: +m[2], level: /^section\s*[-–—]?\s*[ivxlc\d]+\b/i.test(title) ? 1 : 2 });
     }
+  }
+  if (entries.length < HEADINGS_MIN_FOUND) {
+    const simple = parseSimpleToc(tocPages, pages.length);
+    if (simple.length > entries.length) return simple;
   }
   return entries;
 }

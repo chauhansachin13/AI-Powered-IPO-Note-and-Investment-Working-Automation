@@ -100,7 +100,7 @@ for (const it of items) {
   if (rupeeRead) first = applyRupeeSecondReading(first, rupeeRead).page;
   const s1 = (Date.now() - t0) / 1000;
   t0 = Date.now();
-  const second = await pf.ocr(rendered.image, 'eng', { layout: 'sparse' });
+  const second = await pf.ocr(rendered.image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
   const s2 = (Date.now() - t0) / 1000;
   const a = score(wordsOf(first).map((w) => w.text), it.exp);
   const b = score(wordsOf(second).map((w) => w.text), it.exp);

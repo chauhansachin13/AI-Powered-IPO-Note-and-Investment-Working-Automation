@@ -120,7 +120,14 @@ function programmeDates(ctx: ExtractContext) {
           let role = roleOf(prev ? before.slice(prev.index + 4) : before) ?? roleOf(`${line.cells.filter((c) => c.x1 <= cell.x0 + 1).pop()?.text ?? ''} ${before}`) ?? (datesIn(left).length ? null : roleOf(`${left} ${before}`));
           for (let h = i - 1; !role && h >= 0 && h >= i - 3; h--) {
             if (datesIn(page.lines[h].text).length) break;
-            role = roleOf(page.lines.slice(h, i).flatMap((l) => l.cells.filter((c) => overlaps(c, cell))).map((c) => c.text).join(' '));
+            const over = page.lines.slice(h, i).flatMap((l) => l.cells.filter((c) => overlaps(c, cell))).map((c) => c.text).join(' ');
+            role = roleOf(over);
+            // "BID/OFFER CLOSES ON: MONDAY," over "MARCH 8, 2027": the day of the week must be the date's
+            const day = /\b((?:mon|tues|wednes|thurs|fri|satur|sun)day)\W*$/i.exec(over)?.[1].toLowerCase();
+            if (role && day && day !== new Date(`${d.iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }).toLowerCase()) {
+              role = null;
+              break;
+            }
           }
           // or under it: "THURSDAY, DECEMBER 24, 2026" right above "BID/ OFFER CLOSES ON"
           const under = page.lines[i + 1];

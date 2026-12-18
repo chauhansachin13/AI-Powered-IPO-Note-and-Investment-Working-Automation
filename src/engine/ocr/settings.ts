@@ -23,6 +23,14 @@ export const OCR_PAGE_SEG_MODE = '4';
 export const OCR_SPARSE_SEG_MODE = '11';
 
 /**
+ * Tesseract's uniform-block mode (PSM 6), used ONLY as a conditional third-pass rescue on scanned
+ * anchor allocation letters whose table still fails to add up after Pass 1 (raw PSM 4), Pass 2
+ * (thin-rule-cleaned PSM 11), and ROVER row fusion. After thin-rule removal clears gridlines,
+ * PSM 6 keeps dense tabular rows aligned across wide column gaps.
+ */
+export const OCR_BLOCK_SEG_MODE = '6';
+
+/**
  * The model that reads a line a second time to tell a rupee sign from a digit (see rupee.ts). The
  * English model has no rupee sign; of the bundled models the Hindi one has it and the Latin digits.
  */

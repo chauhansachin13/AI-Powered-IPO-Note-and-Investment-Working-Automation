@@ -4,7 +4,7 @@
 // checks that every row comes back whole. No value from a real case is used.
 
 import { describe, expect, it } from 'vitest';
-import { extractAnchor, parseAnchorRows } from '../src/engine/extract/anchor';
+import { extractAnchor, parseAnchorRows, rejoinSplitRows } from '../src/engine/extract/anchor';
 import { computeMetrics } from '../src/engine/calc/metrics';
 import { newContext } from '../src/engine/extract/common';
 import { peerKind, readPeerTable } from '../src/engine/extract/peers';
@@ -1221,5 +1221,311 @@ describe('layouts and wordings first met in round E', () => {
     expect(value(ctx, 'kpi.patMargin', 'FY2024')).toBe(6.4);
     expect(value(ctx, 'kpi.ebitdaMargin', 'FY2026')).toBe(15.2);
     expect(ctx.out.every((c) => c.citation.page === 121)).toBe(true);
+  });
+});
+
+describe('layouts and wordings first met in round G', () => {
+  const value = (ctx: ReturnType<typeof offerDocument>, key: string, period: string | null = null) => ctx.out.find((c) => c.fieldKey === key && (period === null || c.period === period))?.value;
+
+  it('reads an anchor letter whose figures carry no % sign or paise, two rows of it set over two lines', () => {
+    const ctx = offerDocument(
+      [
+        page([
+          line(740, [60, 'Date: March 9, 2027']),
+          line(728, [60, 'The Board of Directors in their meeting held on March 9, 2027 have finalized allocation of an aggregate of 9,20,000 Equity Shares, to Anchor Investors at Anchor Investor Allocation Price of ₹ 125.00 per Equity Share in the following manner:']),
+          line(700, [78, '1.'], [103, 'HARROW LANE FUND'], ...figs('4,00,000', '43.48', '125', '5,00,00,000')),
+          line(682, [78, '2.'], [103, 'TAMARIND COAST'], [291, '3,00,000'], [369, '32.61'], [428, '125']),
+          line(670, [103, 'EQUITY TRUST'], [474, '3,75,00,000']),
+          line(652, [78, '3.'], [103, 'QUILLFEATHER'], [369, '21.74'], [428, '125']),
+          line(640, [103, 'OPPORTUNITIES FUND'], [291, '2,00,000'], [474, '2,50,00,000']),
+          line(622, [78, '4.'], [103, 'OLD MILL TRUST'], ...figs('20,000', '2.17', '125', '25,00,000')),
+          line(604, [164, 'TOTAL'], [285, '9,20,000'], [369, '100.00'], [474, '11,50,00,000']),
+          line(586, [60, 'Out of the total allocation, no equity shares are allocated to Domestic Mutual Fund, Life Insurance Companies and Pension Fund.']),
+        ]),
+      ],
+      'ANCHOR_ALLOCATION',
+    );
+    extractAnchor(ctx);
+    expect(value(ctx, 'anchor.shares')).toBe(920000);
+    expect(value(ctx, 'anchor.price')).toBe(125);
+    expect(value(ctx, 'anchor.investorCount')).toBe(4);
+    expect(value(ctx, 'anchor.mfShares')).toBe(0);
+    expect(value(ctx, 'anchor.mfPct')).toBe(0);
+    // the rows read back with their names, the split rows whole
+    const { rows } = parseAnchorRows(ctx.parsed.pages);
+    expect(rows.map((r) => [r.sno, r.name, r.shares, r.amount])).toEqual([
+      [1, 'HARROW LANE FUND', 400000, 50000000],
+      [2, 'TAMARIND COAST EQUITY TRUST', 300000, 37500000],
+      [3, 'QUILLFEATHER OPPORTUNITIES FUND', 200000, 25000000],
+      [4, 'OLD MILL TRUST', 20000, 2500000],
+    ]);
+    // two lines whose figures do not agree by arithmetic are not joined
+    const off = rejoinSplitRows([line(682, [78, '2.'], [103, 'TAMARIND COAST'], [291, '3,00,000'], [369, '32.61'], [428, '125']), line(670, [103, 'EQUITY TRUST'], [474, '3,75,10,000'])]);
+    expect(off[0].text).toBe('2. TAMARIND COAST 3,00,000 32.61 125');
+    // "no mutual fund scheme has applied" is the same statement
+    const none = offerDocument([page([line(700, [60, 'No Mutual Fund scheme have applied through total of Nil schemes, scheme-wise details provided in the table below:'])])], 'ANCHOR_ALLOCATION');
+    extractAnchor(none);
+    expect(value(none, 'anchor.mfShares')).toBe(0);
+  });
+
+  it('reads statements headed by dates printed with two-figure years, and "Net Profit before tax" as the profit before tax', () => {
+    const p = page(
+      [
+        statementLine(740, [60, 'STATEMENT OF PROFIT AND LOSS (AS RESTATED)']),
+        statementLine(728, null, undefined, '(₹ in lakhs)'),
+        statementLine(716, [60, 'Particulars'], 'For The Year Ended', 'For The Year Ended'),
+        statementLine(704, null, '31-03-26', '31-03-25'),
+        statementLine(690, [60, 'Revenue from operations'], '8,420.10', '6,105.75'),
+        statementLine(678, [60, 'Net Profit before exceptional items, extraordinary items and tax (C=A-B)'], '912.40', '700.05'),
+        statementLine(666, [60, 'Net Profit before extraordinary items and tax (E=C-D)'], '912.40', '700.05'),
+        statementLine(654, [60, 'Net Profit before tax (G=E-F)'], '890.40', '700.05'),
+      ],
+      252,
+      'RESTATED FINANCIAL INFORMATION',
+    );
+    const ctx = offerDocument([p]);
+    extractStatementRows(ctx, readStatementTables([p], null), 'Restated Financial Statements', 0.95);
+    const get = (key: string, period: string) => ctx.out.find((c) => c.fieldKey === key && c.period === period)?.value;
+    expect(get('fin.revenue', 'FY2026')).toBe(842_010_000);
+    expect(get('fin.revenue', 'FY2025')).toBe(610_575_000);
+    expect(get('fin.pbt', 'FY2026')).toBe(89_040_000);
+    expect(get('fin.pbt', 'FY2025')).toBe(70_005_000);
+  });
+
+  it('reads an advertisement that states the P/E for the financial year ended, the market value "of Company", and a fresh issue as the whole offer', () => {
+    const ctx = offerDocument(
+      [
+        page([
+          line(712, [40, 'THE PRICE TO EARNINGS RATIO ("P/E") BASED ON DILUTED EPS FOR FINANCIAL YEAR ENDED 2027 FOR THE COMPANY AT THE UPPER END']),
+          line(700, [40, 'OF THE PRICE BAND IS 30.10 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 28.20 TIMES AS COMPARED TO THE AVERAGE INDUSTRY PEER GROUP P/E RATIO OF 41.05 TIMES.']),
+          line(688, [40, 'Particulars At Floor Price of ₹150 each At Cap Price of ₹160 each (₹ in million)']),
+          line(676, [40, 'Fresh Issue 6,00,000 90.00 6,00,000 96.00']),
+          line(664, [40, 'Post Issue Market Capitalisation of Company 24,00,000 360.00 24,00,000 384.00']),
+        ]),
+      ],
+      'PRICE_BAND_AD',
+    );
+    extractPriceBandAd(ctx);
+    expect(value(ctx, 'val.peAtCap')).toBe(30.1);
+    expect(value(ctx, 'val.peAtFloor')).toBe(28.2);
+    expect(value(ctx, 'val.mcapAtFloor')).toBe(360_000_000);
+    expect(value(ctx, 'val.mcapAtCap')).toBe(384_000_000);
+    expect(value(ctx, 'cap.postIssueShares')).toBe(2_400_000);
+    // no offer for sale is named: the fresh issue is the whole offer, in shares as in rupees
+    expect(value(ctx, 'issue.sizeAtCap')).toBe(96_000_000);
+    expect(value(ctx, 'issue.totalOfferShares')).toBe(600_000);
+    // the cover of an offer of a fixed number of shares (no "up to")
+    const cover = offerDocument([page([line(700, [60, 'INITIAL PUBLIC OFFERING OF 6,10,000 EQUITY SHARES OF FACE VALUE OF ₹10 EACH OF MADE-UP WIDGETS LIMITED'])])]);
+    extractRhp(cover);
+    expect(value(cover, 'issue.totalOfferShares')).toBe(610_000);
+  });
+
+  it('keeps the half of a label printed under its figures with its own row, and places a wide heading over the figures it spans', async () => {
+    const { readTables } = await import('../src/engine/pdf/tables');
+    const { columnPeriods } = await import('../src/engine/extract/summaryTables');
+    // labels wrapped around their figures, half above and half below: the half below sits much
+    // closer to its own figures than to the next row's
+    const kpi = page([
+      line(760, [80, 'Particulars'], [200, 'Fiscal 2027'], [300, 'Fiscal 2026']),
+      line(740, [80, 'Revenue from operations'], [200, '1,420.00'], [300, '1,180.00']),
+      line(725, [80, 'Return on Capital']),
+      line(720, [200, '20.34%'], [300, '14.12%']),
+      line(715, [80, 'Employed (%)']),
+      line(704, [80, 'Profit After Tax Margin']),
+      line(699, [200, '8.45%'], [300, '7.15%']),
+      line(694, [80, '(%)']),
+      line(683, [80, 'EBITDA Margin (%)'], [200, '12.05%'], [300, '11.35%']),
+    ]);
+    expect(readTables(kpi)[0].rows.map((r) => r.label)).toEqual(['Revenue from operations', 'Return on Capital Employed (%)', 'Profit After Tax Margin (%)', 'EBITDA Margin (%)']);
+    // figures set flush left under headings wider than they are: "March 31, 2027" stands over the
+    // second column, though its middle lies past that column's figures
+    const ratios = page(
+      [
+        line(770, [80, 'The accounting ratios are given below:']),
+        line(760, [80, 'Particulars'], [190, 'June 30, 2027'], [275, 'March 31, 2027'], [365, 'March 31, 2026']),
+        line(740, [80, 'Return on Net Worth (%)'], [190, '21.05%'], [275, '18.40%'], [365, '15.25%']),
+        line(728, [80, 'EBITDA Margin (%)'], [190, '13.10%'], [275, '19.85%'], [365, '17.40%']),
+      ],
+      250,
+    );
+    const cp = columnPeriods(ratios, readTables(ratios)[0]);
+    expect('periods' in cp ? cp.periods.map((p) => p?.endDate) : cp).toEqual(['2027-06-30', '2027-03-31', '2026-03-31']);
+  });
+
+  it('reads the net asset value per share of a year written "As of"', () => {
+    const ctx = offerDocument(
+      [
+        page([
+          line(700, [50, 'BASIS FOR ISSUE PRICE']),
+          line(690, [50, '(d) Net Asset Value (NAV) per Equity Share']),
+          line(670, [82, 'Fiscal'], [374, 'NAV per Equity Share (₹)']),
+          line(655, [82, 'As of March 31, 2027'], [419, '41.25']),
+          line(640, [82, 'As of September 30, 2027'], [419, '44.80']),
+        ]),
+      ],
+      'RHP',
+    );
+    extractRhp(ctx);
+    expect(value(ctx, 'val.navPerShare', 'FY2027')).toBe(41.25);
+  });
+
+  it('reads a scanned advertisement whose rupee signs OCR misread, the P/E before its end of the band, and a total amount read without separators', () => {
+    const ad = (capAmount: string) =>
+      offerDocument(
+        [
+          page([
+            line(752, [60, 'PRICE BAND: ₹ 212 TO ₹ 224 PER EQUITY SHARE OF FACE VALUE OF ₹ 10 EACH']),
+            line(738, [60, 'THE PRICE TO EARNINGS RATIO BASED ON THE BASIC AND DILUTED EPS, AS RESTATED, FOR THE FINANCIAL YEAR ENDED MARCH 31, 2027,']),
+            line(726, [60, 'OF 17.00 IS 12.47 TIMES AT THE FLOOR PRICE AND 13.18 TIMES AT THE CAP PRICE.']),
+            line(714, [60, 'THE PRICE TO EARNINGS RATIO BASED ON THE WEIGHTED AVERAGE EPS, AS RESTATED, OF 6.20 IS 34.19 TIMES AT THE FLOOR PRICE AND 36.13 TIMES AT THE CAP PRICE.']),
+            line(698, [60, 'Particulars At the Floor Price of Z212 per Equity Share At the Cap Price of %224 per Equity Share']),
+            line(686, [60, 'Up to No. of equity shares Up to amount (7 in Lakhs) Up to No. of equity shares Up to amount (7 in Lakhs)']),
+            line(672, [60, `Total Issue Size 10,00,000 2,120.00 10,00,000 ${capAmount}`]),
+            line(660, [60, 'Post Issue Market Capitalisation of the Company 40,00,000 8,480.00 40,00,000 8,960.00']),
+          ]),
+        ],
+        'PRICE_BAND_AD',
+      );
+    const ctx = ad('224000');
+    extractPriceBandAd(ctx);
+    expect(value(ctx, 'val.peAtFloor')).toBe(12.47);
+    expect(value(ctx, 'val.peAtCap')).toBe(13.18);
+    expect(value(ctx, 'val.mcapAtCap')).toBe(896_000_000);
+    expect(value(ctx, 'issue.sizeAtFloor')).toBe(212_000_000);
+    // "224000": the digits of 10,00,000 shares at ₹224, in lakhs with two decimals
+    const cap = ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')!;
+    expect(cap.value).toBe(224_000_000);
+    expect(cap.confidence).toBeLessThan(0.7);
+    expect(cap.notes?.[0]).toBe('OCR repair: "224000" read as 2240.00: its digits are the 10,00,000 shares at ₹224 each');
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.sizeAtFloor')!.notes?.[0]).toBe('Offer size stated in ₹ lakh');
+    // digits that are not the shares times the price leave the total row unread
+    const off = ad('224100');
+    extractPriceBandAd(off);
+    expect(value(off, 'issue.sizeAtCap')).toBeUndefined();
+  });
+
+  it('never takes a heading after a row for the end of its label', async () => {
+    const { readTables } = await import('../src/engine/pdf/tables');
+    // a balance sheet whose total equity is followed by the liabilities headings, the lines a little
+    // uneven: the headings stay headings
+    const at = (y: number, label: string, a?: string, b?: string) => line(y, [60, label], ...(a ? [[400 - a.length * 5, a] as [number, string]] : []), ...(b ? [[500 - b.length * 5, b] as [number, string]] : []));
+    for (const gap of [9.8, 10.5, 11]) {
+      let y = 700;
+      const next = () => (y -= gap + (Math.round(y) % 2 ? 0.15 : -0.15));
+      const lines = [at(740, 'Particulars', 'March 31, 2027', 'March 31, 2026'), at(y, 'Equity share capital', '210.00', '210.00')];
+      for (const [label, a, b] of [['Other equity', '845.00', '702.00'], ['Total equity', '1,055.00', '912.00'], ['Liabilities'], ['Non-current liabilities'], ['Borrowings', '385.00', '362.00'], ['Total equity and liabilities', '1,440.00', '1,274.00']] as [string, string?, string?][]) lines.push(at(next(), label, a, b));
+      const labels = readTables(page(lines))[0].rows.map((r) => r.label);
+      expect(labels).toContain('Total equity');
+      expect(labels).not.toContain('Total equity Liabilities');
+    }
+    // a profit and loss statement: the profit for the year is not joined to the heading under it
+    const pl = page([
+      line(740, [60, 'Particulars'], [355, 'Fiscal 2027'], [455, 'Fiscal 2026']),
+      line(728, [60, 'Profit before tax'], [370, '1,160.20'], [470, '920.40']),
+      line(716, [60, 'Profit for the year'], [375, '862.30'], [475, '688.10']),
+      line(706, [60, 'Other comprehensive income']),
+      line(696, [60, 'Items that will not be reclassified to profit or loss']),
+      line(686, [60, 'Re-measurement of defined benefit plans'], [375, '(4.20)'], [475, '(3.30)']),
+    ]);
+    expect(readTables(pl)[0].rows.map((r) => r.label)).toContain('Profit for the year');
+  });
+
+  it('reads the industry P/E only under a column heading, and only when highest, average and lowest are in order', () => {
+    const block = (rows: Line[]) =>
+      offerDocument([page([line(760, [50, 'BASIS FOR OFFER PRICE']), line(748, [50, '3. Industry Peer Group P/E ratio and face value of the peers']), ...rows])]);
+    // the columns name, face value, P/E: the figure under "PE (x)" is the P/E, never the face value
+    const named = block([
+      line(736, [60, 'Particulars'], [140, 'Name of the company'], [300, 'Face value (₹)'], [420, 'PE (x)']),
+      line(724, [60, 'Highest'], [140, 'Made-Up Tools Limited'], [305, '5.00'], [422, '48.20']),
+      line(712, [60, 'Lowest'], [140, 'Example Forge Limited'], [305, '10.00'], [422, '18.40']),
+      line(700, [60, 'Average'], [422, '33.30']),
+    ]);
+    extractRhp(named);
+    expect([value(named, 'val.peerPeHigh'), value(named, 'val.peerPeLow'), value(named, 'val.peerPeAvg')]).toEqual([48.2, 18.4, 33.3]);
+    // without a heading row over the figures, the block's own title says nothing of the columns
+    const bare = block([line(724, [60, 'Highest'], [140, 'Made-Up Tools Limited'], [305, '48.20'], [422, '5.00']), line(700, [60, 'Average'], [422, '33.30'])]);
+    extractRhp(bare);
+    expect(value(bare, 'val.peerPeHigh')).toBeUndefined();
+    // figures out of order are not used
+    const odd = block([
+      line(736, [60, 'Particulars'], [140, 'Name of the company'], [420, 'PE (x)']),
+      line(724, [60, 'Highest'], [140, 'Made-Up Tools Limited'], [422, '12.10']),
+      line(712, [60, 'Lowest'], [140, 'Example Forge Limited'], [422, '18.40']),
+    ]);
+    extractRhp(odd);
+    expect(value(odd, 'val.peerPeHigh')).toBeUndefined();
+    expect(value(odd, 'val.peerPeLow')).toBeUndefined();
+  });
+
+  it('reads the EPS of a year written "As of"', () => {
+    const ctx = offerDocument([
+      page([
+        line(760, [50, 'BASIS FOR OFFER PRICE']),
+        line(748, [50, '1. Basic and Diluted Earnings Per Share (EPS)']),
+        line(736, [82, 'Financial Year'], [300, 'Basic EPS (₹)'], [400, 'Diluted EPS (₹)'], [500, 'Weight']),
+        line(724, [82, 'As of March 31, 2027'], [305, '11.40'], [405, '11.25'], [505, '3']),
+      ]),
+    ]);
+    extractRhp(ctx);
+    expect(value(ctx, 'fin.epsBasic', 'FY2027')).toBe(11.4);
+    expect(value(ctx, 'fin.epsDiluted', 'FY2027')).toBe(11.25);
+  });
+
+  it('never takes a CIN in its short form from past the first page, nor a private company number', () => {
+    const cover = (p1: string, p2: string) => offerDocument([page([line(700, [60, 'MADE-UP WIDGETS LIMITED']), line(688, [60, p1])], 1), page([line(700, [60, p2])], 2)]);
+    const old = cover('Our Company was a private company bearing CIN: U12345GJ2019PTC123456', 'Registrar to the Offer: Example Registry Limited CIN: U67190MH1999PLC654321');
+    extractRhp(old);
+    expect(value(old, 'issuer.cin')).toBeUndefined();
+    const own = cover('CIN: U12345GJ2020PLC123456', 'Registrar to the Offer: Example Registry Limited CIN: U67190MH1999PLC654321');
+    extractRhp(own);
+    expect(value(own, 'issuer.cin')).toBe('U12345GJ2020PLC123456');
+  });
+
+  it('takes the P/E pair only as two figures each before its own end of the band, never "respectively"', () => {
+    const sentence = (s: string) => {
+      const ctx = offerDocument([page([line(700, [40, 'PRICE BAND: ₹ 212 TO ₹ 224 PER EQUITY SHARE']), line(688, [40, `THE PRICE TO EARNINGS RATIO BASED ON THE BASIC AND DILUTED EPS FOR THE FINANCIAL YEAR ENDED MARCH 31, 2027, OF 17.00 IS ${s}.`])])], 'PRICE_BAND_AD');
+      extractPriceBandAd(ctx);
+      return [value(ctx, 'val.peAtFloor'), value(ctx, 'val.peAtCap')];
+    };
+    expect(sentence('12.47 TIMES AT THE FLOOR PRICE AND 13.18 TIMES AT THE CAP PRICE')).toEqual([12.47, 13.18]);
+    expect(sentence('13.18 TIMES AT THE CAP PRICE AND 12.47 TIMES AT THE FLOOR PRICE')).toEqual([12.47, 13.18]);
+    expect(sentence('12.47 AND 13.18 TIMES AT THE FLOOR PRICE AND THE CAP PRICE, RESPECTIVELY')).toEqual([undefined, undefined]);
+  });
+
+  it('joins split anchor rows only on a page with a text layer, and only when the percentage is the shares\' own', () => {
+    const split = [line(682, [78, '2.'], [103, 'TAMARIND COAST'], [369, '32.61'], [428, '125']), line(670, [103, 'EQUITY TRUST'], [291, '3,00,000'], [474, '3,75,00,000'])];
+    // shares and amount both on the second line: joined only against the total allocated (the
+    // name's second line stays, without the figures)
+    expect(rejoinSplitRows(split)[0].text).toBe(split[0].text);
+    expect(rejoinSplitRows(split, 920_000).map((l) => l.text)).toEqual(['2. TAMARIND COAST 3,00,000 32.61 125 3,75,00,000', 'EQUITY TRUST']);
+    expect(rejoinSplitRows(split, 1_000_000)[0].text).toBe(split[0].text);
+    // a scanned letter keeps the stricter row form: figures without % or paise are not a row there
+    const scan = { ...page([line(700, [78, '1.'], [103, 'HARROW LANE FUND'], ...figs('4,00,000', '43.48', '125', '5,00,00,000')), line(688, [164, 'TOTAL'], [285, '4,00,000'], [474, '5,00,00,000'])]), source: 'ocr' as const };
+    expect(parseAnchorRows([scan]).rows).toHaveLength(0);
+    expect(parseAnchorRows([{ ...scan, source: 'text' as const }]).rows).toHaveLength(1);
+  });
+
+  it('reads the opening and closing dates from the programme box on the cover, the weekday sometimes printed in the label cell', () => {
+    const ctx = offerDocument([
+      page([
+        line(700, [60, 'MADE-UP WIDGETS LIMITED']),
+        line(688, [60, 'CIN: U12345GJ2020PLC123456']),
+        line(604, [220, 'BID/OFFER PROGRAMME']),
+        line(590, [50, 'ANCHOR INVESTOR BIDDING DATE:'], [250, 'BID/OFFER OPENS ON:'], [400, 'BID/OFFER CLOSES ON#: MONDAY,']),
+        line(578, [55, 'THURSDAY, MARCH 4, 2027'], [265, 'FRIDAY,'], [425, 'MARCH 8, 2027##']),
+        line(566, [255, 'MARCH 5, 2027']),
+      ]),
+    ]);
+    extractRhp(ctx);
+    expect(value(ctx, 'issue.anchorBidDate')).toBe('2027-03-04');
+    expect(value(ctx, 'issue.openDate')).toBe('2027-03-05');
+    expect(value(ctx, 'issue.closeDate')).toBe('2027-03-08');
+    expect(ctx.out.find((c) => c.fieldKey === 'issue.closeDate')!.citation.locator).toBe('Cover page: bid/offer programme');
+    // the identity number in its short form "CIN:"
+    expect(value(ctx, 'issuer.cin')).toBe('U12345GJ2020PLC123456');
+    // a weekday that does not fit its date is not taken (8 March 2027 is a Monday, not a Sunday)
+    const wrong = offerDocument([page([line(590, [250, 'BID/OFFER OPENS ON:'], [400, 'BID/OFFER CLOSES ON#: SUNDAY,']), line(578, [265, 'FRIDAY,'], [425, 'MARCH 8, 2027'])]), page([line(566, [255, 'MARCH 5, 2027'])], 2)]);
+    extractRhp(wrong);
+    expect(value(wrong, 'issue.closeDate')).toBeUndefined();
   });
 });

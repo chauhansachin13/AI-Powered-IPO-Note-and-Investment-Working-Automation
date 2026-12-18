@@ -541,8 +541,8 @@ describe('rule (f): a scale that differs from the table heading', () => {
     );
   const LAKH_ROWS = ['Offer for Sale 1,280,000 2,636.80 1,280,000 2,764.80', 'Total Offer Size 1,280,000 2,636.80 1,280,000 2,764.80'];
 
-  it('doubts an offer size converted as millions when the table heading says lakhs, its rupee sign misread', () => {
-    const ctx = headed('Particulars No. of Equity Shares Amount (2 in Lakhs) No. of Equity Shares Amount (2 in Lakhs)', LAKH_ROWS, ['The market capitalisation of listed peers is stated in million.']);
+  it('doubts an offer size converted as millions when the table heading says lakhs in words the converter does not take', () => {
+    const ctx = headed('Particulars No. of Equity Shares Amount in Lakhs No. of Equity Shares Amount in Lakhs', LAKH_ROWS, ['The market capitalisation of listed peers is stated in million.']);
     const size = ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')!;
     expect(size.value).toBe(2_764_800_000);
     expect(size.doubts).toEqual([doubt('scale-vs-heading', 'The amount was converted as ₹ million, but the table heading says lakh')]);
@@ -556,6 +556,9 @@ describe('rule (f): a scale that differs from the table heading', () => {
 
   it.each([
     ['Particulars No. of Equity Shares Amount (₹ in lakh) No. of Equity Shares Amount (₹ in lakh)', LAKH_ROWS, 276_480_000],
+    // the rupee sign misread by OCR, or written "Rs.": the scale is still the heading's
+    ['Particulars No. of Equity Shares Amount (2 in Lakhs) No. of Equity Shares Amount (2 in Lakhs)', LAKH_ROWS, 276_480_000],
+    ['Particulars No. of Equity Shares Amount (Rs. in Lakhs) No. of Equity Shares Amount (Rs. in Lakhs)', LAKH_ROWS, 276_480_000],
     ['Particulars At Floor Price of ₹206 per Equity Share (₹ in million) At Cap Price of ₹216 per Equity Share (₹ in million)', [OFS_ROW, 'Total Offer Size 1,280,000 263.68 1,280,000 276.48'], 276_480_000],
   ])('does not doubt an offer size whose scale is the heading\'s own: %s', (heading, rows, size) => {
     const ctx = headed(heading, rows);
@@ -792,7 +795,7 @@ describe('the period of a column heading printed as a month and year, or a date 
     for (const [h, k] of [['2022-23', 'FY2023'], ['FY 2021-22', 'FY2022'], ['2019-2020', 'FY2020'], ['1999-00', 'FY2000']]) expect(periodFromHeader(h)?.key, h).toBe(k);
     expect(periodFromHeader('2022-09-30', '', { column: true })?.key).toBe('6M2022-09');
     // a part of a financial year is never filed as the whole of it, nor under another year
-    for (const [h, k] of [['FY2022-23', 'FY2023'], ['H1 2022-23', '6M2022-09'], ['H1 FY2023', '6M2022-09'], ['9M FY23', '9M2022-12'], ['9M FY2022-23', '9M2022-12'], ['Q1 FY 2022-23', '3M2022-06'], ['Nine months 2022-23', '9M2022-12'], ['Half year 2022-23', '6M2022-09'], ['Q3 FY23', undefined], ['H2 2022-23', undefined]] as const) expect(periodFromHeader(h)?.key, h).toBe(k);
+    for (const [h, k] of [['FY2022-23', 'FY2023'], ['H1 2022-23', undefined], ['H1 FY2023', undefined], ['9M FY23', '9M2022-12'], ['9M FY2022-23', '9M2022-12'], ['Q1 FY 2022-23', undefined], ['Nine months 2022-23', '9M2022-12'], ['Half year 2022-23', '6M2022-09'], ['Q3 FY23', undefined], ['H2 2022-23', undefined]] as const) expect(periodFromHeader(h)?.key, h).toBe(k);
     expect(periodFromHeader('Six months ended September 30, 2022')?.key).toBe('6M2022-09');
   });
 

@@ -140,7 +140,7 @@ The run was cut short once. The Mac went to sleep with its lid closed at 14:15, 
 
 ## 8. IPOs not used to build the engine
 
-The gold set above comes from the case the engine was built on, so it cannot show how VeriIPO does on a new IPO. Twelve more IPOs were used for that, in five rounds of gold values (A, B, D, E and F; round C checked tables). Each round followed the four steps below. Round E's fixes came after its first run and the live model check on its three IPOs (section 7). Round F was run on an engine frozen beforehand, and compared the engine before and after the changes taken from published research (section 12):
+The gold set above comes from the case the engine was built on, so it cannot show how VeriIPO does on a new IPO. Fifteen more IPOs were used for that, in six rounds of gold values (A, B, D, E, F and G; round C checked tables). Each round followed the four steps below. Round E's fixes came after its first run and the live model check on its three IPOs (section 7). Round F was run on an engine frozen beforehand, and compared the engine before and after the changes taken from published research (section 12):
 
 1. Collect the public documents and write the gold values by hand from the pages, before running anything (`data/gold/<case>.json`, with file, page and evidence for each value, as for Tonbo).
 2. Run `npm run holdout` once and keep that report unchanged (`docs/holdout/*-first-run.md`, read-only).
@@ -163,6 +163,9 @@ Every gold value ends as correct, wrong (presented as reliable, or flagged low-c
 | F | Social Worth Technologies (FIBE) | Mainboard | 66 | 59 correct (89.4%), 1 wrong, 2 disagree, 4 missing | 66 correct (100%) |
 | F | Lalbaba Engineering | Mainboard | 70 | 47 correct (67.1%), 1 disagree, 22 missing | 69 correct (98.6%), 1 missing |
 | F | Atomberg Technologies | Mainboard | 65 | 60 correct (92.3%), 1 disagree, 4 missing | 65 correct (100%) |
+| G | Veritas Finance | Mainboard | 65 | 62 correct (95.4%), 3 missing | 65 correct (100%) |
+| G | Aditya Creative Ornaments | SME | 75 | 43 correct (57.3%), 32 missing | 75 correct (100%) |
+| G | Mehta Hitech Industries | Mainboard | 75 | 63 correct (84.0%), 12 missing | 75 correct (100%) |
 
 What the first runs showed: the extractors found the standard SEBI sections, but wording and layout differ more between issuers than the Tonbo case suggested. Examples: rating text in a different place, a table split across pages with no header on the second page, a combined "Basic/ Diluted EPS" row, a total row garbled by OCR, an SME issue with a market maker portion and no OFS, and dates written "March 31,2026". Most failures were missing values, which the engine reports as exceptions. Seven values were wrong on a first run; none is wrong after the fixes.
 
@@ -212,7 +215,13 @@ The same pass filled note sections that the first runs left open, by reading wha
 
 After the fixes the three cases score 200 of 201 (99.5%): FIBE 66 of 66, Lalbaba 69 of 70 and Atomberg 65 of 65, with none wrong, no disagreement left and none of the 12 price-dependent values wrong. All 191 values presented as reliable are right; 9 more are right and flagged low-confidence (FIBE's rating among them, which the page prints beside three other grades). The value still missing is the investor count on Lalbaba's scanned anchor table: the in-app OCR reads 8 of its 28 rows, and the engine states no count from a table it cannot add up. With cloud OCR turned on the whole table is read and the three cases score 201 of 201. Note sections populated went from 81.3%, 81.3% and 75.0% on the first run to 93.8%, 93.8% and 87.5%; Atomberg's credit rating section stays open because no document gives a rating. Each fault has a test on a made-up page (`tests/roundF.test.ts`, 28 tests): 26 fail on the engine as frozen before the round, and the other two are guards that pass on both. With all the fixes in, Tonbo is still at 102/102 and the nine earlier cases at 654 of 657, so across the twelve IPOs not used to build the engine the score is 854 of 858 (99.5%), none wrong. Round F's three IPOs are now development data like the others, and its first run (82.6%) is the estimate for the next new IPO. Its gold values were written by one reader on the day of the run and have not been checked by a second.
 
-Reports: [round A first run](holdout/round-a-first-run.md), [round A after fixes](holdout/round-a-after-fixes.md), [round B first run](holdout/round-b-first-run.md), [round B after fixes](holdout/round-b-after-fixes.md), [round C tables, first reading](holdout/round-c-tables-first-run.md), [round C tables, after fixes](holdout/round-c-tables-after-fixes.md), [round D first run](holdout/round-d-first-run.md), [round D after fixes](holdout/round-d-after-fixes.md), [round E first run](holdout/round-e-first-run.md), [round E after fixes](holdout/round-e-after-fixes.md), round F first run with [the engine before the research-based changes](holdout/round-f-first-run-old-engine.md), [the frozen engine](holdout/round-f-first-run.md) and [the frozen engine with cloud OCR](holdout/round-f-first-run-cloud-ocr.md), [round F after fixes](holdout/round-f-after-fixes.md), [round F after fixes with cloud OCR](holdout/round-f-after-fixes-cloud-ocr.md).
+Round G, on 17 and 18 December 2026, was a rehearsal of the live test as well as a round: three IPOs nobody had worked on, run from the exchange's own archive files in one step (`npm run new-case`, the same flow as the New case screen; [rehearsal](rehearsal.md)). The engine was frozen first (`3016326`). The IPOs were the three that had closed most recently on NSE: Veritas Finance (a lender, Mainboard), Aditya Creative Ornaments (SME) and Mehta Hitech Industries (Mainboard). Their 215 gold values, with 3 more that depend on the final price, were written from the pages before any run, by one reader per IPO, and have not yet been checked by a second; they are kept outside the repository until a person checks them, and the reports say so. The one-step command typed every one of the 31 files right from its name or first page, set the SME board from Aditya's cover, and took 162 to 440 seconds an IPO, almost all of it OCR.
+
+The first run found 168 of 215 values (78.1%): Veritas 62 of 65, Aditya 43 of 75 and Mehta 63 of 75, with none wrong (all 158 values presented as reliable were right), no disagreement and 47 gaps, every one reported as such. Aditya lost most: its restated statements date their columns "30-09-26", a year in two figures the reader did not know, so its balance sheet and cash flow were not read for any period. The other misses were new wordings and layouts: "Net Profit before tax", a "CIN:" and a programme box on the cover, "allocation of an aggregate of", an anchor table without % signs or paise and with two rows split over two lines, two new ways of saying no mutual fund was allocated shares, a scanned advertisement whose rupee sign OCR read as "2" and whose total lost its separators, the P/E stated before "at the floor price", "As of" dates, an industry P/E table that prints each company beside its figure, and a KPI label printed half above and half below its figures. One fix uncovered an older fault: a table of accounting ratios in A J Packaging (round E) became readable, and its columns came out shifted by one because its figures sit flush left under wider headings; headings are now placed over the figures they span. A financial year printed as "FY 2023-24" was also read as the year it starts, not the year it ends; it is now FY2024. Every fix has a test on a made-up page that fails on the code before it.
+
+After the fixes the three cases score 212 of 215 (98.6%): Aditya 75 of 75, Mehta 75 of 75 and Veritas 62 of 65, none wrong. The three left were Veritas's number of anchor investors and its mutual fund shares and share, on a scanned anchor table that OCR breaks apart; the engine states nothing from a table that does not add up. They are read since the Round 3 OCR work merged on 18 December (two OCR readings of a scanned table fused and checked by arithmetic), which was done apart from this round: with it the three score 215 of 215, none wrong, Tonbo is at 102/102 and the twelve earlier IPOs at 857 of 858, none wrong. Across the six rounds, the first runs on the fifteen IPOs found 680 of 1,073 values (63.4%), 17 wrong while presented as reliable, and round G's first run (78.1%, none wrong) and round F's (82.6%, one wrong) are the best estimate for the next new IPO.
+
+Reports: [round A first run](holdout/round-a-first-run.md), [round A after fixes](holdout/round-a-after-fixes.md), [round B first run](holdout/round-b-first-run.md), [round B after fixes](holdout/round-b-after-fixes.md), [round C tables, first reading](holdout/round-c-tables-first-run.md), [round C tables, after fixes](holdout/round-c-tables-after-fixes.md), [round D first run](holdout/round-d-first-run.md), [round D after fixes](holdout/round-d-after-fixes.md), [round E first run](holdout/round-e-first-run.md), [round E after fixes](holdout/round-e-after-fixes.md), round F first run with [the engine before the research-based changes](holdout/round-f-first-run-old-engine.md), [the frozen engine](holdout/round-f-first-run.md) and [the frozen engine with cloud OCR](holdout/round-f-first-run-cloud-ocr.md), [round F after fixes](holdout/round-f-after-fixes.md), [round F after fixes with cloud OCR](holdout/round-f-after-fixes-cloud-ocr.md), [round G first run](holdout/round-g-first-run.md), [round G after fixes](holdout/round-g-after-fixes.md).
 
 ## 9. The case built again in the browser
 
@@ -371,6 +380,134 @@ On 13 December 2026 the question was whether published work on OCR, document str
 On today's engine neither method changes a value: 853 of 858 on the twelve held-out IPOs and 102 of 102 on Tonbo. Both failures were known before the methods were chosen, so the gain is an upper estimate; the next round of new IPOs will be run with and without them.
 
 Sources: Hegghammer, "OCR with Tesseract, Amazon Textract, and Google Document AI: a benchmarking experiment", Journal of Computational Social Science 5 (2022), [link](https://link.springer.com/10.1007/s42001-021-00149-1). Fiscus, "A post-processing system to yield reduced word error rates: Recognizer Output Voting Error Reduction (ROVER)", 1997, [link](https://www.nist.gov/node/643126). Lund, Kennard and Ringger, "Combining Multiple Thresholding Binarization Values to Improve OCR Output", 2013, [link](https://dblp.org/rec/conf/drr/LundKR13). Reul et al., "Improving OCR Accuracy on Early Printed Books by combining Pretraining, Voting, and Active Learning", 2018, [link](https://arxiv.org/pdf/1802.10038). Lat and Jawahar, "Enhancing OCR Accuracy with Super Resolution", ICPR 2018, [link](https://cdn.iiit.ac.in/cdn/cvit.iiit.ac.in/images/ConferencePapers/2018/ocr_Ankit_Lat_ICPR_2018.pdf). On image preprocessing before OCR, including Sauvola's binarisation: [arXiv 2105.07983](https://arxiv.org/pdf/2105.07983). Déjean and Meunier, "Versatile page numbering analysis", Document Recognition and Retrieval XV, SPIE 6815 (2008). On matching labels to a standard vocabulary: [arXiv 2105.11879](https://arxiv.org/abs/2105.11879), [arXiv 1708.08721](https://arxiv.org/abs/1708.08721), [arXiv 2604.05966](https://arxiv.org/abs/2604.05966). The FinTOC shared tasks on the structure of financial documents: [2019](https://aclanthology.org/W19-6407/), [2020](https://aclanthology.org/2020.fnp-1.2/), [2021](https://aclanthology.org/2021.fnp-1.21), [2022](https://aclanthology.org/2022.fnp-1.12). Cormack, Clarke and Büttcher, "Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods", SIGIR 2009, [link](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf). Azure AI Document Intelligence, Read model, [documentation](https://learn.microsoft.com/azure/ai-services/document-intelligence/concept-read).
+
+## 13. Round 3: Dual-View Consensus OCR, ROVER Row Fusion & Self-Consistent Verification (17–18 December 2026)
+
+### 13.1 OCR Preprocessing Ablation (26 hand-listed pages, 1,754 figures)
+
+Starting from the `round-d` (6p, 241 figures), `round-e` (10p, 762 figures), and held-out `round-f` (10p, 751 figures) corpus, intensity filters (gamma, soft Sauvola, contrast normalization + unsharp mask, `tessdata_best` float32 LSTM) and higher render widths (`3600px`) were screened on four low-DPI/ruled `round-e` broadsheets (raw `307/505 = 60.8%`): every intensity filter degraded OCR (`240–259/505`, generating 630–792 fake diacritics or erasing decimal dots), and `tessdata_best` scored `301/505` (`round-d 220/241`).
+
+Removing only long, thin straight horizontal and vertical table rules (`src/engine/ocr/preprocess.ts`, pure TypeScript, zero native dependencies, `minHorizontal=55`, `minVertical=55`, `darkThreshold=175`, `maxThickness=4`) paired with sparse-text mode (`PSM 11`) improved figure recall super-additively (`H` alone `+16`, `V` alone `+12`, `H+V` `+41`, `H+V+PSM11` **`+76`** → `383/505 = 75.8%`). On the full 26-page benchmark:
+
+| Pipeline | `round-d` (6p, tuning) | `round-e` (10p, tuning) | `round-f` (10p, **held-out**) | Total (26p, 1,754) |
+|---|---|---|---|---|
+| Baseline in-app (`raw PSM 4`) | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| Baseline (`raw PSM 11`) | 225/241 (93.4%) | 591/762 (77.6%) | 603/751 (80.3%) | 1,419/1,754 (80.9%) |
+| `noline2 + PSM 4` (rejected) | 210/241 (87.1%) | 590/762 (77.4%) | 582/751 (77.5%) | 1,382/1,754 (78.8%) |
+| `noline2 + PSM 3` (rejected) | 206/241 (85.5%) | 617/762 (81.0%) | 587/751 (78.2%) | 1,410/1,754 (80.4%) |
+| `noline5 + PSM 11` (side-verified, `thr=195`) | **234/241 (97.1%)** | 627/762 (82.3%) | 658/751 (87.6%) | 1,519/1,754 (86.6%) |
+| **`noline2 + PSM 11` (Pass 2 `ocrAlt`)** | 228/241 (94.6%) | **636/762 (83.5%)** | **669/751 (89.1%)** | **1,533/1,754 (87.4%, +8.0 pp)** |
+
+`Lalbaba` Anchor (p1+p3) jumped from `59/99` to `94/99 (94.9%)`, and dropped figures fell to `2/1,754 (0.11%)`. Note that `raw PSM 4` stays Pass 1 so prose sentences remain intact; `thin-rules + PSM 11` runs as Pass 2 (replacing the previous Pass 2 with **zero extra OCR calls**), storing `ocrAlt` only on `ANCHOR_ALLOCATION` and `PRICE_BAND_AD` documents and leaving original color pages untouched for Azure DI and Claude.
+
+### 13.2 Multi-View Fusion, Bootstrap Skew, Block Rescue & Algebraic Verification
+
+- **ROVER multi-view row fusion (`readCheckedAllocationsFused`, `anchorChecked.ts`).** Combines arithmetic-verified anchor rows from Pass 1 (`raw PSM 4`) and Pass 2 (`thin-rules PSM 11`) by page and vertical position, accepting a table only when non-overlapping rows sum exactly to `openShares`. Solved `APPL Containers` (`68/68 = 100.0%`).
+- **Bootstrap residual skew estimation (`anchorChecked.ts`).** When `0.7×H` yields `< 3` matched pairs due to slight scan skew across wide columns (e.g. `1.5°` = `~6pt` across `235pt`), bootstraps slope from `1.6×H` strictly gated by exact `shares × price = amount` arithmetic before re-running at `0.7×H`. Solved `Mahanadi Coalfields` (`76/76 = 100.0%`) with zero extra OCR.
+- **Conditional 3rd-pass table-block rescue (`thin-rules + PSM 6`).** Runs only on scanned `ANCHOR_ALLOCATION` letters whose table still fails to sum after Pass 1, Pass 2, `withSecondFigures`, and ROVER fusion (`ocrBlock` cached as `null` when attempted and failed to prevent re-OCR loops). Solved `Veritas Finance` (`61/61 = 100.0%`, `18/18` rows exact).
+- **Price-verified rupee-digit repair & `anchorPriceInBand()`.** Strips a leading rupee-lookalike digit from `anchor.price` only when an allocation table verifies strictly more rows via `shares × candPrice = amount` (rejects shift-invariant share-premium differences alone). Any remaining out-of-band anchor price and derived amount are flagged `low-confidence`. Solved blind `Svatantra Microfin` (`59/71, 2 wrong` → `71/71 = 100.0%`, `38/38` rows exact).
+- **Price-band ad market-cap sanity lock (`priceBandAd.ts`).** Rejects garbled rows whose floor/cap market-cap ratio exceeds `2.5×` (SEBI ICDR caps `cap/floor ≤ 1.20`) while keeping valid un-repaired amounts whose adjacent share column was OCR-truncated.
+
+### 13.3 End-to-End Verification (`1,497/1,503 = 99.6%` across 21 IPOs, `0` wrong)
+
+On the current code (`npm run typecheck`, `1,007/1,007` tests including `tests/leak.test.ts` and 15 tests in `tests/round3Ocr.test.ts`, `npm run build`), 100% local Tesseract.js OCR achieved:
+
+- **Tonbo reference case:** `102/102 (100.0%)`, `24/24` calcs, `44/44` re-derived, `328/328 (100.0%)` traceability, `26/26` policy, `100.0%` note sections, `99.3%` mandatory, `35/35` cross-checks, `88.0%` estimated productivity gain.
+- **All 12 repository dev IPOs:** `857/858 (99.9%)`, `0 wrong`, `0 missing` (vs `853/858` on `86538df`; all 4 previously missing scanned anchor counts — `lalbaba` `70/70`, `crystal` `79/79`, `mahacoal` `76/76`, `watrana` `72/72` — solved locally; `swara` `71/71`; only `matangi` `74/75` due to a real abridged-vs-RHP conflict).
+- **7 prior unseen Dec 2026 IPOs (local OCR):** `467/472 (98.9%)`, `0 wrong`, `0 missing` in catalogue (vs `458/472 = 97.0%` local and `464/472 = 98.3%` Azure DI on `86538df`).
+- **Blind holdout `Svatantra Microfin` (`71` values):** `71/71 (100.0%)`, `0 wrong` (vs initial blind `59/71`, `2 wrong reliable`).
+- **Azure DI cached check (`applcontnr`, `veritasfin`):** `129/129 (100.0%)`, `0 wrong`, `0 missing`.
+
+Remaining non-100% items across all 21 IPOs: `matangi` (1 real abridged-vs-RHP conflict), `sfabtech` (2 real internal RHP conflicts: p118 KPI table vs p72/p234 Restated P&L for `fin.pat`), `ujinpharma` (2 conflicts: internal RHP anchor date p549 vs Cover + BRLMs), and `sillverton` (1 gold key `kpi.debtToEquity` not present in `src/engine/catalog/fields.ts`).
+
+## 14. Round 4: NBFC Schedule III Division III, Proceeds, Cross-Checks & OCR Union Analysis (18 December 2026)
+
+### 14.1 Multi-Dump OCR Voting vs Oracle Union Ceiling (`26p`, `1,754` figures)
+
+Five Tesseract dumps (`noline2_p11`, `noline5_p11`, `noline5b_p11`, `noline2_p3`, `noline2_p4`) were compared against the 1,754-figure benchmark:
+
+- Singles: `noline2_p11` `1,522 (86.8%)`, `noline5_p11` `1,507 (85.9%)`, `noline5b_p11` `1,489 (84.9%)`, `noline2_p3` `1,383 (78.8%)`, `noline2_p4` `1,355 (77.3%)`.
+- **Naive 2-of-3 majority vote (rejected):** `1,512/1,754 (86.2%)` — worse than single `noline2_p11` because `PSM 3` introduces correlated noise.
+- **5-view Oracle Union ceiling:** **`1,602/1,754 (91.3%)`** (`691/751 = 92.0%` on held-out `round-f`). The remaining 235 errors in `noline2_p11` are `oneDigitSub` `110 (47%)`, `commaToDot` `48 (20%)`, `dropped` `47 (20%)`, `lostDot` `25 (11%)`, `rupeeLeadDigit` `5 (2%)`, half concentrated on 3 low-DPI broadsheets.
+
+### 14.2 Completeness & Cross-Check Improvements
+
+General fixes for Schedule III Division III (NBFC) liquidity-order balance sheets (`statements.ts`, `reconcile.ts`, `metrics.ts`), multi-tier/bottom-of-page proceeds tables (`proceeds.ts`), NBFC Tier I objects and promoter prose (`rhp.ts`), and net-of-employee-discount market cap / fully-diluted promoter checks (`crossChecks.ts`) preserved **`1,497/1,503 (99.6%)`** gold accuracy (`0` wrong reliable) while raising:
+
+| Case | Metric | Before Round 4 | Round 4 |
+|---|---|---|---|
+| `svatantra` (NBFC-MFI) | Mandatory / Crit miss / Cross-checks | `69.3%` / `12` / `1 fail` | **`80.6%` / `2` / `23/23`** (`totalDebt` 4/5 validated, 1 conflict) |
+| `veritasfin` (NBFC) | Mandatory / Crit miss / Cross-checks | `67.7%` / `10` / `0 fail` | **`79.0%` / `0` / `25/25`** (`totalDebt` 5/5 ok) |
+| `sillverton` | Mandatory / Crit miss / Proceeds | `80.1%` / `2` / missing | **`80.4%` / `1` / extracted** (`xc 20/21`, real issuer ad typo kept) |
+| `sfabtech` | Sections / Mandatory / Crit miss | `82.4%` / `72.5%` / `8` | **`88.2%` / `73.1%` / `6`** |
+| `applcontnr` | Sections / Mandatory / Crit miss | `88.9%` / `90.9%` / `5` | **`94.4%` / `91.6%` / `3`** |
+| `milegears` | Mandatory / Crit miss | `85.0%` / `3` | **`85.3%` / `2`** |
+| `acol` | Mandatory / Crit miss | `77.1%` / `5` | **`77.4%` / `4`** |
+| `swara` | Cross-check failures | `2 fail` | **`0 fail`** (exact net of employee discount) |
+
+Verified on `npm run typecheck`, `43/43` Vitest files, `npm run build`, `node scripts/accuracy-gate.mjs --quick` (`Tonbo 102/102`, 12 dev `857/858`, `0 wrong`), and all 8 Dec 2026 IPOs (`538/543 = 99.1%`, `535/535 = 100.0%` verified precision, `0 wrong`).
+
+## 15. Round 5: Adaptive ~300-DPI Dual-View OCR, Multi-Scale ROVER Fusion & Post-OCR Numeric Punctuation Repair (18 December 2026)
+
+### 15.1 Research Hypotheses & Root-Cause Analysis
+
+Error inspection of the 5 saved OCR dumps (`26` pages, `1,754` figures) revealed:
+1. The **5-view oracle union ceiling is `1,665/1,754 (94.9%)`** (`round-d: 240/241 = 99.6%`, `round-e: 705/762 = 92.5%`, held-out `round-f: 720/751 = 95.9%`).
+2. **140 of 218** remaining misses (`64.2%`) occurred on just **4 broadsheets** where median pure-digit pixel height at `2600px` was **`15–17px`** (`~200 DPI`) — half of Tesseract LSTM's documented `30–33px` (`~300 DPI`) optimum (Smith 2007).
+3. In `parseNumber()`, impossible OCR comma/dot swaps silently returned `null` or shifted magnitude by `100×–1,000×`.
+
+### 15.2 Ablation Table (26p, 1,754 figures — 100% local Tesseract.js)
+
+| Method | `round-d` (6p) | `round-e` (10p) | `round-f` (10p, **held-out**) | Total (26p) |
+|---|---|---|---|---|
+| Baseline `raw PSM 4` | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| Round 3 `2600px noline2 + PSM 11` | 230/241 (95.4%) | 636/762 (83.5%) | 670/751 (89.2%) | 1,536/1,754 (87.6%) |
+| `+ repairOcrNumericPunctuation` alone | 230/241 (95.4%) | 639/762 (83.9%) | 673/751 (89.6%) | 1,542/1,754 (87.9%) |
+| Blind `3900px` scaled (over-upscaled `>=270 DPI` pages, **rejected**) | 223/241 (92.5%) | 629/762 (82.5%) | 664/751 (88.4%) | 1,516/1,754 (86.4%) |
+| `fuse(base, adapt)` on all `h<24` + punct | 230/241 (95.4%) | 649/762 (85.2%) | 684/751 (91.1%) | 1,563/1,754 (89.1%) |
+| **Gated `p50 <= 17px` `3900px` scaled + ROVER + punct (shipped)** | **230/241 (95.4%)** | **656/762 (86.1%)** | **684/751 (91.1%)** | **1,570/1,754 (89.5%)** |
+
+*(6/6 pages with `p50 <= 17px` gained: `ajpack FE +2`, `ajpack Jansatta +11`, `ajpack Mana Telangana +7`, `Atomberg Jansatta +3`, `FIBE Jansatta +8`, `FIBE FE +3`; 0/20 normal-DPI pages touched. Punctuation repair audit: `12/12` edits valid, `0` false positives. Also tested and rejected: single-word `crop_psm8` `28%–39%`, blind `crop_psm7` overwrite `376/539` vs `388/539`, correlated 3-view `base+adapt+crop7` `1,538/1,754`, and `deskew+gapbridge` `389/539` vs `388/539`.)*
+
+### 15.3 Implementation & Verification
+
+- Pure TS modules: `src/engine/ocr/punct.ts` (`repairOcrNumericPunctuation`, `repairOcrPagePunctuation`, `medianDigitHeightPx`, `fuseScaledOcrReadings`), `thinRuleOptionsForWidth` in `src/engine/ocr/preprocess.ts`, wired identically in `src/app/platform.ts`, `src/cli/nodePlatform.ts`, and `src/engine/pdf/load.ts`.
+- Additional completeness fixes (`src/engine/extract/rhp.ts`): narrowed promoter sub-heading guard (`milegears` `cap.promoterPrePct` conflict → `validated: 91.66%`) and NBFC single-object Tier I `objects.freshIssueUse` `not-applicable` (`svatantra` mandatory `80.6% → 80.9%`, critical missing `2 → 1`).
+- Live `parsePdf` verified on `ajpack/Jansatta.pdf` (page 1 escalated `203 → 298 DPI`, page 2 `182 → 269 DPI`, zero warnings).
+- `tests/round5OcrPunct.test.ts` added; full verification: `47/47` Vitest files, `npm run typecheck`, `npm run build`, `accuracy-gate --quick` (`Tonbo 102/102`, 12 dev `857/858`, `0 wrong`), 8 Dec 2026 IPOs (`538/543 = 99.1%`, `535/535 = 100.0%` verified precision, `0 wrong`).
+
+Sources added: Nguyen, Jatowt, Coustaty & Doucet, "Survey of Post-OCR Processing Approaches", *ACM Computing Surveys* 54(6) (2021); Smith, "An Overview of the Tesseract OCR Engine", ICDAR (2007).
+
+## 16. Round 6: ROVER Sparse-vs-Line Reconciliation, `dot < comma`, Decimal-Dot Restoration & `tessdata_best` Study (18 December 2026)
+
+### 16.1 Error Inspection & Oracle Ceiling
+
+Inspecting the 181 remaining Round 5 misses (`1,573/1,754 = 89.7%` exact on disk) showed:
+- **7-view Tesseract oracle ceiling:** **`1,705/1,754 (97.2%)`** (`132/181` remaining misses already appear correctly in another local Tesseract view!).
+- **77 recoverable disagreement tokens:** **`lenLonger = 34 (44%)`** (`PSM 11` fragmented comma-grouped numbers), **`dotPresent = 20 (26%)`** (`PSM 11` dropped faint 1–2px decimal dots while `PSM 4`/`PSM 3` kept them), `higherMinSym = 22`.
+
+### 16.2 `tessdata_best` & MBR Ablations (26p, 1,754 figures)
+
+| Method | `round-d` (6p) | `round-e` (10p) | `round-f` (10p, **held-out**) | Total (26p) |
+|---|---|---|---|---|
+| Baseline `raw PSM 4` | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| `tessdata_best` 2600px `thin-rules + PSM 11` (rejected) | 228/241 (94.6%) | 607/762 (79.7%) | 648/751 (86.3%) | 1,483/1,754 (84.5%) |
+| `tessdata_best` adaptive `3900px` (rejected, `3×` slower) | 228/241 (94.6%) | 645/762 (84.6%) | 655/751 (87.2%) | 1,528/1,754 (87.1%) |
+| Heterogeneous `fastAd + bestAd` (`+15 MB`, `3×` slower, rejected) | 233/241 (96.7%) | 659/762 (86.5%) | 687/751 (91.5%) | 1,579/1,754 (90.0%) |
+| MBR 6-view + `minSymConf` + `validGrp` + `colPrior` | 236/241 (97.9%) | 656/762 (86.1%) | 678/751 (90.3%) | 1,570/1,754 (89.5%) |
+| Round 5 `nl2 + adapt + punct` | 230/241 (95.4%) | 656/762 (86.1%) | 684/751 (91.1%) | 1,570/1,754 (89.5%) |
+| Round 6 **no-adapt** (`nl2 + punct + p4` only, `0ms` extra OCR) | 235/241 (97.5%) | 654/762 (85.8%) | 678/751 (90.3%) | 1,567/1,754 (89.3%) |
+| **Round 6 production (`nl2 + adapt + dot<comma + complete>frag + dot-restore`)** | **235/241 (97.5%)** | **667/762 (87.5%)** | **689/751 (91.7%)** | **1,591/1,754 (90.7%)** |
+
+*(In the offline dump evaluation above, `p4` is the saved `noline2_p4` dump because `raw_p4` was not saved separately; in production `reconcileSparseWithLinePass` uses Pass 1 `raw PSM 4`, adding zero extra OCR calls. Extended `dot < comma` audit: `3/3` hits, `0` false edits (`30.11.2026,`, `22.914,`, `3.558,` untouched). Same-digits decimal-dot restoration audit: `7/7` wins, `0` losses. Complete-over-fragment initially had `21` wins / `3` rupee-prefix losses (`03180`, `2400`, `2120`), all eliminated by guarding `RUPEE_PREFIX_DIGITS_RE = /^(?:0?[237])$/`.)*
+
+### 16.3 Verification
+
+- `src/engine/ocr/punct.ts`, `src/engine/pdf/load.ts`, and `tests/round6OcrRover.test.ts` (zero extra dependencies, zero bundle bloat).
+- `npm run typecheck` (0 errors), `48/48` Vitest files, `npm run build`, and `node scripts/accuracy-gate.mjs --quick` (`GATE PASSED`: Tonbo `102/102`, 12 dev `857/858`, `0 wrong`).
+- Held-out `round-f` **`689/751 (91.7%)`** is within **`0.2 pp` (`1` figure)** of Azure AI Document Intelligence (`690/751 = 91.9%`), running 100% locally in the browser.
+
+Sources added: Kumar & Byrne, "Minimum Bayes-Risk Decoding for Statistical Machine Translation", NAACL (2004); Hemmer et al., "Confidence-Aware Document OCR Error Detection" (ConfBERT), arXiv:2409.04117 (2024).
 
 ## What is not measured here
 

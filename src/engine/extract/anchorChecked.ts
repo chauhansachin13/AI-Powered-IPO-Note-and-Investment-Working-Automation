@@ -86,6 +86,8 @@ export interface CheckedTable {
   copies: { pages: number[]; sameNames: number; alikeNames: number }[];
   /** true when a page of the table was read by OCR */
   scanned: boolean;
+  /** number of rows contributed by the companion OCR view during multi-view fusion */
+  fusedFromAlt?: number;
 }
 
 export interface CheckedResult {
@@ -250,9 +252,15 @@ function workOn(page: ParsedPage, pi: number, P100: number, total: number): Page
   const figs = figuresOf(words, H);
   const tol = 0.7 * H;
   let rows = checkedOn(figs, (o) => o.c, tol, P100, total, pi);
-  // what is left of the page's skew, from rows whose shares and amount both agree
-  const slopes = rows.filter((r) => r.s && r.a && r.a.x0 - r.s.x0 > 40).map((r) => (r.a!.c - r.s!.c) / (r.a!.x0 - r.s!.x0));
-  const m = slopes.length >= 3 ? median(slopes) : 0;
+  // what is left of the page's skew, from rows whose shares and amount both agree.
+  // If tight tolerance yields fewer than 3 pairs (a skewed scan where Δy exceeds 0.7*H across the
+  // wide table gap), bootstrap the slope from a wider tolerance strictly gated by exact arithmetic.
+  const slopeOf = (rs: Checked[]) => {
+    const sl = rs.filter((r) => r.s && r.a && r.a.x0 - r.s.x0 > 40).map((r) => (r.a!.c - r.s!.c) / (r.a!.x0 - r.s!.x0));
+    return sl.length >= 3 ? median(sl) : 0;
+  };
+  let m = slopeOf(rows);
+  if (m === 0) m = slopeOf(checkedOn(figs, (o) => o.c, 1.6 * H, P100, total, pi));
   const slope = Math.abs(m) < 0.05 ? m : 0;
   const cy = (o: { c: number; x0: number }) => o.c - slope * o.x0;
   if (slope) rows = checkedOn(figs, cy, tol, P100, total, pi);
@@ -529,4 +537,97 @@ export function readCheckedAllocations(pages: ParsedPage[], price: number, total
       ? { page: pages[end.page], line: pages[end.page].lines[end.a.words[0].line], shares: total, amount: end.a.int + (end.a.dec ? Number(end.a.dec.padEnd(2, '0')) / 100 : 0) }
       : null;
   return { table: { rows: best.rows, total: totalLine, doubts, copies, scanned: best.rows.some((r) => r.page.source === 'ocr') }, partial: null };
+}
+
+/**
+ * ROVER-style multi-view row fusion (Fiscus 1997) with exact algebraic oracle: combines
+ * arithmetic-verified rows from the primary OCR view (`raw PSM 4`) and the companion view
+ * (`thin-rules PSM 11`) by page and vertical position. Accepts the fused table ONLY when the
+ * fused rows (with zero vertical overlaps) add up EXACTLY to `total`.
+ */
+export function readCheckedAllocationsFused(pages: ParsedPage[], altPages: ParsedPage[], price: number, total: number): CheckedResult {
+  const P100 = Math.round(price * 100);
+  if (!(P100 > 0) || !Number.isInteger(total) || total < 2 || pages.length !== altPages.length) return { table: null, partial: null };
+  const priWork = pages.map((p, pi) => workOn(p, pi, P100, total));
+  const altWork = altPages.map((p, pi) => workOn(p, pi, P100, total));
+
+  type FusedRow = Checked & { view: 'pri' | 'alt'; H: number };
+  type Item = { page: number; c: number; row: FusedRow | null; isTotal: boolean };
+  const items: Item[] = [];
+  for (let pi = 0; pi < pages.length; pi++) {
+    const pw = priWork[pi];
+    const aw = altWork[pi];
+    const H = Math.max(pw.H, aw.H, 1);
+    const merged: FusedRow[] = pw.rows.map((r) => ({ ...r, view: 'pri', H }));
+    for (const r of aw.rows) {
+      // keep primary row when both views verified the same vertical band (or same share count nearby)
+      const overlaps = merged.some((m) => Math.abs(m.c - r.c) <= 0.85 * H || (m.shares === r.shares && Math.abs(m.c - r.c) <= 2.0 * H));
+      if (!overlaps) merged.push({ ...r, view: 'alt', H });
+    }
+    const marks = [...pw.marks];
+    for (const mc of aw.marks) if (!marks.some((x) => Math.abs(x - mc) <= 0.85 * H)) marks.push(mc);
+    const totalRows = new Set<FusedRow>();
+    for (const c of marks) {
+      const r = merged.filter((x) => Math.abs(x.c - c) <= 0.7 * H).sort((a, b) => Math.abs(a.c - c) - Math.abs(b.c - c))[0];
+      if (r) totalRows.add(r);
+      else items.push({ page: pi, c, row: null, isTotal: true });
+    }
+    for (const r of merged) items.push({ page: pi, c: r.c, row: r, isTotal: r.shares === total || totalRows.has(r) });
+  }
+  items.sort((a, b) => a.page - b.page || b.c - a.c);
+
+  type FRegion = { rows: FusedRow[]; end: FusedRow | null; endAt: { page: number; c: number } | null };
+  const regions: FRegion[] = [];
+  let cur: FusedRow[] = [];
+  items.forEach((it, i) => {
+    if (!it.isTotal) {
+      cur.push(it.row!);
+      return;
+    }
+    if (it.row && !cur.length && items[i + 1]?.isTotal) {
+      cur.push(it.row);
+      return;
+    }
+    if (cur.length) regions.push({ rows: cur, end: it.row, endAt: { page: it.page, c: it.c } });
+    cur = [];
+  });
+  if (cur.length) regions.push({ rows: cur, end: null, endAt: null });
+
+  const sum = (r: FRegion) => r.rows.reduce((s, x) => s + x.shares, 0);
+  const complete = regions.filter((r) => sum(r) === total);
+  if (!complete.length) {
+    const best = regions.filter((r) => sum(r) < total).sort((a, b) => b.rows.length - a.rows.length)[0];
+    return { table: null, partial: best ? { rows: best.rows.length, shares: sum(best), pages: [...new Set(best.rows.map((r) => pages[r.page].pageNo))] } : null };
+  }
+
+  // Pick best complete region (fewest alt substitutions, then most rows with total line)
+  const region = complete.sort((a, b) => a.rows.filter((x) => x.view === 'alt').length - b.rows.filter((x) => x.view === 'alt').length)[0];
+  const altCount = region.rows.filter((x) => x.view === 'alt').length;
+  // Name rows from each view independently so word indices and line layouts remain coherent
+  const priReg: Region = { rows: region.rows.filter((x) => x.view === 'pri'), end: region.end?.view === 'pri' ? region.end : null, endAt: region.endAt };
+  const altReg: Region = { rows: region.rows.filter((x) => x.view === 'alt'), end: region.end?.view === 'alt' ? region.end : null, endAt: region.endAt };
+  const namedPri = priReg.rows.length ? nameTables([priReg], priWork, price, total)[0] : { rows: [], doubts: [] };
+  const namedAlt = altReg.rows.length ? nameTables([altReg], altWork, price, total)[0] : { rows: [], doubts: [] };
+  const tagged = [
+    ...namedPri.rows.map((row, idx) => ({ row, page: priReg.rows[idx].page, c: priReg.rows[idx].c })),
+    ...namedAlt.rows.map((row, idx) => ({ row, page: altReg.rows[idx].page, c: altReg.rows[idx].c })),
+  ].sort((a, b) => a.page - b.page || b.c - a.c);
+  const end = region.end;
+  const endPages = end?.view === 'alt' ? altPages : pages;
+  const totalLine =
+    end && end.a && end.s && end.shares === total
+      ? { page: endPages[end.page], line: endPages[end.page].lines[end.a.words[0].line], shares: total, amount: end.a.int + (end.a.dec ? Number(end.a.dec.padEnd(2, '0')) / 100 : 0) }
+      : null;
+  const doubts = [...new Set([...namedPri.doubts, ...namedAlt.doubts])];
+  return {
+    table: {
+      rows: tagged.map((t) => t.row),
+      total: totalLine,
+      doubts,
+      copies: [],
+      scanned: tagged.some((t) => t.row.page.source === 'ocr'),
+      fusedFromAlt: altCount,
+    },
+    partial: null,
+  };
 }

@@ -1,9 +1,10 @@
 // Document registration: identity, checksum, metadata and source-hierarchy rank.
 
-import type { Confidentiality, DocType, SourceDocument } from '../types';
+import type { Confidentiality, DocType, ParsedDocument, SourceDocument } from '../types';
 import { sha256Hex } from '../util/hash';
 import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } from '../catalog/sources';
 import { nowIso } from '../util/dates';
+import { LEVELS } from '../security/access';
 
 export interface IngestInput {
   fileName: string;
@@ -74,5 +75,40 @@ export async function registerDocument(input: IngestInput): Promise<SourceDocume
     sourceUrl: input.sourceUrl ?? null,
     approvalStatus: docType === 'PUBLIC_SNAPSHOT' ? 'pending' : undefined,
     notes: input.notes ?? [],
+  };
+}
+
+/**
+ * The type the first page of a read document gives, with its file name and number of pages (see
+ * detectDocType). Used after a file is read, as a scanned first page has no text before OCR.
+ */
+export function typeFromFirstPage(doc: SourceDocument, parsed: ParsedDocument): DocType {
+  return detectDocType(doc.fileName, parsed.pages[0]?.text ?? '', doc.pageCount || parsed.pages.length);
+}
+
+/**
+ * The class a document keeps when its type changes after it was read: never more open than the
+ * class it had. A type found only from the first page as read may close the class further (a
+ * scanned policy extract becomes confidential), but a document shown as internal stays internal
+ * until a person classes it public: only public pages go to a language model.
+ */
+export function classAfterRetype(was: Confidentiality, docType: DocType): Confidentiality {
+  const next = DEFAULT_CONFIDENTIALITY[docType];
+  return LEVELS.indexOf(next) > LEVELS.indexOf(was) ? next : was;
+}
+
+/**
+ * The same document under another type: its id and rank follow the type, and so does its title
+ * unless a person set it (`keep`). Its class follows classAfterRetype unless a person set it.
+ */
+export function retypeDocument(doc: SourceDocument, docType: DocType, keep: { confidentiality?: boolean; title?: boolean } = {}): SourceDocument {
+  const defaultTitle = `${DOC_TYPE_LABELS[doc.docType]} - ${doc.fileName}`;
+  return {
+    ...doc,
+    docId: `${docType.toLowerCase().replace(/_/g, '-')}-${doc.checksumSha256.slice(0, 10)}`,
+    docType,
+    hierarchyRank: HIERARCHY[docType],
+    confidentiality: keep.confidentiality ? doc.confidentiality : classAfterRetype(doc.confidentiality, docType),
+    title: keep.title || doc.title !== defaultTitle ? doc.title : `${DOC_TYPE_LABELS[docType]} - ${doc.fileName}`,
   };
 }

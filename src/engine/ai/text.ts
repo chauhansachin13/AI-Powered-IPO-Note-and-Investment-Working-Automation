@@ -160,11 +160,27 @@ export interface FigureCheck {
   found: boolean;
 }
 
-/** Each figure in `text`, and whether one of the source texts contains the same figure. */
+/** Numeric calendar dates (DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD) checked as whole dates rather than split decimals. */
+const NUMERIC_DATE = /\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{1,2}-\d{1,2})\b/g;
+
+/** Each figure in `text`, and whether one of the source texts contains the same figure. Valid numeric dates are checked via `quoteHasDate` so `12.10.2026` is never split into `12.10` and `2026`. */
 export function checkFigures(text: string, sources: (string | Quoted)[]): FigureCheck[] {
+  const sourceTexts = sources.map((s) => (typeof s === 'string' ? s : s.quote));
   const supported = new Set<string>();
   for (const s of sources) for (const f of typeof s === 'string' ? supportedFigures(s) : supportedFigures(s.quote, s.page)) supported.add(f);
-  return figuresIn(text).map((f) => ({ figure: f.raw, found: supported.has(f.canon) }));
+  const norm = text.normalize('NFKC');
+  const dateChecks: FigureCheck[] = [];
+  const seenDates = new Set<string>();
+  const stripped = norm.replace(NUMERIC_DATE, (raw) => {
+    const iso = parseDate(raw);
+    if (!iso) return raw;
+    if (!seenDates.has(iso)) {
+      seenDates.add(iso);
+      dateChecks.push({ figure: raw, found: sourceTexts.some((q) => quoteHasDate(q, iso)) });
+    }
+    return ' '.repeat(raw.length);
+  });
+  return [...figuresIn(stripped).map((f) => ({ figure: f.raw, found: supported.has(f.canon) })), ...dateChecks];
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];

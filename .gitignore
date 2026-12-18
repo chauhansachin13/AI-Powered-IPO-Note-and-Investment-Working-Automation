@@ -29,6 +29,9 @@ data/sources/**/*_GID_*.pdf
 data/sources/**/* GID.pdf
 data/sources/**/*FORM.pdf
 data/sources/**/*form.pdf
+data/sources/**/*Form [Ff]ull.pdf
+data/sources/**/GID.pdf
+data/sources/mehta/nse_forms_mehtahitec/FORMS_MEHTAHITEC/Mehta Hitech Industries Limited_Resident.pdf
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Bengaluru*
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chandigarh*
 data/sources/maxwell/nse_ratios_maxengs/RATIOS_MAXENGS/FE - Chennai*
