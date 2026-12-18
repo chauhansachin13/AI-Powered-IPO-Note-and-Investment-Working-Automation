@@ -541,8 +541,8 @@ describe('rule (f): a scale that differs from the table heading', () => {
     );
   const LAKH_ROWS = ['Offer for Sale 1,280,000 2,636.80 1,280,000 2,764.80', 'Total Offer Size 1,280,000 2,636.80 1,280,000 2,764.80'];
 
-  it('doubts an offer size converted as millions when the table heading says lakhs, its rupee sign misread', () => {
-    const ctx = headed('Particulars No. of Equity Shares Amount (2 in Lakhs) No. of Equity Shares Amount (2 in Lakhs)', LAKH_ROWS, ['The market capitalisation of listed peers is stated in million.']);
+  it('doubts an offer size converted as millions when the table heading says lakhs in words the converter does not take', () => {
+    const ctx = headed('Particulars No. of Equity Shares Amount in Lakhs No. of Equity Shares Amount in Lakhs', LAKH_ROWS, ['The market capitalisation of listed peers is stated in million.']);
     const size = ctx.out.find((c) => c.fieldKey === 'issue.sizeAtCap')!;
     expect(size.value).toBe(2_764_800_000);
     expect(size.doubts).toEqual([doubt('scale-vs-heading', 'The amount was converted as ₹ million, but the table heading says lakh')]);
@@ -556,6 +556,9 @@ describe('rule (f): a scale that differs from the table heading', () => {
 
   it.each([
     ['Particulars No. of Equity Shares Amount (₹ in lakh) No. of Equity Shares Amount (₹ in lakh)', LAKH_ROWS, 276_480_000],
+    // the rupee sign misread by OCR, or written "Rs.": the scale is still the heading's
+    ['Particulars No. of Equity Shares Amount (2 in Lakhs) No. of Equity Shares Amount (2 in Lakhs)', LAKH_ROWS, 276_480_000],
+    ['Particulars No. of Equity Shares Amount (Rs. in Lakhs) No. of Equity Shares Amount (Rs. in Lakhs)', LAKH_ROWS, 276_480_000],
     ['Particulars At Floor Price of ₹206 per Equity Share (₹ in million) At Cap Price of ₹216 per Equity Share (₹ in million)', [OFS_ROW, 'Total Offer Size 1,280,000 263.68 1,280,000 276.48'], 276_480_000],
   ])('does not doubt an offer size whose scale is the heading\'s own: %s', (heading, rows, size) => {
     const ctx = headed(heading, rows);

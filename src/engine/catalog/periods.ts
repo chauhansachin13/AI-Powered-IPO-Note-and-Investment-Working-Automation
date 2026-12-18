@@ -75,6 +75,13 @@ export function comparePeriods(a: string, b: string): number {
 
 const MONTH_WORD = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/i;
 
+/** "2023-24", "FY 2023-24", "FY2024-25", "F.Y. 2025-2026", "Fiscal 25-26": a word for the financial year, the first year, the second */
+const FISCAL_RANGE = /(?:\b(fiscal|fy|financial year|f\.y\.)\s*'?)?(?<!\d)((?:19|20)\d{2}|\d{2})\s*[-–/]\s*((?:19|20)\d{2}|\d{2})(?!\d)/i;
+/** a heading for part of a year, a quarter or a half: a financial year range in it is not the period */
+const PART_OF_YEAR = /\b(?:up\s*to|upto|till|until|q[1-4]|h[12]|[1-9]\s*m|quarter|half|months?|period)\b/i;
+/** the last day of a month, for a date whose year is printed in two figures */
+const monthEnd = (day: number, month: number, year: number) => day === new Date(Date.UTC(year, month, 0)).getUTCDate();
+
 const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 
 /**
@@ -108,18 +115,16 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     }
   }
   if (!year) {
-    // "30.09.2026", "31/03/2026", "30-09-2026": day, month and year, in the order Indian documents use
-    const nd = /\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2})\b/.exec(h);
+    // "30.09.2026", "31/03/2026", "30-09-2026": day, month and year, in the order Indian documents
+    // use; with the year in two figures ("30-09-27", "31.03.27") only a month's last day, the end of
+    // a period, and not a date something takes effect from ("w.e.f. 15.11.27")
+    const nd = /\b(\d{1,2})[./-](\d{1,2})[./-]((?:19|20)\d{2}|\d{2})\b/.exec(h);
     if (nd && +nd[1] >= 1 && +nd[1] <= 31 && +nd[2] >= 1 && +nd[2] <= 12) {
-      month = +nd[2];
-      year = +nd[3];
-    } else if (opts.column) {
-      // Two-digit year in a column header ("30-09-26", "31-03-26"): require a plausible month-end day.
-      const nd2 = /\b(\d{1,2})[./-](\d{1,2})[./-](\d{2})\b/.exec(h);
-      if (nd2 && +nd2[1] >= 28 && +nd2[1] <= 31 && +nd2[2] >= 1 && +nd2[2] <= 12) {
-        const yy = +nd2[3];
-        month = +nd2[2];
-        year = yy <= 49 ? 2000 + yy : 1900 + yy;
+      const yy = +nd[3];
+      const y = nd[3].length === 2 ? (yy <= 49 ? 2000 + yy : 1900 + yy) : yy;
+      if (nd[3].length === 4 || (monthEnd(+nd[1], +nd[2], y) && !/w\.?\s*e\.?\s*f\b/i.test(h))) {
+        month = +nd[2];
+        year = y;
       }
     }
   }
@@ -145,13 +150,22 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     }
   }
   if (!year) {
-    // Indian fiscal-year range ("2025-26", "FY 2025-26", "2024–2025") denotes the ending year (FY2026).
-    const fyRange = /\b(?:(?:fiscal|fy|f\.y\.|financial year)\s*)?(20\d{2}|19\d{2})\s*[-–—\/]\s*(\d{2}|\d{4})\b/i.exec(h);
-    if (fyRange) {
-      const y1 = +fyRange[1];
-      const y2 = fyRange[2].length === 2 ? Math.floor(y1 / 100) * 100 + +fyRange[2] : +fyRange[2];
-      if (y2 === y1 + 1) {
-        year = y2;
+    // a financial year written as its two calendar years ("2023-24", "FY 2023-24", "F.Y. 2025-2026",
+    // "Fiscal 25-26", or "23-24" under a "year ended" heading) is the year that ends on 31 March of
+    // the second: FY2024 for 2023-24. Not where the heading names a month or a part of the year
+    // ("2027-28 (upto Sep 2027)"), whose period is not the year; a projected or estimated year
+    // ("2027-28P") is no period of the accounts at all; a quarter or a half of a year named without
+    // its month ("Q3 FY 2027-28", "H1 FY28") cannot be placed: no period, rather than the year it
+    // belongs to
+    if (/\b(?:q[1-4]|h[12])\b/i.test(all) && !MONTH_WORD.test(all)) return null;
+    const fr = FISCAL_RANGE.exec(h);
+    if (fr && !MONTH_WORD.test(all) && !PART_OF_YEAR.test(all)) {
+      const a = fr[2].length === 2 ? 2000 + +fr[2] : +fr[2];
+      const b = fr[3].length === 2 ? Math.floor(a / 100) * 100 + +fr[3] : +fr[3];
+      const named = !!fr[1] || fr[2].length === 4 || /fiscal|\bfy\b|financial year|f\.y\.|year ended/i.test(all);
+      if (b === a + 1 && named) {
+        if (/^\s*\(?[PEF]\b/i.test(h.slice(fr.index + fr[0].length))) return null;
+        year = b;
         month = 3;
       }
     }

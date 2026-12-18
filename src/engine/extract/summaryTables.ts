@@ -219,11 +219,25 @@ function columnPitch(t: Table): number {
   return rights.length > 1 ? (rights[rights.length - 1] - rights[0]) / (rights.length - 1) : 90;
 }
 
-/** The column of figures a heading cell stands over (its middle decides), or -1. */
+/**
+ * The column of figures a heading cell stands over, or -1: the column whose figures it spans most
+ * (figures may be set flush left or flush right under a wider heading, so its middle can sit past
+ * the column's edge), else, over no figures, the column its middle falls in.
+ */
 function columnUnder(t: Table): (c: { x0: number; x1: number }) => number {
   const rights = t.columns.map((c) => c.right);
   const pitch = columnPitch(t);
   return (c) => {
+    let best = -1;
+    let most = 0;
+    t.columns.forEach((col, i) => {
+      const overlap = Math.min(c.x1, col.x1) - Math.max(c.x0, col.x0);
+      if (overlap > most) {
+        most = overlap;
+        best = i;
+      }
+    });
+    if (best >= 0) return best;
     const centre = (c.x0 + c.x1) / 2;
     return t.columns.findIndex((_, i) => centre > (i === 0 ? rights[0] - pitch : rights[i - 1]) && centre <= rights[i] + 2);
   };

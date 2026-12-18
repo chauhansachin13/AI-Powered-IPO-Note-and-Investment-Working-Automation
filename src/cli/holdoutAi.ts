@@ -291,7 +291,7 @@ const show = (v: unknown) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** The estimate of a plan: its first requests, and on top of them the retry of every field (every value asked twice). */
-function estimate(corpus: CaseCorpus, r: CaseResult, gaps: FieldRecord[], price: [number, number] | null): { first: GapRequest[]; firstUsd: number | null; mostUsd: number | null } {
+export function estimate(corpus: CaseCorpus, r: CaseResult, gaps: FieldRecord[], price: [number, number] | null): { first: GapRequest[]; firstUsd: number | null; mostUsd: number | null } {
   // the page images of a scanned anchor letter, sent when the search leaves its count unread (live runs only)
   const table = planAnchorTable(corpus, r.fields, gaps)?.requests ?? [];
   const text = planRequests(corpus, gaps, r.fields).requests;
@@ -314,7 +314,7 @@ export function caseCorpus(built: BuiltCase, r: CaseResult): CaseCorpus {
 }
 
 /** The plan of a case in words: its first requests and their pages, and the estimated cost. */
-function planText(est: ReturnType<typeof estimate>, model: string): string {
+export function planText(est: ReturnType<typeof estimate>, model: string): string {
   const images = est.first.filter((q) => q.task === 'table').length;
   const table = images ? `, and ${images} ${plural(images, 'page image', 'page images')} of the scanned anchor letter, each in a request of its own, sent only if the search leaves the number of anchor investors unread` : '';
   return `Planned: ${est.first.length} first ${plural(est.first.length, 'request', 'requests')} carrying ${est.first.reduce((a, q) => a + q.pages.length, 0)} pages${table}. Estimated cost on ${modelName(model)} at list prices: about ${usd(est.firstUsd)} for the first requests, about ${usd(est.mostUsd)} if every value were asked again.`;

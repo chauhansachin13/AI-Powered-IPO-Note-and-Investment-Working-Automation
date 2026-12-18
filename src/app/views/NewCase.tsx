@@ -4,11 +4,12 @@
 // makes here: with cloud OCR turned on, the scanned pages of documents classed Public are read by
 // the OCR service of this site (see ../cloudOcr.ts); every other page is still read in the browser.
 
-import { type DragEvent, useEffect, useState } from 'react';
+import { type DragEvent, useEffect, useRef, useState } from 'react';
 import type { Candidate, Confidentiality, DocType, FieldNote, ReviewEvent, SourceDocument, User } from '../../engine/types';
 import type { CaseData } from '../../engine/pipeline';
-import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, detectDocType } from '../../engine/catalog/sources';
-import { registerDocument } from '../../engine/ingest/registry';
+import { DEFAULT_CONFIDENTIALITY, DOC_TYPE_LABELS, HIERARCHY, boardFromCover, detectDocType } from '../../engine/catalog/sources';
+import { registerDocument, retypeDocument, typeFromFirstPage } from '../../engine/ingest/registry';
+import { firstPageOf } from '../../engine/pdf/load';
 import { parseDocument, dateFromFileName } from '../../engine/ingest/parse';
 import { extractDocument } from '../../engine/extract';
 import { DEFAULT_PARAMS, checkParameters } from '../../engine/params';
@@ -21,19 +22,21 @@ import { Chip, Row } from '../ui';
 import { can } from '../../engine/review/events';
 import { LEVELS } from '../../engine/security/access';
 import { sealEvents } from '../../engine/output/audit';
+import { dropEntries, droppedFiles, expandArchives } from '../dropFiles';
+import { afterFirstPage, asGiven, awaitingFirstPage, boardAfterRemoval, type IntakeRow, retypeAtIngest, retypeNote, withoutTwins } from '../intake';
+import { sha256Hex } from '../../engine/util/hash';
 
-interface Item {
-  key: string;
-  name: string;
+/** A row of the file list: the file, and what is guessed or set about it (see ../intake.ts). */
+interface Item extends IntakeRow {
   bytes: Uint8Array;
-  docType: DocType;
-  confidentiality: Confidentiality;
   title: string;
   versionLabel: string;
   versionDate: string;
   owner: string;
   state: string;
   error?: string;
+  /** the board the first page names, for a prospectus (SME platform), else null */
+  board?: 'SME' | null;
 }
 
 const TYPES = Object.keys(DOC_TYPE_LABELS) as DocType[];
@@ -49,6 +52,8 @@ const CHECKLIST: { type: DocType; use: string; required?: boolean }[] = [
   { type: 'EXPOSURE_SUMMARY', use: 'Needed for the exposure limits' },
 ];
 const READABLE = /\.(pdf|json|xlsx)$/i;
+/** the bank's own documents, which no IPO's public files hold */
+const BANK_TYPES: DocType[] = ['INVESTMENT_POLICY', 'EXPOSURE_SUMMARY'];
 let n = 0;
 
 /** A case that was built while some files could not be read: it opens only when the analyst says so. */
@@ -58,10 +63,28 @@ interface Pending {
   open: () => Promise<void>;
 }
 
-function makeItem(name: string, bytes: Uint8Array): Item {
-  const docType = detectDocType(name);
+/**
+ * A file added to the list. Its type is guessed from its name and, for a PDF, from the text layer
+ * and number of pages of the file. A scanned first page has no text layer: it is marked, and read
+ * by OCR right after (readScannedFirstPages), before the analyst can ingest.
+ */
+async function makeItem(name: string, bytes: Uint8Array): Promise<Item> {
+  let first: Awaited<ReturnType<typeof firstPageOf>> | null = null;
+  if (/\.pdf$/i.test(name)) {
+    try {
+      ensurePlatform();
+      first = await firstPageOf(bytes);
+    } catch {
+      first = null; // read again, and any error shown, when the case is built
+    }
+  }
+  const docType = detectDocType(name, first?.text ?? '', first?.pageCount);
   return {
-    key: `f${++n}`,
+    sha: await sha256Hex(bytes),
+    board: first ? boardFromCover(first.text) : null,
+    ...(first?.read === 'none' ? { firstPage: 'scanned' as const } : {}),
+    // unique within the page, also when the module is reloaded while files are listed
+    key: `f${++n}-${Math.random().toString(36).slice(2, 8)}`,
     name,
     bytes,
     docType,
@@ -79,13 +102,22 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
   const [date, setDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
   const [amount, setAmount] = useState('20');
   const [board, setBoard] = useState<'MAINBOARD' | 'SME'>('MAINBOARD');
+  // the board was chosen by a person / set from the cover of this file
+  const [boardSet, setBoardSet] = useState(false);
+  const [boardFrom, setBoardFrom] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  // the latest list and board choice, for the work that ends after the render that started it
+  const itemsRef = useRef<Item[]>([]);
+  itemsRef.current = items;
+  const boardSetRef = useRef(false);
+  boardSetRef.current = boardSet;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
   const [notAdded, setNotAdded] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [over, setOver] = useState(false);
+  const [adding, setAdding] = useState(false);
   // cloud OCR: offered only where this site has it; off for every new case until turned on
   const [cloudSite, setCloudSite] = useState(false);
   const [cloudOcr, setCloudOcr] = useState(false);
@@ -102,22 +134,79 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
     };
   }, []);
   const allowed = can(user.role, 'document-ingested');
+  const readingFirst = awaitingFirstPage(items);
   const problems = checkParameters({ appraisalDate: date, amountCrore: amount });
 
   const upd = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
-  const addFiles = async (files: ArrayLike<File> | null) => {
-    if (!files || !files.length) return;
-    const add: Item[] = [];
-    const no: string[] = [];
-    for (const f of Array.from(files)) {
-      if (!READABLE.test(f.name)) no.push(`${f.name}: only PDF, JSON and XLSX files can be read`);
-      else if (f.size === 0) no.push(`${f.name}: the file is empty`);
-      else add.push(makeItem(f.name, new Uint8Array(await f.arrayBuffer())));
+  // Files, a dropped folder (with its subfolders) or the exchange's zip archives: an archive is
+  // unpacked into its readable files, and anything left out is listed with the reason.
+  const addFiles = async (files: File[]) => {
+    if (!files.length) return;
+    setAdding(true);
+    try {
+      const given = await expandArchives(files, READABLE);
+      const made: Item[] = [];
+      for (const g of given.files) made.push(await makeItem(g.name, g.bytes));
+      // a file already listed (an archive and its unpacked folder, say) is listed once
+      const { keep: add, twins } = withoutTwins(itemsRef.current, made.map((x) => ({ ...x, sha: x.sha! })));
+      setItems((xs) => [...xs, ...add]);
+      void readScannedFirstPages(add.filter((x) => x.firstPage === 'scanned'));
+      // an SME prospectus says so on its cover: the board is set from it until a person chooses one
+      const sme = add.find((x) => x.board === 'SME' && (x.docType === 'RHP' || x.docType === 'DRHP' || x.docType === 'ABRIDGED_PROSPECTUS'));
+      if (sme && !boardSetRef.current) {
+        setBoard('SME');
+        setBoardFrom(sme.name);
+      }
+      setNotAdded([...given.notAdded, ...twins]);
+      setPending(null);
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    } finally {
+      setAdding(false);
     }
-    setItems((xs) => [...xs, ...add]);
-    setNotAdded(no);
-    setPending(null);
+  };
+
+  // A scanned first page has no text layer to guess the type from. It is read by OCR now, one file
+  // after another, so that the type and class it gives are in the table before the analyst ingests
+  // (and can be corrected there); a type or class a person chose meanwhile is kept.
+  const readScannedFirstPages = async (scanned: Item[]) => {
+    for (const it of scanned) {
+      upd(it.key, { firstPage: 'reading' });
+      try {
+        ensurePlatform();
+        const first = await firstPageOf(it.bytes, { ocr: true });
+        const t = detectDocType(it.name, first.text, first.pageCount);
+        setItems((xs) => xs.map((x) => (x.key === it.key ? afterFirstPage(x, t) : x)));
+      } catch {
+        upd(it.key, { firstPage: 'failed' });
+      }
+    }
+  };
+
+  // The bank's own documents (the Investment Policy and the exposure summary) are not among an
+  // IPO's public files. Where the bank's package is not at hand, the synthetic samples of the
+  // reference case are added, labelled as they are there.
+  const addBankSamples = async () => {
+    setLoadingSample(true);
+    setErr(null);
+    try {
+      const ref = (await (await fetch('/cases/tonbo/case.json')).json()) as CaseData;
+      const add: Item[] = [];
+      for (const d of ref.docs) {
+        if (!BANK_TYPES.includes(d.docType) || items.some((x) => x.docType === d.docType)) continue;
+        const url = ref.files?.[d.docId];
+        const r = url ? await fetch(url) : null;
+        if (!r?.ok) throw new Error(`The sample ${DOC_TYPE_LABELS[d.docType].toLowerCase()} could not be loaded.`);
+        const it = await makeItem(d.fileName, new Uint8Array(await r.arrayBuffer()));
+        add.push({ ...asGiven(it, d.docType, d.confidentiality), title: d.title, versionLabel: d.versionLabel, versionDate: d.versionDate ?? '', owner: d.sourceOwner });
+      }
+      setItems((xs) => [...xs, ...add]);
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    } finally {
+      setLoadingSample(false);
+    }
   };
 
   const loadSample = async () => {
@@ -132,14 +221,18 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         if (!url) continue;
         const r = await fetch(url);
         if (!r.ok) continue;
-        const it = makeItem(d.fileName, new Uint8Array(await r.arrayBuffer()));
-        add.push({ ...it, docType: d.docType, confidentiality: d.confidentiality, title: d.title, versionLabel: d.versionLabel, versionDate: d.versionDate ?? '', owner: d.sourceOwner });
+        const it = await makeItem(d.fileName, new Uint8Array(await r.arrayBuffer()));
+        add.push({ ...asGiven(it, d.docType, d.confidentiality), title: d.title, versionLabel: d.versionLabel, versionDate: d.versionDate ?? '', owner: d.sourceOwner });
       }
       setItems(add);
       setNotAdded([]);
       setPending(null);
       if (!title) setTitle(`${ref.title} (re-ingested in the browser)`);
       setDate(ref.baseParams.appraisalDate);
+      // the reference case's own board, as for its other parameters
+      setBoard(ref.baseParams.board === 'SME' ? 'SME' : 'MAINBOARD');
+      setBoardSet(false);
+      setBoardFrom(null);
     } catch (e) {
       setErr(String((e as Error).message ?? e));
     } finally {
@@ -184,7 +277,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           confidentiality: it.confidentiality,
           ingestedBy: user.id,
         });
-        if (docs.some((d) => d.docId === doc.docId)) {
+        if (docs.some((d) => d.checksumSha256 === doc.checksumSha256)) {
           upd(it.key, { state: 'skipped: same file already added' });
           continue;
         }
@@ -195,11 +288,26 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             ocrTwice,
             onProgress: (done, total, phase) => upd(it.key, { state: `${phase === 'ocr' ? 'OCR' : 'reading'} page ${done} of ${total}` }),
           });
+          // The first page as read now may show another type than the guess (a scanned first page
+          // that could not be read when the file was added). The type is replaced and the document
+          // says so; its class never becomes more open than the one shown before the ingest.
+          const typeNotes: string[] = it.typeNote && !it.typeSet ? [it.typeNote] : [];
+          if (retypeAtIngest(it, parsed.pages[0]?.text ?? '')) {
+            const t = typeFromFirstPage(doc, parsed);
+            if (t !== doc.docType) {
+              const was = doc.docType;
+              const shown = doc.confidentiality;
+              Object.assign(doc, retypeDocument(doc, t, { confidentiality: it.classSet, title: true }));
+              parsed.docId = doc.docId;
+              typeNotes.push(retypeNote(it, t, was, shown, doc.confidentiality));
+              upd(it.key, { docType: t, confidentiality: doc.confidentiality });
+            }
+          }
           upd(it.key, { state: 'extracting' });
           const ctx = extractDocument(doc, parsed);
           docs.push(doc);
           candidates.push(...ctx.out);
-          docNotes[doc.docId] = [...parsed.warnings, ...ctx.notes];
+          docNotes[doc.docId] = [...typeNotes, ...parsed.warnings, ...ctx.notes];
           if (ctx.fieldNotes?.length) fieldNotes[doc.docId] = ctx.fieldNotes;
           const cited = new Set(ctx.out.map((c) => c.citation.page).filter((p): p is number => p !== null));
           if (cited.size) {
@@ -211,7 +319,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             if (recs.length) pages.docs[doc.docId] = recs;
           }
           toStore.push([doc.docId, it.bytes]);
-          ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, ...(doc.cloudOcrPages?.length ? { cloudOcrPages: doc.cloudOcrPages.length } : {}), values: ctx.out.length } });
+          ev({ type: 'document-ingested', at: new Date().toISOString(), actor, target: { kind: 'document', id: doc.docId }, payload: { fileName: doc.fileName, docType: doc.docType, ...(typeNotes.length ? { typeFrom: 'first page' } : {}), sha256: doc.checksumSha256, pages: doc.pageCount, ocrPages: doc.ocrPages.length, ...(doc.cloudOcrPages?.length ? { cloudOcrPages: doc.cloudOcrPages.length } : {}), values: ctx.out.length } });
           const n = doc.pageCount || 1;
           const unit = doc.mediaType === 'application/pdf' ? 'page' : doc.mediaType.includes('sheet') ? 'sheet' : 'file';
           upd(it.key, { state: `done: ${ctx.out.length} ${ctx.out.length === 1 ? 'value' : 'values'} from ${n} ${unit}${n === 1 || unit === 'file' ? '' : 's'}${doc.ocrPages.length ? `, ${doc.ocrPages.length} by OCR${doc.cloudOcrPages?.length ? ` (${doc.cloudOcrPages.length} in the cloud)` : ''}` : ''}` });
@@ -253,7 +361,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
     onDragOver: (e: DragEvent) => {
       if (!Array.from(e.dataTransfer.types).includes('Files')) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+      e.dataTransfer.dropEffect = busy || adding ? 'none' : 'copy';
       setOver(true);
     },
     onDragLeave: (e: DragEvent) => {
@@ -263,7 +371,16 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
       if (!Array.from(e.dataTransfer.types).includes('Files')) return;
       e.preventDefault();
       setOver(false);
-      if (!busy) void addFiles(Array.from(e.dataTransfer.files));
+      // the folders and files of the drop are taken now: the browser forgets them after the event
+      const drop = dropEntries(e.dataTransfer);
+      if (!busy && !adding) {
+        // nothing else can be added, nor the case built, while a dropped folder is walked through
+        setAdding(true);
+        void droppedFiles(drop)
+          .then(addFiles)
+          .catch((x) => setErr(String((x as Error).message ?? x)))
+          .finally(() => setAdding(false));
+      }
     },
   };
 
@@ -292,26 +409,34 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
             <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Row>
           <Row label="Board and note template">
-            <select value={board} onChange={(e) => setBoard(e.target.value as 'MAINBOARD' | 'SME')}>
+            <select
+              value={board}
+              onChange={(e) => {
+                setBoard(e.target.value as 'MAINBOARD' | 'SME');
+                setBoardSet(true);
+                setBoardFrom(null);
+              }}
+            >
               <option value="MAINBOARD">Mainboard</option>
               <option value="SME">SME</option>
             </select>
+            {boardFrom && <div className="muted small">Set from the cover of {boardFrom}, which names an SME platform.</div>}
           </Row>
         </div>
       </section>
       <section className="panel">
         <div className="intake">
           <div className={`drop ${over ? 'drop-on' : ''}`}>
-            <div className="drop-title">{over ? 'Drop the files to add them' : 'Drag the case files here'}</div>
+            <div className="drop-title">{adding ? 'Adding the files...' : over ? 'Drop the files to add them' : 'Drag the case files, their folder or the exchange\'s zip files here'}</div>
             <div className="actions-row">
-              <label className={`btn ${busy ? 'btn-off' : ''}`}>
+              <label className={`btn ${busy || adding ? 'btn-off' : ''}`}>
                 Choose files
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.json,.xlsx"
+                  accept=".pdf,.json,.xlsx,.zip"
                   hidden
-                  disabled={busy}
+                  disabled={busy || adding}
                   onChange={(e) => {
                     const files = Array.from(e.target.files ?? []);
                     e.target.value = '';
@@ -319,11 +444,26 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                   }}
                 />
               </label>
-              <button type="button" className="btn" onClick={loadSample} disabled={busy || loadingSample}>
+              <label className={`btn ${busy || adding ? 'btn-off' : ''}`}>
+                Choose a folder
+                <input
+                  type="file"
+                  hidden
+                  disabled={busy || adding}
+                  // every file in the folder and its subfolders (the attribute has no React name)
+                  {...{ webkitdirectory: '' }}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    void addFiles(files);
+                  }}
+                />
+              </label>
+              <button type="button" className="btn" onClick={loadSample} disabled={busy || adding || loadingSample}>
                 {loadingSample ? 'Loading...' : 'Use the reference case files'}
               </button>
             </div>
-            <div className="muted small">PDF, JSON snapshot or XLSX. The type of each file is guessed from its name; check it in the table before you ingest.</div>
+            <div className="muted small">PDF, JSON snapshot or XLSX, a folder of them, or the zip files as the exchange publishes them (they are unpacked here, in this browser). The type of each file is guessed from its name and first page; check it in the table before you ingest. A scanned first page is looked at again once it is read, where you left the guess.</div>
             {cloudSite && (
               <label className="cloud-ocr">
                 <input type="checkbox" checked={cloudOcr} disabled={busy} onChange={(e) => setCloudOcr(e.target.checked)} />
@@ -349,6 +489,11 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           </div>
           <div className="doc-check">
             <div className="doc-check-head">Documents for a full appraisal</div>
+            {items.length > 0 && BANK_TYPES.some((t) => !items.some((x) => x.docType === t)) && (
+              <button type="button" className="btn-small" onClick={addBankSamples} disabled={busy || adding || loadingSample} title="The synthetic Investment Policy and exposure summary of the reference case, labelled SYNTHETIC on every page">
+                Add the sample policy and exposure files
+              </button>
+            )}
             {CHECKLIST.map((c) => {
               const have = items.some((it) => it.docType === c.type);
               return (
@@ -385,7 +530,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                       <div className="muted">{(it.bytes.length / 1024).toFixed(0)} KB</div>
                     </td>
                     <td>
-                      <select value={it.docType} disabled={busy} onChange={(e) => upd(it.key, { docType: e.target.value as DocType, confidentiality: DEFAULT_CONFIDENTIALITY[e.target.value as DocType] })}>
+                      <select value={it.docType} disabled={busy} onChange={(e) => upd(it.key, { docType: e.target.value as DocType, typeSet: true, ...(it.classSet ? {} : { confidentiality: DEFAULT_CONFIDENTIALITY[e.target.value as DocType] }) })}>
                         {TYPES.map((t) => (
                           <option key={t} value={t}>
                             {DOC_TYPE_LABELS[t]} ({HIERARCHY[t]})
@@ -406,7 +551,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                       <input value={it.owner} disabled={busy} placeholder="from file name" onChange={(e) => upd(it.key, { owner: e.target.value })} />
                     </td>
                     <td>
-                      <select value={it.confidentiality} disabled={busy} onChange={(e) => upd(it.key, { confidentiality: e.target.value as Confidentiality })}>
+                      <select value={it.confidentiality} disabled={busy} onChange={(e) => upd(it.key, { confidentiality: e.target.value as Confidentiality, classSet: true })}>
                         {LEVELS.map((l) => (
                           <option key={l} value={l}>
                             {l}
@@ -416,6 +561,9 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                     </td>
                     <td>
                       {it.state === 'failed' ? <Chip tone="bad">failed</Chip> : it.state.startsWith('done') ? <Chip tone="ok">{it.state}</Chip> : <span className="small">{it.state}</span>}
+                      {it.state === 'ready' && it.firstPage === 'reading' && <div className="muted small">reading the scanned first page by OCR</div>}
+                      {it.state === 'ready' && it.firstPage === 'ocr' && it.typeNote && !it.typeSet && <div className="muted small">type from the first page, read by OCR</div>}
+                      {it.state === 'ready' && it.firstPage === 'failed' && <div className="error small">the scanned first page could not be read: check the type</div>}
                       {it.error && <div className="error small">{it.error}</div>}
                     </td>
                     <td>
@@ -424,8 +572,15 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                         className="btn-small"
                         disabled={busy}
                         onClick={() => {
-                          setItems((xs) => xs.filter((x) => x.key !== it.key));
+                          const rest = items.filter((x) => x.key !== it.key);
+                          setItems(rest);
                           if (it.state !== 'failed') setPending(null);
+                          // a board set from this file's cover follows what is left
+                          if (boardFrom === it.name) {
+                            const b = boardAfterRemoval(rest, boardSet, board);
+                            setBoard(b.board);
+                            setBoardFrom(b.from);
+                          }
                         }}
                       >
                         Remove
@@ -441,8 +596,8 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           <div className="banner banner-warn" role="alert">
             Not added:
             <ul>
-              {notAdded.map((x) => (
-                <li key={x}>{x}</li>
+              {notAdded.map((x, i) => (
+                <li key={i}>{x}</li>
               ))}
             </ul>
           </div>
@@ -463,10 +618,15 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
           </div>
         )}
         <div className="actions-row">
-          <button type="button" className="btn btn-primary" disabled={busy || !items.length || problems.length > 0} onClick={run}>
+          <button type="button" className="btn btn-primary" disabled={busy || adding || readingFirst > 0 || !items.length || problems.length > 0} onClick={run}>
             {busy ? 'Ingesting...' : `Ingest ${items.length} file${items.length === 1 ? '' : 's'} and build the case`}
           </button>
           {busy && <span className="muted small">Large offer documents take a minute or two; scanned pages are read by OCR in the browser.</span>}
+          {!busy && readingFirst > 0 && (
+            <span className="muted small">
+              Reading the scanned first page of {readingFirst} {readingFirst === 1 ? 'file' : 'files'} to set {readingFirst === 1 ? 'its type' : 'their types'}; check the table when it is done.
+            </span>
+          )}
         </div>
         {err && <p className="error">{err}</p>}
       </section>
