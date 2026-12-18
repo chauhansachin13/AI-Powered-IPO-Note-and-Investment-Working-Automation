@@ -150,20 +150,30 @@ export function extractPriceBandAd(ctx: ExtractContext): void {
   // 23.42 times and at the upper end ... is 24.59 times as compared to the average industry peer
   // group P/E ratio of 20.07 times" (the two ends in either order; "is as high as 34.85 times");
   // "... based on basic and diluted EPS for FY 2026 at the floor price (₹175) is 17.16 times and at
-  // the cap price (₹180) is 17.65 times". Never the price as a multiple of the face value.
+  // the cap price (₹180) is 17.65 times" ("for the financial year ended March 31, 2026"). Never the
+  // price as a multiple of the face value.
   h = one(/BASED ON (?:THE )?(?:BASIC (?:AND|&) )?DILUTED (?:EPS|EARNINGS PER SHARE)(?:,? AS RESTATED,?)? FOR (?:THE )?(?:FISCAL|FY|FINANCIAL YEAR(?: ENDED)?)(?: [A-Za-z]+ \d{1,2},?)?\s*\d{4}.{0,420}/i);
   if (h) {
     // Keep only this sentence so a following "WEIGHTED AVERAGE EPS ... IS X TIMES" sentence cannot contaminate it.
     const sent = h.match[0].split(/(?<=\bTIMES(?:\s+AT\s+THE\s+(?:CAP|FLOOR)\s+PRICE)?)\s*\.|\bWEIGHTED AVERAGE\b/i)[0];
-    const end = (which: 'UPPER' | 'LOWER') => {
-      const side = `(?:${which} END OF THE PRICE BAND|${which === 'UPPER' ? 'CAP' : 'FLOOR'} PRICE)(?:\\s*\\([^)]{0,30}\\))?`;
-      return (
-        new RegExp(`${side}\\s*IS\\s*(?:AS HIGH AS\\s*)?(\\d+(?:\\.\\d{1,2})?)\\s*TIMES(?!\\s*(?:OF\\s+)?THE\\s+FACE\\s+VALUE)`, 'i').exec(sent) ??
-        new RegExp(`(?:IS|AND)\\s*(?:AS HIGH AS\\s*)?(\\d+(?:\\.\\d{1,2})?)\\s*TIMES\\s+AT\\s+THE\\s+${side}`, 'i').exec(sent)
-      );
+    const end = (which: 'UPPER' | 'LOWER') =>
+      new RegExp(
+        `(?:${which} END OF THE PRICE BAND|${which === 'UPPER' ? 'CAP' : 'FLOOR'} PRICE)(?:\\s*\\([^)]{0,30}\\))?\\s*IS\\s*(?:AS HIGH AS\\s*)?(\\d+(?:\\.\\d{1,2})?)\\s*TIMES(?!\\s*(?:OF\\s+)?THE\\s+FACE\\s+VALUE)`,
+        'i',
+      ).exec(sent);
+    // "... IS 12.47 TIMES AT THE FLOOR PRICE AND 13.09 TIMES AT THE CAP PRICE": each figure before
+    // its end of the band, the two read as one pair, and never "X AND Y TIMES AT THE FLOOR PRICE AND
+    // THE CAP PRICE, RESPECTIVELY"
+    const pair = /RESPECTIVELY/i.test(sent)
+      ? null
+      : /(\d+(?:\.\d{1,2})?)\s*TIMES\s*AT\s*THE\s*(FLOOR|CAP)\s*PRICE\s*,?\s*AND\s*(?:AT\s*THE\s*)?(\d+(?:\.\d{1,2})?)\s*TIMES\s*AT\s*THE\s*(FLOOR|CAP)\s*PRICE/i.exec(sent);
+    const before = (which: 'FLOOR' | 'CAP'): RegExpExecArray | null => {
+      if (!pair || pair[2].toUpperCase() === pair[4].toUpperCase()) return null;
+      const raw = pair[2].toUpperCase() === which ? pair[1] : pair[3];
+      return Object.assign([raw, raw], { index: pair.index, input: pair.input }) as unknown as RegExpExecArray;
     };
-    const upper = end('UPPER');
-    const lower = end('LOWER');
+    const upper = end('UPPER') ?? before('CAP');
+    const lower = end('LOWER') ?? before('FLOOR');
     const avg = /AVERAGE INDUSTRY PEER GROUP P\/E RATIO OF\s*(\d+(?:\.\d{1,2})?)/i.exec(sent);
     if (upper) put('val.peAtCap', +upper[1], h, ocrConf(h), { precision: 0.01 });
     if (lower) put('val.peAtFloor', +lower[1], h, ocrConf(h), { precision: 0.01 });
@@ -309,24 +319,22 @@ function headingScale(rows: (TextHit | null)[]): 'LAKH' | 'CRORE' | 'MILLION' | 
  * cap price, with the floor figure in a note.
  */
 function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null, floor: number | null) {
-  const scaleHit =
-    one(/(?:Amount|Size)\s*\(\s*(?:[₹XTZ%¥I]\s*)?(?:in\s+)?(million|crore|lakh)/i) ??
-    one(/\(\s*(?:[₹XTZ%¥I]\s*)?in\s+(million|crore|lakh)\s*\)/i);
-  // Only when neither a standard unit nor "in million" matched, accept a rupee glyph OCR'd as a digit (e.g. "(2 in Lakhs)").
-  const scaleOcr = scaleHit || one(/in million/i) ? null : one(/(?:Amount|Size)\s*\(\s*[237F]\s*in\s+(million|crore|lakh)/i);
-  const scale = (scaleHit ? scaleHit.match[1].toUpperCase() : one(/in million/i) ? 'MILLION' : scaleOcr ? scaleOcr.match[1].toUpperCase() : null) as 'MILLION' | 'CRORE' | 'LAKH' | null;
+  // "(₹ in Lakhs)", "(Rs. in Lakhs)": any one character may stand for the rupee sign, which OCR
+  // misreads ("(2 in Lakhs)")
+  const scaleHit = one(/(?:Amount|Size)\s*\(\s*(?:(?:Rs\.?|\S)\s*)?(?:in\s+)?(million|crore|lakh)/i) ?? one(/\(\s*(?:(?:Rs\.?|\S)\s*)?in\s+(million|crore|lakh)s?\s*[)}]/i);
+  const scale = (scaleHit ? scaleHit.match[1].toUpperCase() : one(/in million/i) ? 'MILLION' : null) as 'MILLION' | 'CRORE' | 'LAKH' | null;
   if (!scale) return;
   const scaleDiv = scale === 'CRORE' ? 1e7 : scale === 'MILLION' ? 1e6 : 1e5;
   const verifiedAmount = (raw: string, sharesRaw: string | null, price: number | null): { value: number; repaired: string | null } | null => {
     const clean = raw.trim();
     if (/^\d{5,}$/.test(clean)) {
-      // OCR dropped the decimal point on an ungrouped amount (e.g. "550776" for "5,507.76"):
-      // accept ONLY when dividing by 100 agrees with shares x price at the stated scale.
+      // OCR dropped the separators of an amount ("123456" for "1,234.56"): taken only where its
+      // digits are exactly the shares at that price times the price, in the table's scale, to the
+      // paise; any other digits leave the amount unread
       const s = sharesRaw ? sharesOf(sharesRaw).value : null;
       if (!s || !price) return null;
-      const cand = +clean / 100;
-      const exp = (s * price) / scaleDiv;
-      if (Math.abs(cand - exp) <= Math.max(0.5, 0.001 * exp)) return { value: cand, repaired: `decimal point restored in "${clean}" (verified against shares x price)` };
+      const exp = Math.round((s * price * 100) / scaleDiv);
+      if (exp === +clean) return { value: exp / 100, repaired: `"${clean}" read as ${(exp / 100).toFixed(2)}: its digits are the ${s.toLocaleString('en-IN')} shares at ₹${price} each` };
       return null;
     }
     return amountOf(raw);
@@ -377,7 +385,11 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
       put(key, m.value, sizeFrom, a.repaired ? 0.6 : confidenceForPage(sizeFrom.page, 0.85), {
         precision: m.precision,
         doubts: mergeDoubts(partAsTotal, scaleDoubt),
-        notes: [a.repaired ? `OCR repair: ${a.repaired}` : `Offer size stated in ₹ ${scale.toLowerCase()}`, `From the ${which} row`, 'Stated net of employee discount where applicable'],
+        notes: [
+          a.repaired ? `OCR repair: ${a.repaired}` : `Offer size stated in ₹ ${scale.toLowerCase()}`,
+          `From the ${which} row`,
+          'Stated net of employee discount where applicable',
+        ],
       });
     }
   } else if (fresh && ofs) {
@@ -399,7 +411,8 @@ function offerTable(ctx: ExtractContext, one: One, put: Put, cap: number | null,
     });
   };
   capShares(fresh, 'issue.freshIssueShares', 'Fresh issue shares');
-  capShares(total ?? (ofsWhole ? ofs : null), 'issue.totalOfferShares', 'Shares offered', total ? undefined : partAsTotal);
+  // an offer made of one part only: that part's shares are the shares offered
+  capShares(total ?? (ofsWhole ? ofs : freshWhole ? fresh : null), 'issue.totalOfferShares', 'Shares offered', total ? undefined : partAsTotal);
   if (ofs) {
     // An offer for sale of a stated number of shares does not change with the price. Where the row
     // gives one count at the floor price and another at the cap price while the advertisement

@@ -475,6 +475,40 @@ describe('statement tables', () => {
     expect(periodFromHeader('31/03/2024', '')?.key).toBe('FY2024');
   });
 
+  it('reads a date whose year is printed in two figures, and a financial year printed as its two years', () => {
+    // "As At 30-09-26 | 31-03-26 | 31-03-25": the restated statements of some SME offer documents
+    expect(periodFromHeader('30-09-26', 'As At')?.key).toBe('6M2026-09');
+    expect(periodFromHeader('31-03-26', 'As At')?.key).toBe('FY2026');
+    expect(periodFromHeader('31.03.25', 'For the year ended')?.key).toBe('FY2025');
+    expect(periodFromHeader('30/09/26', 'For the period ended')?.key).toBe('6M2026-09');
+    // a financial year is the year that ends on 31 March of its second year: 2023-24 is FY2024
+    expect(periodFromHeader('2023-24', '')?.key).toBe('FY2024');
+    expect(periodFromHeader('FY 2023-24', '')?.key).toBe('FY2024');
+    expect(periodFromHeader('Fiscal 2025-26', '')?.key).toBe('FY2026');
+    expect(periodFromHeader('F.Y. 2024-2025', '')?.key).toBe('FY2025');
+    expect(periodFromHeader('FY 25-26', '')?.key).toBe('FY2026');
+    expect(periodFromHeader('23-24', 'For The Year Ended')?.key).toBe('FY2024');
+    // two figures that are not a financial year stay unread; two years that do not follow each other are not a range
+    expect(periodFromHeader('23-24', '')).toBeNull();
+    expect(periodFromHeader('2023-25', '')?.key).toBe('FY2023');
+    expect(periodFromHeader('31-13-26', 'As At')).toBeNull();
+    // the prefix may be printed against the years: the same year as with a space
+    expect(periodFromHeader('FY2024-25', '')?.key).toBe('FY2025');
+    expect(periodFromHeader('FY24-25', '')?.key).toBe('FY2025');
+    // a projected or estimated year is no period of the accounts; a quarter or half without its month cannot be placed
+    expect(periodFromHeader('2027-28P', '')).toBeNull();
+    expect(periodFromHeader('2027-28 (E)', '')).toBeNull();
+    expect(periodFromHeader('Q1 FY 2027-28', '')).toBeNull();
+    expect(periodFromHeader('H1 FY 27-28', '')).toBeNull();
+    // a part of the year keeps its own end
+    expect(periodFromHeader('2027-28 (upto Sep 2027)', '', { column: true })?.key).toBe('6M2027-09');
+    expect(periodFromHeader('FY 2027-28 (till July 2027)', '', { column: true })?.key).toBe('4M2027-07');
+    // a date with a two-figure year is a period end only at a month's end, never where it takes effect
+    expect(periodFromHeader('01-04-27', 'As at')).toBeNull();
+    expect(periodFromHeader('w.e.f. 15.11.27 For The Period Ended', '')).toBeNull();
+    expect(periodFromHeader('12.5-15.0', '')).toBeNull();
+  });
+
   it('keeps a label wrapped over several lines in one table, and splits a header printed over two columns', () => {
     const tables = readTables(
       page([

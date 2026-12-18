@@ -350,6 +350,8 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   const rows: TRow[] = [];
   let group: string | null = null;
   let pendingLabel: { text: string; y: number; x0: number; item: boolean }[] = [];
+  // for a row whose label began on a line just above its figures: how far above that line was
+  const labelAbove = new Map<TRow, number>();
   // y of the last line that went into the previous row's label (its own line or a wrapped line)
   let prevLabelY = Infinity;
   const startIdx = Math.max(0, first);
@@ -386,10 +388,24 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       // label-only line inside the block
       if (labelText) {
         const prev = rows[rows.length - 1];
+        // a label wrapped around its figures, half above and half below them ("Return on Capital"
+        // / figures / "Employed (%)"): the row's label began on a line just above its figures, and
+        // this line sits as close below them, much closer than the next row's figures. A heading
+        // after a row whose label stands on the line of its figures is never taken for its end.
+        let nextValueY: number | null = null;
+        for (let j = i + 1; j <= last; j++)
+          if (numericCellsOf(lines[j], null).length) {
+            nextValueY = lines[j].y;
+            break;
+          }
+        const below = prev ? prev.y - ln.y : Infinity;
+        const above = prev ? labelAbove.get(prev) : undefined;
+        const hugsRowAbove =
+          above !== undefined && nextValueY !== null && below > 0 && Math.abs(above - below) <= 2 && below <= spacing * 0.75 && below * 2 <= ln.y - nextValueY;
         const looksContinuation =
           prev &&
           pendingLabel.length === 0 &&
-          (/^[a-z(]/.test(labelText) || OPEN_ENDED.test(prev.label.trim())) &&
+          (/^[a-z(]/.test(labelText) || OPEN_ENDED.test(prev.label.trim()) || hugsRowAbove) &&
           !item &&
           prevLabelY - ln.y < spacing * 1.6;
         if (looksContinuation) {
@@ -402,6 +418,8 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       continue;
     }
     let label = labelText;
+    // the distance to the line the label began on, when it began just above the figures
+    let begunAbove: number | undefined;
     if (pendingLabel.length) {
       // pending lines directly above belong to this row if they are close; otherwise they are a heading
       let close = pendingLabel.filter((p) => p.y - ln.y < spacing * (pendingLabel.length + 1.2));
@@ -414,12 +432,16 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
         close = close.slice(lastItem);
       }
       if (heading.length) group = heading.map((h) => h.text).join(' ');
-      if (!label && close.length) label = close.map((p) => p.text).join(' ');
-      else if (close.length && label) {
+      if (!label && close.length) {
+        label = close.map((p) => p.text).join(' ');
+        begunAbove = close[close.length - 1].y - ln.y;
+      } else if (close.length && label) {
         // a close pending line above a labelled row: either a heading or the first half of the label
         const joined = close.map((p) => p.text).join(' ');
-        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || (/^[a-z]/.test(label) && !item)) label = `${joined} ${label}`;
-        else group = joined;
+        if (/[,(\-]$|\b(and|of|the|from|for|to|in)$/i.test(joined) || (/^[a-z]/.test(label) && !item)) {
+          label = `${joined} ${label}`;
+          begunAbove = close[close.length - 1].y - ln.y;
+        } else group = joined;
       }
       pendingLabel = [];
     }
@@ -434,6 +456,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       x0: ln.x0,
       x1: ln.x1,
     });
+    if (begunAbove !== undefined) labelAbove.set(rows[rows.length - 1], begunAbove);
     prevLabelY = ln.y;
   }
   if (!rows.length) return null;

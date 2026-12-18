@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
+import type { Confidentiality, DocType, ParsedDocument, ParsedPage, SourceDocument } from '../engine/types';
 import { registerDocument } from '../engine/ingest/registry';
 import { cloudOcrAllowed, ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
 import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
@@ -16,6 +16,8 @@ import { needsAnchorBlockRescue } from '../engine/extract/anchor';
 export interface ManifestDoc {
   path: string;
   docType?: DocType;
+  /** the class, where it is not the default of the type (a type found from the first page does not open it) */
+  confidentiality?: Confidentiality;
   title?: string;
   versionDate?: string;
   sourceUrl?: string;
@@ -80,6 +82,7 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     fileName: path.basename(abs),
     bytes,
     docType: m.docType,
+    confidentiality: m.confidentiality,
     title: m.title,
     versionDate: m.versionDate ?? null,
     sourceUrl: m.sourceUrl ?? null,

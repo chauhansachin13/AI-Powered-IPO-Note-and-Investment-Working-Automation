@@ -257,6 +257,9 @@ function programmeBoxDate(ctx: ExtractContext, label: RegExp): { iso: string; te
         if (chk.iso && chk.consistent === true) return { iso: chk.iso, text: own[0], page, lines: [ln] };
         continue;
       }
+      // the start of the date may stand in the label's own cell: "BID/OFFER CLOSES ON*: MONDAY,"
+      const tail = c.text.trim().replace(label, '').replace(/^[^A-Za-z0-9]+/, '').trim();
+      const lead = tail && DATE_BIT.test(tail) && new RegExp(WEEKDAY_WORD, 'i').test(tail) ? tail : '';
       const bits = page.lines
         .filter((l) => l.y <= ln.y + 12 && l.y >= ln.y - 28)
         .flatMap((l) =>
@@ -280,8 +283,7 @@ function programmeBoxDate(ctx: ExtractContext, label: RegExp): { iso: string; te
       const right = cols.filter((k) => k.x0 >= c.x1 - 2 && k.x0 - c.x1 <= 60).sort((p, q) => p.x0 - q.x0)[0];
       const col = under ?? right;
       if (!col) continue;
-      const text = col.parts
-        .map((p) => p.text)
+      const text = [lead, ...col.parts.map((p) => p.text)]
         .join(' ')
         .replace(/[#*^†]+/g, '')
         .replace(/\(\d{1,2}\)/g, '')
@@ -399,7 +401,13 @@ function cover(ctx: ExtractContext) {
   h = first(P, /^([A-Z][A-Z0-9&.,'’() -]{3,80}\bLIMITED)\s*$/m, COVER);
   if (h) addHit(ctx, 'issuer.name', titleCase(h.match[1]).replace(/\bLimited\b/i, 'Limited'), h, 0.96);
 
-  h = firstFlat(P, /(?:CORPORATE IDENTI(?:TY|FICATION) NUMBER|\bCIN)\s*:?\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/i, COVER);
+  // "Corporate Identity Number: L...", the number of a fixed form of 21 characters; or the short
+  // "CIN: U..." of the issuer's block, on the first page only and for a public limited company
+  // ("PLC"): the registrar's and the lead managers' numbers stand further on, and an earlier
+  // private company number ("PTC") is the issuer's before it became public
+  h =
+    firstFlat(P, /CORPORATE IDENTI(?:TY|FICATION) NUMBER:?\s*([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})/i, COVER) ??
+    firstFlat(P, /\bCIN(?:\s*NO\.?)?\s*[:.-]?\s*([LU]\d{5}[A-Z]{2}\d{4}PLC\d{6})\b/i, { from: 1, to: 1 });
   if (h) addHit(ctx, 'issuer.cin', h.match[1], h, 0.98);
 
   // "OUR PROMOTERS: A AND B", "THE PROMOTERS OF OUR COMPANY ARE A AND B"
@@ -410,8 +418,8 @@ function cover(ctx: ExtractContext) {
   h = firstFlat(P, /Registered Office:\s*([^;]{10,200}?India)/i, COVER);
   if (h) addHit(ctx, 'issuer.registeredOffice', cleanProse(h.match[1]), h, 0.9);
 
-  // total offer
-  h = firstFlat(P, /INITIAL PUBLIC (?:OFFER(?:ING)?|ISSUE) OF UP ?TO ([\d,]+) EQUITY SHARES/i, COVER);
+  // total offer: "initial public offer of up to N equity shares", or of a fixed N
+  h = firstFlat(P, /INITIAL PUBLIC (?:OFFER(?:ING)?|ISSUE) OF (?:UP ?TO )?([\d,]+) EQUITY SHARES/i, COVER);
   if (h) addHit(ctx, 'issue.totalOfferShares', intOf(h.match[1]), h, 0.98);
   else {
     // the cover table of an SME offer document: "TOTAL ISSUE SIZE" / "Up to 36,48,000 Equity Shares"
@@ -1234,6 +1242,26 @@ function programme(ctx: ExtractContext) {
     ),
     0.97,
   );
+  // the programme box on the cover, the date in the cell under or beside its label, its weekday
+  // checked, where neither the terms of the offer nor a line of the cover gave the date
+  for (const [id, what, label] of [
+    ['issue.openDate', 'bid/offer opening date', /^BID\/\s?(?:OFFER|ISSUE)\s+OPENS\s+ON\b/i],
+    ['issue.closeDate', 'bid/offer closing date', /^BID\/\s?(?:OFFER|ISSUE)\s+CLOSES\s+ON\b/i],
+  ] as const) {
+    if (ctx.out.some((c) => c.fieldKey === id)) continue;
+    const b = programmeBoxDate(ctx, label);
+    if (b)
+      add(ctx, id, b.iso, {
+        raw: b.text,
+        page: b.page,
+        excerpt: `Cover page, bid/offer programme: ${what} - ${b.text}`,
+        bbox: lineBox(b.lines),
+        locator: 'Cover page: bid/offer programme',
+        confidence: confidenceForPage(b.page, 0.94),
+        method: 'table',
+        notes: ['Weekday matches the date'],
+      });
+  }
   const anchorTerms =
     firstFlat(P, /Anchor Investor Bidding Date will be[^.]{0,80}?i\.e\.,?\s*((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.terms) ??
     firstFlat(P, /Anchor Investor Bidding\s+The date being\s+((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+[A-Za-z]+ \d{1,2}, \d{4})/i, CH.definitions) ??
@@ -1602,6 +1630,8 @@ function basisForOfferPrice(ctx: ExtractContext) {
   let epsCombined = false;
   // a column heading wrapped over lines: "EPS Basic/", "Year/Month ended Weight", "Diluted(₹)"
   let epsBasicWrapped = false;
+  // the column of the P/E figure in the industry P/E table, from its heading cell
+  let peCol: { x0: number; x1: number } | null = null;
   for (const page of pages) {
     for (const ln of page.lines) {
       const t = ln.text.trim();
@@ -1611,7 +1641,10 @@ function basisForOfferPrice(ctx: ExtractContext) {
         epsBasicWrapped = false;
       }
       else if (H_PE.test(t)) block = null;
-      else if (H_PEERPE.test(t)) block = 'peerpe';
+      else if (H_PEERPE.test(t)) {
+        block = 'peerpe';
+        peCol = null;
+      }
       else if (H_RONW.test(t)) block = 'ronw';
       else if (H_NAV.test(t)) block = 'nav';
       else if (H_PEERS.test(t)) {
@@ -1635,11 +1668,20 @@ function basisForOfferPrice(ctx: ExtractContext) {
       if (block === 'peerpe') {
         // "Highest 31.20", "Lowest (Gaja Alternative Asset Management Limited) 20.24", "Average 39.89",
         // "Industry Average – Packaging* 34.17", "Industry Composite 23.53" (the average of the peers),
-        // or "Highest 45.93 Alkyl Amines Chemical Limited 2" (trailing peer name and face value).
+        // or "Highest 45.93 A Limited 2" (the peer's name and face value after the figure)
         const pm = /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)(?:\s*[-–—:]\s*[A-Za-z][A-Za-z &]*)?\*?(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)(?:\s+[A-Z][A-Za-z0-9 .,'&()-]+(?:\s+\d{1,2})?)?$/i.exec(t);
-        if (pm) {
-          const key = { highest: 'val.peerPeHigh', lowest: 'val.peerPeLow', average: 'val.peerPeAvg', composite: 'val.peerPeAvg' }[pm[1].toLowerCase() as 'highest' | 'lowest' | 'average' | 'composite'];
-          if (!peerPe.some((x) => x.key === key)) peerPe.push({ key, v: +pm[2], raw: pm[2], page, ln });
+        // a table that prints the company and its face value before the figure: the figure is the one
+        // under the P/E column heading, taken from a row of column headings only (two cells or more,
+        // a short P/E cell, no figure), never from the block's own title or a sentence
+        const cellsHere = ln.cells.filter((c) => c.text.trim());
+        const head = cellsHere.find((c) => /\bP\s*\/?\s*E\b|Price\s*\/?\s*Earnings?/i.test(c.text) && c.text.trim().length <= 40);
+        if (head && cellsHere.length >= 2 && !H_PEERPE.test(t) && !cellsHere.some((c) => /^-?\d+(?:\.\d+)?$/.test(c.text.trim()))) peCol = { x0: head.x0, x1: head.x1 };
+        const lab = pm ? null : /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)\b/i.exec(t);
+        const under = lab && peCol ? ln.cells.filter((c) => /^-?\d+(?:\.\d+)?$/.test(c.text.trim()) && c.x0 < peCol!.x1 && c.x1 > peCol!.x0) : [];
+        const found = pm ? { which: pm[1], raw: pm[2] } : lab && under.length === 1 ? { which: lab[1], raw: under[0].text.trim() } : null;
+        if (found) {
+          const key = { highest: 'val.peerPeHigh', lowest: 'val.peerPeLow', average: 'val.peerPeAvg', composite: 'val.peerPeAvg' }[found.which.toLowerCase() as 'highest' | 'lowest' | 'average' | 'composite'];
+          if (!peerPe.some((x) => x.key === key)) peerPe.push({ key, v: +found.raw, raw: found.raw, page, ln });
         }
         continue;
       }
@@ -1648,7 +1690,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
         // "March 31, 2026 ...", "As at March 31, 2026 ...", "1 Financial Year ending March 31, 2026 ...",
         // "Three months ended June 30, 2026 ...", "Period ended July 31, 2026* ..."
         const dm =
-          /^(?:\d{1,2}\.?\s+)?(?:(?:As (?:on|at)|Financial Year (?:ending|ended)|(?:Fiscal )?Year ended)\s+)?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+(.*)$/.exec(t) ??
+          /^(?:\d{1,2}\.?\s+)?(?:(?:As (?:on|at|of)|Financial Year (?:ending|ended)|(?:Fiscal )?Year ended)\s+)?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+(.*)$/.exec(t) ??
           /^(?:\d{1,2}\.?\s+)?((?:For the )?(?:(?:Three|Four|Five|Six|Nine) months? )?(?:period )?ended [A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+(.*)$/i.exec(t);
         const wm = /^Weighted Average\s+(.*)$/i.exec(t);
         // "28.07", "28.07%", "(67.05)", and a loss with the sign inside the brackets: "(67.05%)"
@@ -1681,7 +1723,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
           }
         }
       } else if (block === 'nav') {
-        // "As on March 31, 2026 57.33*": a footnote mark after the figure too
+        // "As on March 31, 2026 57.33*" ("As at", "As of"): a footnote mark after the figure too
         const nm = /^(?:As (?:on|at|of) |(?:Financial Year|Period|Year) (?:ending|ended) )?([A-Za-z]+ \d{1,2},\s?\d{4})\*?\s+([\d,]+\.\d+)\*?$/i.exec(t);
         if (nm) {
           const pk = periodFromRowDate(nm[1].replace(/,(?=\d{4})/, ', '));
@@ -1724,8 +1766,14 @@ function basisForOfferPrice(ctx: ExtractContext) {
     addHit(ctx, 'val.peerPeLow', +pe.match[2], pe, 0.96, { precision: 0.01 });
     addHit(ctx, 'val.peerPeAvg', +pe.match[3], pe, 0.96, { precision: 0.01 });
   } else {
-    // the same figures as a small table under "Industry Peer Group P/E ratio"
-    for (const x of peerPe) {
+    // the same figures as a small table under "Industry Peer Group P/E ratio"; read only when they
+    // are in order (highest >= average >= lowest), so a face value or another column is not taken
+    const v = (k: string) => peerPe.find((x) => x.key === k)?.v;
+    const [hi, av, lo] = [v('val.peerPeHigh'), v('val.peerPeAvg'), v('val.peerPeLow')];
+    const ordered = (hi === undefined || lo === undefined || hi >= lo) && (av === undefined || ((hi === undefined || av <= hi) && (lo === undefined || av >= lo)));
+    if (!ordered)
+      noteUnread(ctx, ['val.peerPeHigh', 'val.peerPeLow', 'val.peerPeAvg'], `Industry peer group P/E: the figures read (highest ${hi ?? '-'}, average ${av ?? '-'}, lowest ${lo ?? '-'}) are not in order, so none is used`);
+    for (const x of ordered ? peerPe : []) {
       add(ctx, x.key, x.v, {
         raw: x.raw,
         page: x.page,

@@ -117,6 +117,34 @@ export async function outlineOf(bytes: Uint8Array): Promise<OutlineEntry[]> {
   }
 }
 
+/**
+ * The number of pages and the text of the first page, enough to guess the type of a file when it
+ * is added: its text layer, or, where the page is a scan and `ocr` is asked for, one reading by
+ * OCR in English at the resolution the document is read at later. `read` says which: 'none' is a
+ * scan that was not read.
+ */
+export async function firstPageOf(bytes: Uint8Array, opts: { ocr?: boolean } = {}): Promise<{ pageCount: number; text: string; read: 'text' | 'ocr' | 'none' }> {
+  const pf = platform();
+  const pdf = await pf.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0, ...(pf.pdfjsOptions ?? {}) }).promise;
+  try {
+    const page = await pdf.getPage(1);
+    const tc = await page.getTextContent();
+    const text = linesToText(buildLines(itemsFromPdfjs(tc.items)));
+    if (!textLayerNeedsOcr(text)) return { pageCount: pdf.numPages, text, read: 'text' };
+    if (!opts.ocr) return { pageCount: pdf.numPages, text: '', read: 'none' };
+    const vp = page.getViewport({ scale: 1 });
+    const scale = Math.max(1, Math.min(4, FIRST_PAGE_OCR_WIDTH / vp.width));
+    const rendered = await pf.renderPage(page, scale);
+    const res = await pf.ocr(rendered.image, 'eng');
+    return { pageCount: pdf.numPages, text: linesToText(ocrToLines(res, scale, vp.height)), read: 'ocr' };
+  } finally {
+    await pdf.destroy?.();
+  }
+}
+
+/** the width in pixels a scanned first page is rendered at for OCR: that of parsePdf's default */
+const FIRST_PAGE_OCR_WIDTH = 2600;
+
 export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseOptions): Promise<ParsedDocument> {
   const pf = platform();
   const data = new Uint8Array(bytes); // PDF.js may detach the buffer
