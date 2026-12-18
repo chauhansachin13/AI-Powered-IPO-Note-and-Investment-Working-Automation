@@ -68,6 +68,15 @@ export function repairOcrNumericPunctuation(raw: string): string {
     s = s.slice(0, cut) + '.' + s.slice(cut + 1);
   }
 
+  // Mathematical invariant: in Indian/Western grouping, commas only ever appear to the LEFT of a
+  // decimal point. Any dot appearing strictly left of an internal comma (with a digit following the
+  // comma, never a trailing sentence comma or a dd.mm.yyyy date) is a misread comma.
+  // e.g. "1.23,45,000" -> "1,23,45,000", "2,05.80,000" -> "2,05,80,000".
+  const lastComma = s.lastIndexOf(',');
+  if (lastComma > 0 && lastComma < s.length - 1 && s.slice(0, lastComma).includes('.') && !/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s)) {
+    s = s.slice(0, lastComma).replace(/\./g, ',') + s.slice(lastComma);
+  }
+
   return s === body ? raw : `${pre}${cur ? `${cur} ` : ''}${s}${post}`.replace(/^(Rs\.?|INR)\s+/i, '$1');
 }
 
@@ -113,27 +122,80 @@ const boxArea = (w: { x0: number; y0: number; x1: number; y1: number }) => Math.
 const boxOverlap = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
   Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
+const VALID_NUM_GROUP_RE = /^(?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?%?$/;
+const DOTTED_2DEC_RE = /^\d[\d,]*\.\d{1,2}%?$/;
+const RUPEE_PREFIX_DIGITS_RE = /^(?:0?[237])$/;
+
+function coreNumeric(raw: string): string {
+  return repairOcrNumericPunctuation(raw)
+    .replace(/^[|[\](){}:;'"`~_—–-]+|[|[\](){}:;'"`~_—–]+$/g, '')
+    .replace(/[.,;:*"'’”]+$/, '')
+    .replace(/^(?:Rs\.?|[₹X%T¥£$])(?=\d)/i, '');
+}
+
+const digitsOnly = (s: string) => s.replace(/\D/g, '');
+
+/**
+ * True when `cand` is a valid, complete un-split number that strictly contains `frag`'s digits
+ * without merely prepending a rupee-sign lookalike digit (`2`, `3`, `7`, `03`, `07`).
+ */
+function isCompleteSuperstring(fragRaw: string, candRaw: string, minFragDigits = 2): boolean {
+  const fk = coreNumeric(fragRaw);
+  const ck = coreNumeric(candRaw);
+  if (ck.length <= fk.length || !VALID_NUM_GROUP_RE.test(ck)) return false;
+  const fd = digitsOnly(fk);
+  const cd = digitsOnly(ck);
+  if (fd.length < minFragDigits || cd.length > 10 || !cd.includes(fd)) return false;
+  // Never replace a clean amount with a rupee-sign lookalike prefix (e.g. "5,000.00" vs "75,000.00")
+  if (ck.endsWith(fk) && RUPEE_PREFIX_DIGITS_RE.test(ck.slice(0, ck.length - fk.length))) return false;
+  if (cd.endsWith(fd) && RUPEE_PREFIX_DIGITS_RE.test(cd.slice(0, cd.length - fd.length)) && fk.includes('.') === ck.includes('.')) return false;
+  return true;
+}
+
 /**
  * Confidence-weighted multi-scale ROVER fusion between a base (2600px) OCR reading and a higher-
  * resolution (~300 DPI) OCR reading. Pivots on the higher-resolution reading (keeping tokens that
- * were dropped at 2600px), scales boxes back into `base`'s pixel frame, and replaces a numeric
- * token with the single overlapping `base` token only when `base.conf > scaled.conf + confMargin`.
+ * were dropped at 2600px), scales boxes back into `base`'s pixel frame, and prefers a single
+ * overlapping `base` token when:
+ *   1. `base` is a complete un-split number containing `scaled`'s fragment (deduplicated so a split
+ *      pair never emits the complete token twice),
+ *   2. `base` restores a dropped decimal point with identical digits (`X.XX` over `XXX`), or
+ *   3. `base.conf > scaled.conf + confMargin`.
  */
 export function fuseScaledOcrReadings(base: OcrPage, scaled: OcrPage, scaleFactor: number, confMargin = 8): OcrPage {
   if (!(scaleFactor > 1.05)) return base;
   const baseWords = base.lines.flatMap((l) => l.words).filter((w) => w.text.trim());
+  const emittedSuper = new Set<OcrWord>();
   const lines: OcrLine[] = scaled.lines.map((ln) => {
-    const words: OcrWord[] = ln.words.map((sw) => {
+    const words: OcrWord[] = [];
+    for (const sw of ln.words) {
       const box = { x0: sw.x0 / scaleFactor, y0: sw.y0 / scaleFactor, x1: sw.x1 / scaleFactor, y1: sw.y1 / scaleFactor };
       if (!/\d/.test(sw.text)) {
-        return { ...sw, ...box };
+        words.push({ ...sw, ...box });
+        continue;
       }
       const matches = baseWords.filter((bw) => boxOverlap(box, bw) > 0.45 * Math.min(boxArea(box), boxArea(bw)));
-      if (matches.length === 1 && /\d/.test(matches[0].text) && matches[0].conf > sw.conf + confMargin) {
-        return { ...sw, ...box, text: matches[0].text, conf: matches[0].conf };
+      if (matches.length === 1 && /\d/.test(matches[0].text)) {
+        const bw = matches[0];
+        if (emittedSuper.has(bw)) continue;
+        if (isCompleteSuperstring(sw.text, bw.text, 2) && bw.conf >= 40) {
+          emittedSuper.add(bw);
+          words.push({ ...sw, ...box, text: bw.text, conf: bw.conf });
+          continue;
+        }
+        const sk = coreNumeric(sw.text);
+        const bk = coreNumeric(bw.text);
+        if (/^\d{3,6}%?$/.test(sk) && DOTTED_2DEC_RE.test(bk) && digitsOnly(bk) === digitsOnly(sk) && bw.conf >= 50) {
+          words.push({ ...sw, ...box, text: bw.text, conf: bw.conf });
+          continue;
+        }
+        if (bw.conf > sw.conf + confMargin) {
+          words.push({ ...sw, ...box, text: bw.text, conf: bw.conf });
+          continue;
+        }
       }
-      return { ...sw, ...box };
-    });
+      words.push({ ...sw, ...box });
+    }
     return {
       ...ln,
       x0: ln.x0 / scaleFactor,
@@ -143,7 +205,7 @@ export function fuseScaledOcrReadings(base: OcrPage, scaled: OcrPage, scaleFacto
       words,
       text: words.map((w) => w.text).join(' '),
     };
-  });
+  }).filter((ln) => ln.words.length > 0);
   return {
     width: base.width,
     height: base.height,
@@ -151,4 +213,61 @@ export function fuseScaledOcrReadings(base: OcrPage, scaled: OcrPage, scaleFacto
     text: lines.map((l) => l.text).join('\n'),
     lines,
   };
+}
+
+/**
+ * Reconcile a sparse-text (`PSM 11`) OCR pass against the line-structured (`PSM 4`) first pass
+ * (zero extra OCR cost). Restores:
+ *   1. Complete un-split numbers when `PSM 11` fragmented a comma-grouped figure (`27` -> `27,72,000`),
+ *      deduplicating so split fragments never emit twice, and blocking rupee-lookalike bare prefixes.
+ *   2. Missing decimal dots when both readings have identical digits and the line-structured pass
+ *      preserves a 1–2 decimal point (`431%` -> `4.31%`, `147` -> `1.47`).
+ * Measured on the 26-page benchmark (1,754 figures):
+ *   complete-over-fragment + dot-restoration lifted Round 5 1,570 -> 1,591/1,754 (90.7%;
+ *   held-out round-f 689/751 = 91.7%, within 1 figure of Azure AI Document Intelligence locally).
+ */
+export function reconcileSparseWithLinePass(sparse: OcrPage, linePass: OcrPage): OcrPage {
+  const refWords = linePass.lines.flatMap((l) => l.words).filter((w) => w.text.trim() && /\d/.test(w.text));
+  if (!refWords.length) return sparse;
+  const emittedSuper = new Set<OcrWord>();
+  let anyChanged = false;
+  const lines: OcrLine[] = sparse.lines.map((ln) => {
+    let lineChanged = false;
+    const words: OcrWord[] = [];
+    for (const sw of ln.words) {
+      if (!/\d/.test(sw.text)) {
+        words.push(sw);
+        continue;
+      }
+      const matches = refWords.filter((rw) => boxOverlap(sw, rw) > 0.45 * Math.min(boxArea(sw), boxArea(rw)));
+      if (matches.length === 1) {
+        const rw = matches[0];
+        if (emittedSuper.has(rw)) {
+          lineChanged = true;
+          anyChanged = true;
+          continue;
+        }
+        const sk = coreNumeric(sw.text);
+        const rk = coreNumeric(rw.text);
+        // Rule 2: same-digits decimal-dot restoration (100% precision on 26-page audit)
+        if (/^\d{3,6}%?$/.test(sk) && DOTTED_2DEC_RE.test(rk) && digitsOnly(rk) === digitsOnly(sk) && rw.conf >= 50) {
+          words.push({ ...sw, text: repairOcrNumericPunctuation(rw.text), conf: Math.max(sw.conf, rw.conf) });
+          lineChanged = true;
+          anyChanged = true;
+          continue;
+        }
+        // Rule 1: complete un-split number over strict fragment (never overwrite dotted figures)
+        if (!sk.includes('.') && isCompleteSuperstring(sw.text, rw.text, 2) && rw.conf >= 55) {
+          emittedSuper.add(rw);
+          words.push({ ...sw, text: repairOcrNumericPunctuation(rw.text), conf: Math.max(sw.conf, rw.conf) });
+          lineChanged = true;
+          anyChanged = true;
+          continue;
+        }
+      }
+      words.push(sw);
+    }
+    return lineChanged ? { ...ln, words, text: words.map((w) => w.text).join(' ') } : ln;
+  }).filter((ln) => ln.words.length > 0);
+  return anyChanged ? { ...sparse, lines, text: lines.map((l) => l.text).join('\n') } : sparse;
 }

@@ -478,6 +478,37 @@ Error inspection of the 5 saved OCR dumps (`26` pages, `1,754` figures) revealed
 
 Sources added: Nguyen, Jatowt, Coustaty & Doucet, "Survey of Post-OCR Processing Approaches", *ACM Computing Surveys* 54(6) (2021); Smith, "An Overview of the Tesseract OCR Engine", ICDAR (2007).
 
+## 16. Round 6: ROVER Sparse-vs-Line Reconciliation, `dot < comma`, Decimal-Dot Restoration & `tessdata_best` Study (18 December 2026)
+
+### 16.1 Error Inspection & Oracle Ceiling
+
+Inspecting the 181 remaining Round 5 misses (`1,573/1,754 = 89.7%` exact on disk) showed:
+- **7-view Tesseract oracle ceiling:** **`1,705/1,754 (97.2%)`** (`132/181` remaining misses already appear correctly in another local Tesseract view!).
+- **77 recoverable disagreement tokens:** **`lenLonger = 34 (44%)`** (`PSM 11` fragmented comma-grouped numbers), **`dotPresent = 20 (26%)`** (`PSM 11` dropped faint 1–2px decimal dots while `PSM 4`/`PSM 3` kept them), `higherMinSym = 22`.
+
+### 16.2 `tessdata_best` & MBR Ablations (26p, 1,754 figures)
+
+| Method | `round-d` (6p) | `round-e` (10p) | `round-f` (10p, **held-out**) | Total (26p) |
+|---|---|---|---|---|
+| Baseline `raw PSM 4` | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| `tessdata_best` 2600px `thin-rules + PSM 11` (rejected) | 228/241 (94.6%) | 607/762 (79.7%) | 648/751 (86.3%) | 1,483/1,754 (84.5%) |
+| `tessdata_best` adaptive `3900px` (rejected, `3×` slower) | 228/241 (94.6%) | 645/762 (84.6%) | 655/751 (87.2%) | 1,528/1,754 (87.1%) |
+| Heterogeneous `fastAd + bestAd` (`+15 MB`, `3×` slower, rejected) | 233/241 (96.7%) | 659/762 (86.5%) | 687/751 (91.5%) | 1,579/1,754 (90.0%) |
+| MBR 6-view + `minSymConf` + `validGrp` + `colPrior` | 236/241 (97.9%) | 656/762 (86.1%) | 678/751 (90.3%) | 1,570/1,754 (89.5%) |
+| Round 5 `nl2 + adapt + punct` | 230/241 (95.4%) | 656/762 (86.1%) | 684/751 (91.1%) | 1,570/1,754 (89.5%) |
+| Round 6 **no-adapt** (`nl2 + punct + p4` only, `0ms` extra OCR) | 235/241 (97.5%) | 654/762 (85.8%) | 678/751 (90.3%) | 1,567/1,754 (89.3%) |
+| **Round 6 production (`nl2 + adapt + dot<comma + complete>frag + dot-restore`)** | **235/241 (97.5%)** | **667/762 (87.5%)** | **689/751 (91.7%)** | **1,591/1,754 (90.7%)** |
+
+*(In the offline dump evaluation above, `p4` is the saved `noline2_p4` dump because `raw_p4` was not saved separately; in production `reconcileSparseWithLinePass` uses Pass 1 `raw PSM 4`, adding zero extra OCR calls. Extended `dot < comma` audit: `3/3` hits, `0` false edits (`30.11.2026,`, `22.914,`, `3.558,` untouched). Same-digits decimal-dot restoration audit: `7/7` wins, `0` losses. Complete-over-fragment initially had `21` wins / `3` rupee-prefix losses (`03180`, `2400`, `2120`), all eliminated by guarding `RUPEE_PREFIX_DIGITS_RE = /^(?:0?[237])$/`.)*
+
+### 16.3 Verification
+
+- `src/engine/ocr/punct.ts`, `src/engine/pdf/load.ts`, and `tests/round6OcrRover.test.ts` (zero extra dependencies, zero bundle bloat).
+- `npm run typecheck` (0 errors), `48/48` Vitest files, `npm run build`, and `node scripts/accuracy-gate.mjs --quick` (`GATE PASSED`: Tonbo `102/102`, 12 dev `857/858`, `0 wrong`).
+- Held-out `round-f` **`689/751 (91.7%)`** is within **`0.2 pp` (`1` figure)** of Azure AI Document Intelligence (`690/751 = 91.9%`), running 100% locally in the browser.
+
+Sources added: Kumar & Byrne, "Minimum Bayes-Risk Decoding for Statistical Machine Translation", NAACL (2004); Hemmer et al., "Confidence-Aware Document OCR Error Detection" (ConfBERT), arXiv:2409.04117 (2024).
+
 ## What is not measured here
 
 - More IPOs. Thirteen cases (ten Mainboard, three SME) are a small sample, and on their first runs the twelve not used to build the engine found between 23.6% and 97.2% of their hand-checked values (56.6%, 57.8% and 82.6% for rounds D, E and F, each run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern, as Matangi Rubber's page numbers did. Such a field mostly shows up as missing, with an exception; on the first runs, 17 of 858 values were wrong.

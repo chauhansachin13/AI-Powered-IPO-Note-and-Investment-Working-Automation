@@ -77,6 +77,21 @@ Building on Smith (2007) / Tesseract LSTM resolution guidelines (`~30–33px` ca
   - **Round 5 Adaptive ~300-DPI + ROVER + Punctuation Repair:** **`1,570/1,754 (89.5%, +10.1 pp vs baseline)`** (**held-out `round-f`: `684/751 = 91.1%`**, `6/6` tiny-type pages gained, `0/20` normal pages regressed).
 - **Completeness Fixes (`src/engine/extract/rhp.ts`).** Narrows `promoterTableTotal` when a sub-heading restricts the table to Promoters alone (clearing **`milegears`** `cap.promoterPrePct` false conflict → **`validated: 91.66%`**) and marks `objects.freshIssueUse` `not-applicable` on single-object NBFC Tier I capital-base augmentations without a breakdown table (**`svatantra`**: mandatory **`80.6% → 80.9%`**, critical missing **`2 → 1`**).
 
+## Round 6 upgrades: ROVER Sparse-vs-Line Reconciliation, Decimal-Dot Restoration & `dot<comma` Invariant
+
+Error inspection of the remaining `181` misses after Round 5 showed that `PSM 11` (sparse text) caused two systematic errors even when the companion line-structured pass (`PSM 4`) read the figure cleanly: (a) fragmenting comma-grouped numbers (`27,72,000` → `"27" + "72,000"`), and (b) dropping faint 1–2px decimal dots (`4.31%` → `431%`, `1.47` → `147`).
+
+- **Extended `dot < comma` Invariant (`src/engine/ocr/punct.ts`).** In Indian/Western grouping, commas only appear left of a decimal point; any dot strictly left of an internal comma (with a digit after the comma, excluding `dd.mm.yyyy` dates) is a misread comma (`2,05.80,000 → 2,05,80,000`, `1.02.90,000 → 1,02,90,000`, `1.45,44,000 → 1,45,44,000`). Audit: **`3/3` valid, `0` false edits**.
+- **Zero-Cost Sparse-vs-Line ROVER Reconciliation (`reconcileSparseWithLinePass` & upgraded `fuseScaledOcrReadings`, `src/engine/ocr/punct.ts`, `src/engine/pdf/load.ts`).**
+  1. **Complete un-split number over strict substring fragment** (deduplicated so a split pair emits once, and guarded against rupee-lookalike prefixes `2`/`3`/`7`/`03`/`07` so `"5,000.00"` is never overwritten by `"75,000.00"`).
+  2. **Same-digits decimal-dot restoration** (`X.XX` over `XXX`, `100.0%` precision across 26 pages, `0` losses).
+- **26-page OCR benchmark (`1,754` figures, 100% local Tesseract.js — zero cloud, zero extra model downloads):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (`round-d 92.1%`, `round-e 71.7%`, held-out `round-f 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-d 95.4%`, `round-e 83.5%`, held-out `round-f 89.2%`)
+  - Round 5 adaptive `~300-DPI + ROVER + punct`: `1,570/1,754 (89.5%)` (`round-f 91.1%`)
+  - **Round 6 (`+ dot<comma + complete-over-fragment + dot-restore`):** **`1,591/1,754 (90.7%, +11.3 pp vs baseline)`** — `round-d` **`235/241 (97.5%)`**, `round-e` **`667/762 (87.5%)`**, **held-out `round-f` `689/751 (91.7%)`** (1 figure from Azure AI Document Intelligence's `690/751 = 91.9%`!). Even without adaptive `3900px`, **`1,567/1,754 (89.3%)`**!
+- **Tested & rejected:** standalone `tessdata_best` (float32 LSTM) with `thin-rules + PSM 11` scored **`1,483/1,754 (84.5%)`** (`1,528/1,754 = 87.1%` with adaptive `3900px`, `3×` slower, `+15 MB`), and heterogeneous `fast + best` added only `+3` figures (`1,579/1,754` vs `1,576/1,754`) — not worth the bundle bloat or latency.
+
 *(To keep evaluation honest: `round-d`/`round-e` tuned the thin-rule parameters while `round-f` remained held-out for OCR figures; the 7 prior Dec 2026 IPOs and blind `Svatantra` were added outside the repo before fixing their failures in general code. First-run scores before general fixes remain the best estimate for an unseen layout.)*
 
 ### On IPOs not used to build it

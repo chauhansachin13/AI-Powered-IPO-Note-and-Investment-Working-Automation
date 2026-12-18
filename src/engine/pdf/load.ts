@@ -7,7 +7,7 @@ import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
 import { compareReadings, readingsOf } from '../ocr/agree';
-import { ADAPTIVE_OCR_TARGET_WIDTH, fuseScaledOcrReadings, medianDigitHeightPx, repairOcrPagePunctuation, TINY_DIGIT_HEIGHT_THRESHOLD_PX } from '../ocr/punct';
+import { ADAPTIVE_OCR_TARGET_WIDTH, fuseScaledOcrReadings, medianDigitHeightPx, reconcileSparseWithLinePass, repairOcrPagePunctuation, TINY_DIGIT_HEIGHT_THRESHOLD_PX } from '../ocr/punct';
 import { textLayerKind } from './scan';
 
 export interface PdfParseOptions {
@@ -347,6 +347,7 @@ async function sparseSecondReading(
       }
     }
     alt = repairOcrPagePunctuation(alt);
+    alt = reconcileSparseWithLinePass(alt, res);
     return { page: compareReadings(res, alt).page, alt };
   } catch (e) {
     warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);
