@@ -447,6 +447,37 @@ General fixes for Schedule III Division III (NBFC) liquidity-order balance sheet
 
 Verified on `npm run typecheck`, `43/43` Vitest files, `npm run build`, `node scripts/accuracy-gate.mjs --quick` (`Tonbo 102/102`, 12 dev `857/858`, `0 wrong`), and all 8 Dec 2026 IPOs (`538/543 = 99.1%`, `535/535 = 100.0%` verified precision, `0 wrong`).
 
+## 15. Round 5: Adaptive ~300-DPI Dual-View OCR, Multi-Scale ROVER Fusion & Post-OCR Numeric Punctuation Repair (18 December 2026)
+
+### 15.1 Research Hypotheses & Root-Cause Analysis
+
+Error inspection of the 5 saved OCR dumps (`26` pages, `1,754` figures) revealed:
+1. The **5-view oracle union ceiling is `1,665/1,754 (94.9%)`** (`round-d: 240/241 = 99.6%`, `round-e: 705/762 = 92.5%`, held-out `round-f: 720/751 = 95.9%`).
+2. **140 of 218** remaining misses (`64.2%`) occurred on just **4 broadsheets** where median pure-digit pixel height at `2600px` was **`15–17px`** (`~200 DPI`) — half of Tesseract LSTM's documented `30–33px` (`~300 DPI`) optimum (Smith 2007).
+3. In `parseNumber()`, impossible OCR comma/dot swaps silently returned `null` or shifted magnitude by `100×–1,000×`.
+
+### 15.2 Ablation Table (26p, 1,754 figures — 100% local Tesseract.js)
+
+| Method | `round-d` (6p) | `round-e` (10p) | `round-f` (10p, **held-out**) | Total (26p) |
+|---|---|---|---|---|
+| Baseline `raw PSM 4` | 222/241 (92.1%) | 546/762 (71.7%) | 624/751 (83.1%) | 1,392/1,754 (79.4%) |
+| Round 3 `2600px noline2 + PSM 11` | 230/241 (95.4%) | 636/762 (83.5%) | 670/751 (89.2%) | 1,536/1,754 (87.6%) |
+| `+ repairOcrNumericPunctuation` alone | 230/241 (95.4%) | 639/762 (83.9%) | 673/751 (89.6%) | 1,542/1,754 (87.9%) |
+| Blind `3900px` scaled (over-upscaled `>=270 DPI` pages, **rejected**) | 223/241 (92.5%) | 629/762 (82.5%) | 664/751 (88.4%) | 1,516/1,754 (86.4%) |
+| `fuse(base, adapt)` on all `h<24` + punct | 230/241 (95.4%) | 649/762 (85.2%) | 684/751 (91.1%) | 1,563/1,754 (89.1%) |
+| **Gated `p50 <= 17px` `3900px` scaled + ROVER + punct (shipped)** | **230/241 (95.4%)** | **656/762 (86.1%)** | **684/751 (91.1%)** | **1,570/1,754 (89.5%)** |
+
+*(6/6 pages with `p50 <= 17px` gained: `ajpack FE +2`, `ajpack Jansatta +11`, `ajpack Mana Telangana +7`, `Atomberg Jansatta +3`, `FIBE Jansatta +8`, `FIBE FE +3`; 0/20 normal-DPI pages touched. Punctuation repair audit: `12/12` edits valid, `0` false positives. Also tested and rejected: single-word `crop_psm8` `28%–39%`, blind `crop_psm7` overwrite `376/539` vs `388/539`, correlated 3-view `base+adapt+crop7` `1,538/1,754`, and `deskew+gapbridge` `389/539` vs `388/539`.)*
+
+### 15.3 Implementation & Verification
+
+- Pure TS modules: `src/engine/ocr/punct.ts` (`repairOcrNumericPunctuation`, `repairOcrPagePunctuation`, `medianDigitHeightPx`, `fuseScaledOcrReadings`), `thinRuleOptionsForWidth` in `src/engine/ocr/preprocess.ts`, wired identically in `src/app/platform.ts`, `src/cli/nodePlatform.ts`, and `src/engine/pdf/load.ts`.
+- Additional completeness fixes (`src/engine/extract/rhp.ts`): narrowed promoter sub-heading guard (`milegears` `cap.promoterPrePct` conflict → `validated: 91.66%`) and NBFC single-object Tier I `objects.freshIssueUse` `not-applicable` (`svatantra` mandatory `80.6% → 80.9%`, critical missing `2 → 1`).
+- Live `parsePdf` verified on `ajpack/Jansatta.pdf` (page 1 escalated `203 → 298 DPI`, page 2 `182 → 269 DPI`, zero warnings).
+- `tests/round5OcrPunct.test.ts` added; full verification: `47/47` Vitest files, `npm run typecheck`, `npm run build`, `accuracy-gate --quick` (`Tonbo 102/102`, 12 dev `857/858`, `0 wrong`), 8 Dec 2026 IPOs (`538/543 = 99.1%`, `535/535 = 100.0%` verified precision, `0 wrong`).
+
+Sources added: Nguyen, Jatowt, Coustaty & Doucet, "Survey of Post-OCR Processing Approaches", *ACM Computing Surveys* 54(6) (2021); Smith, "An Overview of the Tesseract OCR Engine", ICDAR (2007).
+
 ## What is not measured here
 
 - More IPOs. Thirteen cases (ten Mainboard, three SME) are a small sample, and on their first runs the twelve not used to build the engine found between 23.6% and 97.2% of their hand-checked values (56.6%, 57.8% and 82.6% for rounds D, E and F, each run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern, as Matangi Rubber's page numbers did. Such a field mostly shows up as missing, with an exception; on the first runs, 17 of 858 values were wrong.

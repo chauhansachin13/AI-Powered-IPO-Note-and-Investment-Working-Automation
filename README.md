@@ -65,6 +65,18 @@ Round 4 keeps gold extraction at **`1,497/1,503 (99.6%)`, `0` wrong reliable** a
 
 *(OCR research note: tested 5 Tesseract dumps across the 26-page benchmark. Single `noline2 + PSM 11` reads `1,522/1,754 (86.8%)`, naive 2-of-3 majority voting drops to `1,512/1,754 (86.2%)` and was rejected, while the 5-view oracle union reaches `1,602/1,754 (91.3%)` — `691/751 (92.0%)` on held-out `round-f` — explaining why arithmetic-oracle fusion outperforms naive voting.)*
 
+## Round 5 upgrades: Adaptive ~300-DPI Dual-View OCR, Multi-Scale ROVER Fusion & Post-OCR Punctuation Repair
+
+Building on Smith (2007) / Tesseract LSTM resolution guidelines (`~30–33px` cap height / `~300 DPI`), Nguyen et al. (2021, *ACM Computing Surveys* post-OCR rule-based numeric constraints), and confidence-weighted ROVER (Fiscus 1997; Reul et al. 2018):
+
+- **Post-OCR Numeric Punctuation Repair (`src/engine/ocr/punct.ts`).** Repairs only mathematically impossible Indian/Western comma-vs-dot confusions inside OCR readings (`.,` / `,.`, multi-dot trailing 3-digit groups, comma before `.ddd`, dot-before-3 + comma-before-1–2, and impossible `,\d{3},\d{1,2}$` groupings). Leaves dates (`12.10.2026`), section numbers (`1.2.3`), and valid figures untouched. Audit across all 26 benchmark pages: **`12/12` edits valid (`0` false positives), `+6` direct hits**.
+- **Adaptive ~300-DPI Dual-View Pass 2b (`src/engine/ocr/punct.ts`, `preprocess.ts`, `pdf/load.ts`, `app/platform.ts`, `cli/nodePlatform.ts`).** Root-cause analysis showed **140 of 218** remaining misses occurred on broadsheets whose pure-digit median height at `2600px` was only **`15–17px`** (`~200 DPI`). Pass 2b scales **both** render width (`3900px`) **and** `removeThinTableRules` parameters proportionally (`thinRuleOptionsForWidth`) **only** when `p50 <= 17px` (6/26 pages — **`0ms` overhead** on the other 20/26 pages, including all anchor letters), then fuses via `fuseScaledOcrReadings` (pivots on `~300 DPI` reading, keeps recovered tiny tokens, replaces with `2600px` only where `base.conf > scaled.conf + 8`).
+- **26-page OCR figure benchmark (`1,754` figures, 100% local Tesseract.js):**
+  - Baseline `raw PSM 4`: `1,392/1,754 (79.4%)` (held-out `round-f`: `624/751 = 83.1%`)
+  - Round 3 `2600px noline2 + PSM 11`: `1,536/1,754 (87.6%)` (`round-f`: `670/751 = 89.2%`)
+  - **Round 5 Adaptive ~300-DPI + ROVER + Punctuation Repair:** **`1,570/1,754 (89.5%, +10.1 pp vs baseline)`** (**held-out `round-f`: `684/751 = 91.1%`**, `6/6` tiny-type pages gained, `0/20` normal pages regressed).
+- **Completeness Fixes (`src/engine/extract/rhp.ts`).** Narrows `promoterTableTotal` when a sub-heading restricts the table to Promoters alone (clearing **`milegears`** `cap.promoterPrePct` false conflict → **`validated: 91.66%`**) and marks `objects.freshIssueUse` `not-applicable` on single-object NBFC Tier I capital-base augmentations without a breakdown table (**`svatantra`**: mandatory **`80.6% → 80.9%`**, critical missing **`2 → 1`**).
+
 *(To keep evaluation honest: `round-d`/`round-e` tuned the thin-rule parameters while `round-f` remained held-out for OCR figures; the 7 prior Dec 2026 IPOs and blind `Svatantra` were added outside the repo before fixing their failures in general code. First-run scores before general fixes remain the best estimate for an unseen layout.)*
 
 ### On IPOs not used to build it

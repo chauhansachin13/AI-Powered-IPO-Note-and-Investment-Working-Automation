@@ -7,6 +7,7 @@ import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
 import { compareReadings, readingsOf } from '../ocr/agree';
+import { ADAPTIVE_OCR_TARGET_WIDTH, fuseScaledOcrReadings, medianDigitHeightPx, repairOcrPagePunctuation, TINY_DIGIT_HEIGHT_THRESHOLD_PX } from '../ocr/punct';
 import { textLayerKind } from './scan';
 
 export interface PdfParseOptions {
@@ -208,7 +209,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
             // the figures compared with a second reading first, then the rupee signs put right:
             // the comparison is of the digits both read, and the readers see the corrected words.
             // Pass 2 uses thin-rule removal + sparse layout (different preprocessing & segmentation).
-            const second = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, warnings, i);
+            const second = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, page, vp.width, target, rendered.width, warnings, i);
             const compared = second?.page ?? null;
             res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
             const skew = estimateSkew(res);
@@ -315,11 +316,38 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
  * the raw second OcrPage so anchor/ad readers can fall back to it without extra OCR calls.
  * Null when the second reading failed: the page is then as the first reading left it.
  */
-async function sparseSecondReading(res: OcrPage, image: unknown, warnings: string[], pageNo: number): Promise<{ page: OcrPage; alt?: OcrPage } | null> {
+async function sparseSecondReading(
+  res: OcrPage,
+  image: unknown,
+  page: any,
+  pageWidthPt: number,
+  targetWidth: number,
+  renderedWidth: number,
+  warnings: string[],
+  pageNo: number,
+): Promise<{ page: OcrPage; alt?: OcrPage } | null> {
   if (!res.lines.some((l) => l.words.some((w) => /\d/.test(w.text)))) return { page: res };
   try {
-    const second = await platform().ocr(image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
-    return { page: compareReadings(res, second).page, alt: second };
+    const pf = platform();
+    const base = await pf.ocr(image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
+    let alt = base;
+    // Adaptive ~300-DPI pass ONLY on genuinely tiny-type scans (p50 pure-digit height <= 17px at 2600px).
+    // Normal-sized pages and anchor letters skip this with zero extra OCR time.
+    const medH = medianDigitHeightPx(base);
+    if (targetWidth < ADAPTIVE_OCR_TARGET_WIDTH && medH > 0 && medH <= TINY_DIGIT_HEIGHT_THRESHOLD_PX && page && pageWidthPt > 0) {
+      const hiScale = Math.max(1, Math.min(4, ADAPTIVE_OCR_TARGET_WIDTH / pageWidthPt));
+      if (hiScale > renderedWidth / pageWidthPt * 1.05) {
+        try {
+          const hiRendered = await pf.renderPage(page, hiScale);
+          const hiAlt = await pf.ocr(hiRendered.image, 'eng', { layout: 'sparse', preprocess: 'thin-rules' });
+          alt = fuseScaledOcrReadings(base, hiAlt, hiRendered.width / Math.max(1, renderedWidth));
+        } catch (e) {
+          warnings.push(`The adaptive high-resolution OCR pass failed on page ${pageNo}: ${(e as Error).message}`);
+        }
+      }
+    }
+    alt = repairOcrPagePunctuation(alt);
+    return { page: compareReadings(res, alt).page, alt };
   } catch (e) {
     warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);
     return null;
