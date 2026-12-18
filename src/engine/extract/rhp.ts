@@ -886,16 +886,23 @@ function capitalStructure(ctx: ExtractContext) {
   shareholdingTotal(ctx);
   promoterTableTotal(ctx);
   // Some prospectuses state the Promoters' combined holding in prose before their build-up table:
-  // "As on the date of this Red Herring Prospectus, our Promoters hold 1,23,45,678 equity shares ... equivalent to 59.97%"
+  // "As on the date of this Red Herring Prospectus, our Promoters (collectively / in aggregate) hold
+  //  1,23,45,678 equity shares ... equivalent to / constituting 61.25% of the issued, subscribed and
+  //  paid-up equity share capital (of our Company on a fully diluted basis)"
   if (!ctx.out.some((c) => c.fieldKey === 'cap.promoterPrePct')) {
     const ph = firstFlat(
       P,
-      /our Promoters hold ([\d,]{7,}) equity shares[^.]{0,80}?equivalent to (\d{1,3}\.\d{2})%\s+of the issued,?\s+subscribed and paid[- ]up equity share capital/i,
+      /our Promoters\s+(?:(?:collectively|in\s+aggregate)\s+)?hold\s+(?:(?:collectively|in\s+aggregate)\s+)?([\d,]{7,})\s+equity shares[^.]{0,90}?(?:equivalent to|constituting)\s+(\d{1,3}\.\d{2})%\s+of\s+(?:the|our)\s+issued,?\s+subscribed and paid[- ]up equity share capital(?:\s+of\s+(?:our|the)\s+Company)?(\s+on\s+a\s+fully[- ]diluted\s+basis)?/i,
       S,
     );
     if (ph && isWholeGroupedNumber(ph.match[1])) {
+      const fd = !!ph.match[3];
       addHit(ctx, 'cap.promoterPreShares', intOf(ph.match[1]), ph, 0.92, { method: 'pattern' });
-      addHit(ctx, 'cap.promoterPrePct', +ph.match[2], ph, 0.92, { method: 'pattern', precision: 0.01 });
+      addHit(ctx, 'cap.promoterPrePct', +ph.match[2], ph, 0.92, {
+        method: 'pattern',
+        precision: 0.01,
+        notes: fd ? ['Stated on a fully diluted basis in the prospectus (includes potential ESOP / convertible dilution)'] : undefined,
+      });
     }
   }
   postIssueFromFreshIssue(ctx);
@@ -1071,6 +1078,7 @@ function wrappedRowText(lines: Line[], i: number): string {
 
 function promoterTableTotal(ctx: ExtractContext) {
   let seen = false;
+  let seenGroup = false;
   let pagesAfter = 0;
   for (const page of pagesIn(ctx.parsed, CH.capitalStructure)) {
     if (seen && ++pagesAfter > 3) return;
@@ -1079,17 +1087,24 @@ function promoterTableTotal(ctx: ExtractContext) {
       if (!seen) {
         // "4. Shareholding of our Promoters", "(iv) Shareholding of our Promoters and Promoter Group",
         // "9. The shareholding pattern of our Promoter and Promoters' Group and public before and after the Offer:"
-        if (/^(?:\(?(?:\d{1,2}|[ivx]{1,5}|[a-h])[.)]\s*)?(?:Details of (?:the )?(?:Pre[- ]and[- ]Post[- ]Issue )?|The )?Shareholding (?:pattern )?of (?:(?:our|the) )?Promoters?\b/i.test(t)) seen = true;
+        if (/^(?:\(?(?:\d{1,2}|[ivx]{1,5}|[a-h])[.)]\s*)?(?:Details of (?:the )?(?:Pre[- ]and[- ]Post[- ]Issue )?|The )?Shareholding (?:pattern )?of (?:(?:our|the) )?Promoters?\b/i.test(t)) {
+          seen = true;
+          seenGroup = /promoter\s*group|promoters['’]?\s*group/i.test(t);
+        }
         continue;
       }
-      if (!/^Total\b/i.test(t)) continue;
+      if (!/^(?:Grand\s+)?Total\b/i.test(t)) continue;
       const row = wrappedRowText(page.lines, i);
       if (/^Total\s*(?:\(\s*[A-Z]\s*\)|[–-]\s*[A-Z])\s(?!\s*\+)/i.test(t)) continue; // a sub-total of one group ("Total (A)", "Total – A"), not "Total (A) + (B)"
       // the total of a table with no percentage column (the build-up of a promoter's shares, printed
       // under the same heading before the shareholding table) is not the shareholding total
       if (!/\s(?:\d{1,3}\.\d{2}%?|100%)(?:\s|$)/.test(row)) continue;
+      // Avoid overwriting/conflicting with SEBI Shareholding Pattern Table (A) Promoters and Promoter Group
+      // when this sub-table lists Promoters alone (without Promoter Group).
+      const hasPatternA = ctx.out.some((c) => c.fieldKey === 'cap.promoterPrePct' && /Shareholding pattern — \(A\) Promoters and Promoter Group/i.test(c.citation?.excerpt ?? ''));
+      if (hasPatternA && !seenGroup && !/promoter\s*group/i.test(row)) return;
       // the percentage with two decimals, or a whole "100%"
-      const m = /^Total(?:\s*\(\s*(?:C\s*=\s*)?A\s*\)?\s*\+\s*\(?\s*B\s*\))?(?: (?:shareholding of )?(?:the )?Promoters?\s*(?:&|and)\s*Promoter Group(?: Shareholding)?)?\s+([\d,]{7,})\s+(\d{1,3}\.\d{2}|100(?=%))%?(?:\s|$)/i.exec(row);
+      const m = /^(?:Grand\s+)?Total(?:\s*\(\s*(?:C\s*=\s*)?A\s*\)?\s*\+\s*\(?\s*B\s*\))?(?: (?:shareholding of )?(?:the )?Promoters?\s*(?:&|and)\s*Promoter Group(?: Shareholding)?)?\s+([\d,]{7,})\s+(\d{1,3}\.\d{2}|100(?=%))%?(?:\s|$)/i.exec(row);
       if (m && isWholeGroupedNumber(m[1])) {
         const box = lineBox([page.lines[i]]);
         const locator = 'Capital Structure: shareholding of our Promoters and Promoter Group';
@@ -1129,7 +1144,9 @@ function objects(ctx: ExtractContext) {
     firstFlat(P, /(The objects of the Offer are[^.]{10,400}\.)/i, S) ??
     firstFlat(P, /(Our Company will not receive any (?:portion of the )?proceeds (?:from|of) the Offer[^.]{0,200}\.)/i, S) ??
     // a numbered list of objects: "... towards funding the following objects: 1. ...; 2. ...; and 5. General Corporate Purposes."
-    firstFlat(P, /((?:Our Company|We) proposes? to utili[sz]e the Net Proceeds[^.:]{0,160}:\s*(?:1\.|\(?i\)|\(?a\))\s.{20,900}?\.)(?=\s+(?:\(collectively|In addition|Further|The main objects|Our Company))/i, S);
+    firstFlat(P, /((?:Our Company|We) proposes? to utili[sz]e the Net Proceeds[^.:]{0,160}:\s*(?:1\.|\(?i\)|\(?a\))\s.{20,900}?\.)(?=\s+(?:\(collectively|In addition|Further|The main objects|Our Company))/i, S) ??
+    // NBFC / MFI / Bank single-object augmentation prose: "... towards augmenting our Company's Tier I capital base ..."
+    firstFlat(P, /((?:Our Company|We) proposes? to utili[sz]e the Net Proceeds(?: from the Fresh Issue)? towards augmenting (?:our|the)(?: Company['’]s)? Tier[- ]?(?:I|1) capital base[^.]{0,240}\.)/i, S);
   if (h) addHit(ctx, 'objects.summary', cleanProse(h.match[1]), h, 0.95);
   // fresh issue: the table of objects and amounts under "Utilisation of Net Proceeds"
   const t = readProceedsTable(pagesIn(P, S));

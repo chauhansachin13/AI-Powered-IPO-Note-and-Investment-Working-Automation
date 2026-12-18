@@ -254,11 +254,22 @@ export function computeMetrics(fields: Record<string, FieldRecord>, periods: Cas
       formula: 'EBITDA - Depreciation and amortisation',
       inputs: [mi(F('ebitda', P)), fi(F('fin.depreciation', P))], fn: ([a, b]) => a - b, xl: '{0}-{1}',
     });
-    run({
-      key: 'totalDebt', label: 'Total borrowings', category: 'leverage', unit: 'INR', period: P,
-      formula: 'Long-term borrowings + Short-term borrowings',
-      inputs: [fi(F('fin.ltBorrowings', P)), fi(F('fin.stBorrowings', P))], fn: ([a, b]) => a + b, xl: '{0}+{1}', reported: F('fin.totalBorrowings', P),
-    });
+    const ltId = F('fin.ltBorrowings', P);
+    const stId = F('fin.stBorrowings', P);
+    const tbId = F('fin.totalBorrowings', P);
+    if (fields[ltId]?.status === 'not-applicable' && fields[stId]?.status === 'not-applicable' && typeof fields[tbId]?.value === 'number') {
+      run({
+        key: 'totalDebt', label: 'Total borrowings', category: 'leverage', unit: 'INR', period: P,
+        formula: 'Total borrowings (Schedule III Division III sum of Debt securities, Borrowings other than debt securities, Subordinated liabilities & Deposits)',
+        inputs: [fi(tbId)], fn: ([a]) => a, xl: '{0}', reported: tbId,
+      });
+    } else {
+      run({
+        key: 'totalDebt', label: 'Total borrowings', category: 'leverage', unit: 'INR', period: P,
+        formula: 'Long-term borrowings + Short-term borrowings',
+        inputs: [fi(ltId), fi(stId)], fn: ([a, b]) => a + b, xl: '{0}+{1}', reported: tbId,
+      });
+    }
     run({
       key: 'capitalEmployed', label: 'Capital employed', category: 'returns', unit: 'INR', period: P,
       formula: 'Total equity - Intangible assets - Capital work-in-progress + Long-term and short-term borrowings + Deferred tax liability',

@@ -411,6 +411,33 @@ On the current code (`npm run typecheck`, `1,007/1,007` tests including `tests/l
 
 Remaining non-100% items across all 21 IPOs: `matangi` (1 real abridged-vs-RHP conflict), `sfabtech` (2 real internal RHP conflicts: p118 KPI table vs p72/p234 Restated P&L for `fin.pat`), `ujinpharma` (2 conflicts: internal RHP anchor date p549 vs Cover + BRLMs), and `sillverton` (1 gold key `kpi.debtToEquity` not present in `src/engine/catalog/fields.ts`).
 
+## 14. Round 4: NBFC Schedule III Division III, Proceeds, Cross-Checks & OCR Union Analysis (18 December 2026)
+
+### 14.1 Multi-Dump OCR Voting vs Oracle Union Ceiling (`26p`, `1,754` figures)
+
+Five Tesseract dumps (`noline2_p11`, `noline5_p11`, `noline5b_p11`, `noline2_p3`, `noline2_p4`) were compared against the 1,754-figure benchmark:
+
+- Singles: `noline2_p11` `1,522 (86.8%)`, `noline5_p11` `1,507 (85.9%)`, `noline5b_p11` `1,489 (84.9%)`, `noline2_p3` `1,383 (78.8%)`, `noline2_p4` `1,355 (77.3%)`.
+- **Naive 2-of-3 majority vote (rejected):** `1,512/1,754 (86.2%)` — worse than single `noline2_p11` because `PSM 3` introduces correlated noise.
+- **5-view Oracle Union ceiling:** **`1,602/1,754 (91.3%)`** (`691/751 = 92.0%` on held-out `round-f`). The remaining 235 errors in `noline2_p11` are `oneDigitSub` `110 (47%)`, `commaToDot` `48 (20%)`, `dropped` `47 (20%)`, `lostDot` `25 (11%)`, `rupeeLeadDigit` `5 (2%)`, half concentrated on 3 low-DPI broadsheets.
+
+### 14.2 Completeness & Cross-Check Improvements
+
+General fixes for Schedule III Division III (NBFC) liquidity-order balance sheets (`statements.ts`, `reconcile.ts`, `metrics.ts`), multi-tier/bottom-of-page proceeds tables (`proceeds.ts`), NBFC Tier I objects and promoter prose (`rhp.ts`), and net-of-employee-discount market cap / fully-diluted promoter checks (`crossChecks.ts`) preserved **`1,497/1,503 (99.6%)`** gold accuracy (`0` wrong reliable) while raising:
+
+| Case | Metric | Before Round 4 | Round 4 |
+|---|---|---|---|
+| `svatantra` (NBFC-MFI) | Mandatory / Crit miss / Cross-checks | `69.3%` / `12` / `1 fail` | **`80.6%` / `2` / `23/23`** (`totalDebt` 4/5 validated, 1 conflict) |
+| `veritasfin` (NBFC) | Mandatory / Crit miss / Cross-checks | `67.7%` / `10` / `0 fail` | **`79.0%` / `0` / `25/25`** (`totalDebt` 5/5 ok) |
+| `sillverton` | Mandatory / Crit miss / Proceeds | `80.1%` / `2` / missing | **`80.4%` / `1` / extracted** (`xc 20/21`, real issuer ad typo kept) |
+| `sfabtech` | Sections / Mandatory / Crit miss | `82.4%` / `72.5%` / `8` | **`88.2%` / `73.1%` / `6`** |
+| `applcontnr` | Sections / Mandatory / Crit miss | `88.9%` / `90.9%` / `5` | **`94.4%` / `91.6%` / `3`** |
+| `milegears` | Mandatory / Crit miss | `85.0%` / `3` | **`85.3%` / `2`** |
+| `acol` | Mandatory / Crit miss | `77.1%` / `5` | **`77.4%` / `4`** |
+| `swara` | Cross-check failures | `2 fail` | **`0 fail`** (exact net of employee discount) |
+
+Verified on `npm run typecheck`, `43/43` Vitest files, `npm run build`, `node scripts/accuracy-gate.mjs --quick` (`Tonbo 102/102`, 12 dev `857/858`, `0 wrong`), and all 8 Dec 2026 IPOs (`538/543 = 99.1%`, `535/535 = 100.0%` verified precision, `0 wrong`).
+
 ## What is not measured here
 
 - More IPOs. Thirteen cases (ten Mainboard, three SME) are a small sample, and on their first runs the twelve not used to build the engine found between 23.6% and 97.2% of their hand-checked values (56.6%, 57.8% and 82.6% for rounds D, E and F, each run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern, as Matangi Rubber's page numbers did. Such a field mostly shows up as missing, with an exception; on the first runs, 17 of 858 values were wrong.

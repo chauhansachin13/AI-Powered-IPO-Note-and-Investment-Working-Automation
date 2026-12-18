@@ -7,7 +7,7 @@ import { MoneyScale, parseNumber, scalesNamed, SCALE_EXP, shiftDecimal } from '.
 import { findDates } from '../util/dates';
 import { Period, periodFromKey } from '../catalog/periods';
 import { fieldDef } from '../catalog/fields';
-import { add, confidenceForPage, doubt, ExtractContext, mergeDoubts, noteUnread } from './common';
+import { add, confidenceForPage, doubt, ExtractContext, mergeDoubts, noteAbsent, noteUnread } from './common';
 
 export type Statement = 'BS' | 'PL' | 'CF' | 'KPI';
 
@@ -39,7 +39,7 @@ export type BsSection = 'non-current assets' | 'current assets' | 'equity' | 'no
 
 export const STATEMENT_RULES: RowRule[] = [
   // balance sheet
-  { key: 'fin.ppe', stmt: 'BS', spec: { any: ['property, plant and equipment'], not: ['capital work', 'right of use', 'purchase', 'turnover'] } },
+  { key: 'fin.ppe', stmt: 'BS', spec: { any: ['property, plant and equipment', 'property, plant and equipment including right of use asset'], not: ['capital work', 'purchase', 'turnover'] } },
   { key: 'fin.intangibles', stmt: 'BS', spec: { any: ['intangible assets', 'other intangible assets'], not: ['under development', 'purchase'] } },
   { key: 'fin.cwip', stmt: 'BS', spec: { any: ['capital work-in-progress', 'capital work in progress'], not: ['intangible'] } },
   { key: 'fin.nonCurrentAssets', stmt: 'BS', spec: { any: ['total non-current assets', 'total non current assets'] } },
@@ -88,7 +88,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.totalIncome', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['total revenue'], not: ['operations', 'comprehensive'] } },
   { key: 'fin.materialCost', stmt: 'PL', spec: { any: ['cost of materials consumed'] } },
   { key: 'fin.inventoryChange', stmt: 'PL', spec: { any: ['changes in inventories of finished goods', 'changes in inventories'], minScore: 0.8 } },
-  { key: 'fin.employeeCost', stmt: 'PL', spec: { any: ['employee benefits expenses', 'employee benefit expenses', 'employee benefits expense'] } },
+  { key: 'fin.employeeCost', stmt: 'PL', spec: { any: ['employee benefits expenses', 'employee benefit expenses', 'employee benefits expense', 'employees benefit expenses', 'employees benefit expense', 'employees benefits expenses'] } },
   { key: 'fin.financeCost', stmt: 'PL', spec: { any: ['finance costs', 'finance cost', 'finance charges', 'financial charges', 'financial costs'], not: ['paid'] } },
   { key: 'fin.depreciation', stmt: 'PL', spec: { any: ['depreciation and amortisation expenses', 'depreciation and amortization expense', 'depreciation and amortisation'] } },
   { key: 'fin.otherExpenses', stmt: 'PL', spec: { any: ['other expenses'] } },
@@ -403,6 +403,94 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   n += sectionTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
   n += grandTotals(ctx, tables, sections, values, locatorPrefix, confidence, emitted);
   n += equityFromParts(ctx, values, locatorPrefix, confidence, emitted);
+  n += nbfcDivision3(ctx, tables, locatorPrefix, confidence, emitted);
+  return n;
+}
+
+/**
+ * Companies Act 2013 Schedule III Division III (NBFC / MFI / HFC) balance sheets present assets and
+ * liabilities in order of liquidity ("Financial assets / Non-financial assets", "Financial liabilities /
+ * Non-financial liabilities") with no current / non-current split and no manufacturing cost lines.
+ * When detected, sum `fin.totalBorrowings` from Debt securities + Borrowings (other than debt
+ * securities) + Subordinated liabilities + Deposits, and record absent notes for Division-II-only
+ * mandatory fields so they are marked not-applicable rather than missing.
+ */
+function isNbfcDiv3(tables: StatementTable[]): StatementTable[] {
+  const bs = tables.filter((st) => st.stmt === 'BS' && st.table.scale);
+  if (!bs.length) return [];
+  const allLabels = bs.flatMap((st) => st.table.rows.map((r) => norm(r.label)));
+  const hasFinAssets = allLabels.some((l) => l.includes('total financial assets'));
+  const hasFinLiab = allLabels.some((l) => l.includes('total financial liabilities'));
+  const hasDebt = allLabels.some((l) => /\bdebt securities\b/.test(l) || /\bborrowings other than debt securities\b/.test(l));
+  const hasCurrSplit = allLabels.some((l) => /\btotal (?:non[- ]?)?current liabilities\b/.test(l));
+  if (!(hasFinAssets && hasFinLiab && hasDebt && !hasCurrSplit)) return [];
+  return bs;
+}
+
+function nbfcDivision3(ctx: ExtractContext, tables: StatementTable[], locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  const div3 = isNbfcDiv3(tables);
+  if (!div3.length) return 0;
+  const BORROW_SPEC = { any: ['debt securities', 'borrowings other than debt securities', 'borrowings other than debt', 'subordinated liabilities', 'deposits'], not: ['proceeds', 'repayment', 'interest', 'lease', 'bank', 'fixed', 'security'] };
+  const byPeriod = new Map<string, Hit[]>();
+  for (const st of div3) {
+    const t = st.table;
+    const matches = t.rows.filter((r) => hasFigures(t, r) && matchLabel(r.label, BORROW_SPEC) > 0);
+    if (!matches.length) continue;
+    t.columns.forEach((col, ci) => {
+      if (!col.period) return;
+      const pk = col.period.key;
+      const list: Hit[] = [];
+      for (const r of matches) {
+        const c = r.values[ci];
+        if (!c || c.parsed.value === null) continue;
+        list.push({ st, row: r, ci });
+      }
+      // Prefer the table that has the most complete set of borrowing lines for this period
+      // (avoids truncated summary tables where a wrapped caption or blank cell drops a line).
+      if (list.length > (byPeriod.get(pk)?.length ?? 0)) byPeriod.set(pk, list);
+    });
+  }
+  let n = 0;
+  for (const [pk, hits] of byPeriod) {
+    if (emitted.has(`fin.totalBorrowings@${pk}`)) continue;
+    const scale = hits[0].st.table.scale!;
+    let total = 0;
+    let decimals = 0;
+    for (const h of hits) {
+      const c = h.row.values[h.ci]!;
+      total += shiftDecimal(c.parsed.value as number, SCALE_EXP[scale]);
+      decimals = Math.max(decimals, c.parsed.decimals);
+    }
+    total = Number(total.toFixed(4));
+    const samePage = hits.filter((h) => h.st.page === hits[0].st.page);
+    const bbox: [number, number, number, number] = [
+      Math.min(...samePage.map((h) => h.row.x0)),
+      Math.min(...samePage.map((h) => h.row.y)) - 2,
+      Math.max(...samePage.map((h) => h.row.x1)),
+      Math.max(...samePage.map((h) => h.row.yTop)),
+    ];
+    add(ctx, 'fin.totalBorrowings', total, {
+      period: pk,
+      raw: hits.map((h) => h.row.values[h.ci]!.text).join(' + '),
+      page: hits[0].st.page,
+      excerpt: `${hits.map((h) => rowExcerpt(h.st.table, h.row, h.ci)).join(' + ')} (₹ ${scale.toLowerCase()})`,
+      bbox,
+      locator: `${locatorPrefix}: Schedule III Division III borrowings`,
+      confidence: confidenceForPage(hits[0].st.page, confidence - 0.02),
+      method: 'derived-in-source',
+      precision: shiftDecimal(Math.pow(10, -decimals), SCALE_EXP[scale]),
+      notes: [`Sum of ${hits.length} Schedule III Division III (NBFC) borrowing lines: Debt securities, Borrowings (other than debt securities), Subordinated liabilities, and Deposits`],
+    });
+    emitted.add(`fin.totalBorrowings@${pk}`);
+    n++;
+  }
+  const naKeys = ['fin.ltBorrowings', 'fin.stBorrowings', 'fin.currentAssets', 'fin.nonCurrentAssets', 'fin.currentLiabilities', 'fin.nonCurrentLiabilities', 'fin.inventories', 'fin.materialCost', 'fin.inventoryChange'];
+  const p0 = div3[0].page;
+  noteAbsent(
+    ctx,
+    naKeys,
+    `Schedule III Division III (NBFC) format presents financial statements in order of liquidity without a current/non-current or manufacturing split (${ctx.doc.fileName}, page ${p0.printedPage ?? p0.pageNo}).`,
+  );
   return n;
 }
 

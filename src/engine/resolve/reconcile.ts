@@ -554,8 +554,9 @@ function applyApplicability(fields: Record<string, FieldRecord>, board: Board, r
           if (openDate && Date.parse(`${openDate}T10:00:00+05:30`) > refMs) na = `Bidding opens ${fmtDate(openDate)}, after the appraisal date`;
           break;
       }
-    // no source gives a value, and one states that there is nothing to give
-    if (!na && rec.status === 'missing' && !rec.period) {
+    // no source gives a value, and one states that there is nothing to give (including format-level
+    // absences such as Schedule III Division III NBFC balance sheets on periodic fields)
+    if (!na && rec.status === 'missing') {
       const stated = absent.find((n) => n.keys.includes(rec.fieldKey));
       if (stated) {
         na = stated.text;

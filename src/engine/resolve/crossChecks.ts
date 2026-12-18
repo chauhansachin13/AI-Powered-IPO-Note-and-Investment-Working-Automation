@@ -53,7 +53,7 @@ interface Check {
    * (`opt` reads a field that may be absent). The check is then reported as not run, with the
    * reason: it neither corroborates the fields nor counts against them.
    */
-  notApplicable?: (actual: number, expected: number, opt: Get) => string | null;
+  notApplicable?: (actual: number, expected: number, opt: Get, fields?: Record<string, FieldRecord>) => string | null;
   /**
    * false: the check can fail values but never confirms one. An inequality (a floor not above the
    * cap) or a bound passes for figures misread on both sides, so its pass says nothing about them.
@@ -224,16 +224,52 @@ const ISSUE_CHECKS: Check[] = [
     id: 'mcap-at-cap',
     label: 'Post-issue market capitalisation at cap = post-issue shares x cap',
     fields: ['val.mcapAtCap', 'cap.postIssueShares', 'issue.priceBandHigh'],
-    eval: (g) => [g('val.mcapAtCap').v, g('cap.postIssueShares').v * g('issue.priceBandHigh').v, half(g('val.mcapAtCap').p)],
-    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)}`,
+    eval: (g, opt) => {
+      const a = g('val.mcapAtCap').v;
+      const tol = half(g('val.mcapAtCap').p);
+      const gross = g('cap.postIssueShares').v * g('issue.priceBandHigh').v;
+      if (Math.abs(a - gross) <= tol + 1e-9 * Math.max(1, gross)) return [a, gross, tol];
+      const er = opt('issue.employeeReservationShares');
+      const ed = opt('issue.employeeDiscount');
+      if (er && ed && er.v > 0 && ed.v > 0) {
+        const net = gross - er.v * ed.v;
+        if (Math.abs(a - net) <= tol + 1e-9 * Math.max(1, net)) return [a, net, tol];
+      }
+      return [a, gross, tol];
+    },
+    describe: (a, e, g, opt) => {
+      const gross = g('cap.postIssueShares').v * g('issue.priceBandHigh').v;
+      const er = opt('issue.employeeReservationShares');
+      const ed = opt('issue.employeeDiscount');
+      const usedNet = er && ed && Math.abs(e - (gross - er.v * ed.v)) < 1 && Math.abs(gross - e) >= 1;
+      return `Stated ${mn(a)} vs computed ${mn(e)}${usedNet ? ' (employee discount deducted)' : ''}`;
+    },
     unit: 'money',
   },
   {
     id: 'mcap-at-floor',
     label: 'Post-issue market capitalisation at floor = post-issue shares x floor',
     fields: ['val.mcapAtFloor', 'cap.postIssueShares', 'issue.priceBandLow'],
-    eval: (g) => [g('val.mcapAtFloor').v, g('cap.postIssueShares').floor * g('issue.priceBandLow').v, half(g('val.mcapAtFloor').p)],
-    describe: (a, e) => `Stated ${mn(a)} vs computed ${mn(e)}`,
+    eval: (g, opt) => {
+      const a = g('val.mcapAtFloor').v;
+      const tol = half(g('val.mcapAtFloor').p);
+      const gross = g('cap.postIssueShares').floor * g('issue.priceBandLow').v;
+      if (Math.abs(a - gross) <= tol + 1e-9 * Math.max(1, gross)) return [a, gross, tol];
+      const er = opt('issue.employeeReservationShares');
+      const ed = opt('issue.employeeDiscount');
+      if (er && ed && er.floor > 0 && ed.v > 0) {
+        const net = gross - er.floor * ed.v;
+        if (Math.abs(a - net) <= tol + 1e-9 * Math.max(1, net)) return [a, net, tol];
+      }
+      return [a, gross, tol];
+    },
+    describe: (a, e, g, opt) => {
+      const gross = g('cap.postIssueShares').floor * g('issue.priceBandLow').v;
+      const er = opt('issue.employeeReservationShares');
+      const ed = opt('issue.employeeDiscount');
+      const usedNet = er && ed && Math.abs(e - (gross - er.floor * ed.v)) < 1 && Math.abs(gross - e) >= 1;
+      return `Stated ${mn(a)} vs computed ${mn(e)}${usedNet ? ' (employee discount deducted)' : ''}`;
+    },
     unit: 'money',
   },
   {
@@ -258,6 +294,10 @@ const ISSUE_CHECKS: Check[] = [
     fields: ['cap.promoterPrePct', 'cap.promoterPreShares', 'cap.preIssueShares'],
     eval: (g) => [g('cap.promoterPrePct').v, (g('cap.promoterPreShares').v / g('cap.preIssueShares').v) * 100, g('cap.promoterPrePct').p || 0.01],
     describe: (a, e) => `Stated ${pct(a)} vs computed ${pct(e)}`,
+    notApplicable: (_a, _e, _opt, fields) =>
+      fields?.['cap.promoterPrePct']?.primary?.notes?.some((n) => /fully diluted/i.test(n))
+        ? 'Promoter percentage is stated on a fully diluted basis, whereas pre-issue share count is issued equity capital'
+        : null,
     unit: 'pct',
   },
   {
@@ -434,7 +474,7 @@ export function runCrossChecks(fields: Record<string, FieldRecord>, periods: Cas
     const truncNote = ok && c.relation !== 'lte' && diff > tol / 2 + 1e-12 && /pct|Pct/.test(c.fields[0]) ? ' (stated figure truncated, not rounded)' : '';
     const detail = `${c.describe(actual, expected, g, opt)}${c.relation === 'lte' ? '' : `; ${allowance(tol, c.unit)}`}${truncNote}${!ok && c.hint ? `. ${c.hint}` : ''}`;
     if (!ok && c.notApplicable) {
-      const why = c.notApplicable(actual, expected, opt);
+      const why = c.notApplicable(actual, expected, opt, fields);
       if (why) {
         results.push({ id: c.id, label: c.label, status: 'skipped', fieldIds: c.fields, expected, actual, tolerance: tol, detail: `Not run as an equality: ${why}. ${c.describe(actual, expected, g, opt)}` });
         continue;
