@@ -177,6 +177,15 @@ describe('earnings per share before and after a bonus issue', () => {
     expect(got(ctx)).toMatchObject({ 'fin.epsBasic@FY2026': 12, 'fin.epsBasic@FY2025': 8, 'fin.epsBasic@FY2024': 3.5 });
     expect(ctx.out.find((c) => c.period === 'FY2025')!.notes?.join(' ')).toContain('the statements print 16');
   });
+  it('a bonus after the last balance sheet changes every year, and the net asset value with it', () => {
+    const ctx = basis('9.25');
+    ([['FY2026', 1200], ['FY2025', 800], ['FY2024', 350]] as const).forEach(([p, v]) => have(ctx, 'fin.epsBasic', v, p));
+    have(ctx, 'val.navPerShare', 2500, 'FY2026');
+    have(ctx, 'val.navPerShare', 25, 'FY2026');
+    fillGaps(ctx);
+    expect(got(ctx)).toMatchObject({ 'fin.epsBasic@FY2026': 12, 'fin.epsBasic@FY2025': 8, 'fin.epsBasic@FY2024': 3.5 });
+    expect(ctx.out.filter((c) => c.fieldKey === 'val.navPerShare').map((c) => c.value)).toEqual([25]);
+  });
   it('are left as read where the weighted average printed does not follow from the three', () => {
     const ctx = basis('10.40');
     statements(ctx);

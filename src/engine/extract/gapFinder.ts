@@ -474,14 +474,15 @@ function yearRows(ctx: ExtractContext) {
 /**
  * The statements may print the earnings per share of earlier years on the shares of that time, and "Basis for
  * Issue Price" on the shares after a later bonus or split. The price is compared with the second. They are used
- * where that table gives the statements' own figure for the latest year and its three figures, weighted 3, 2
- * and 1, make the weighted average it prints.
+ * where its three figures, weighted 3, 2 and 1, make the weighted average it prints, and the table gives the
+ * statements' own figure for the latest year, or every year's is smaller (a bonus after the last balance sheet).
+ * The net asset value per share, where it is larger by that same number of times, follows.
  */
 function perShareAfterBonus(ctx: ExtractContext) {
   const num = (s: string) => parseNumber(s).value;
   for (const page of ctx.parsed.pages) {
     if (!/weighted average/i.test(page.text) || !/\bEPS\b|earnings? per/i.test(page.text)) continue;
-    let rows: { year: number; line: Line; raw: string; figures: number[]; weight: number }[] = [];
+    let rows: { year: number; line: Line; raw: string[]; figures: number[]; weight: number }[] = [];
     let heading = false;
     for (const line of page.lines) {
       const t = line.text.trim();
@@ -491,12 +492,13 @@ function perShareAfterBonus(ctx: ExtractContext) {
         rows = [];
         continue;
       }
-      const m = /^(.*?)((?:\s+\(?-?[\d,]+\.\d+\)?){1,2})\s+([123])$/.exec(t);
+      // "March 31, 2025 5.53 3 5.53 3": the weight may follow the basic and the diluted figure
+      const m = /^(.*?)((?:\s+\(?-?[\d,]+\.\d+\)?){1,2})\s+([123])$/.exec(t.replace(/(\.\d+\)?)\s+([123])\s+(\(?-?[\d,]+\.\d+\)?\s+\2)$/, '$1 $3'));
       const year = m && yearOfLabel(m[1]);
       if (m && year) {
         const raw = m[2].trim().split(/\s+/);
         const figures = raw.map(num).filter((n) => n !== null);
-        if (figures.length === raw.length) rows.push({ year, line, raw: raw[0], figures, weight: Number(m[3]) });
+        if (figures.length === raw.length) rows.push({ year, line, raw, figures, weight: Number(m[3]) });
         continue;
       }
       const avg = /^weighted average\b\D*?(\(?-?[\d,]+\.\d+\)?)/i.exec(t);
@@ -509,15 +511,25 @@ function perShareAfterBonus(ctx: ExtractContext) {
       for (const [key, at] of [['fin.epsBasic', 0], ['fin.epsDiluted', 1]] as const) {
         const read = (y: number) => ctx.out.filter((c) => c.fieldKey === key && c.period === `FY${y}` && typeof c.value === 'number');
         const value = (r: (typeof three)[number]) => r.figures[at] ?? r.figures[0];
-        if (!read(three[0].year).length || !read(three[0].year).every((c) => c.value === value(three[0]))) continue;
         // a bonus or a split makes the earlier figure smaller, by the same sign
         const before = (c: Candidate, r: (typeof three)[number]) => (c.value as number) / value(r) > 1.05;
-        for (const r of three.slice(1)) {
+        const latest = read(three[0].year);
+        const sameLatest = latest.length > 0 && latest.every((c) => c.value === value(three[0]));
+        if (!sameLatest && !three.every((r) => value(r) > 0 && read(r.year).some((c) => before(c, r)))) continue;
+        if (!sameLatest && key === 'fin.epsBasic') {
+          const times = (latest.find((c) => before(c, three[0]))!.value as number) / value(three[0]);
+          for (const r of three) {
+            const nav = ctx.out.filter((c) => c.fieldKey === 'val.navPerShare' && c.period === `FY${r.year}` && typeof c.value === 'number');
+            const gone = nav.filter((c) => nav.some((o) => Math.abs((c.value as number) / (o.value as number) / times - 1) < 0.01));
+            ctx.out = ctx.out.filter((c) => !gone.includes(c));
+          }
+        }
+        for (const r of sameLatest ? three.slice(1) : three) {
           const all = read(r.year);
           const old = all.filter((c) => before(c, r));
           if (!old.length || all.some((c) => !before(c, r) && c.value !== value(r))) continue;
           ctx.out = ctx.out.filter((c) => !all.includes(c));
-          put(ctx, key, { best: { value: value(r), page, lines: [r.line], raw: r.raw, decimals: 2 }, times: 1 }, 'Earnings per share, basis for the issue price', `FY${r.year}`, `On the shares after a later bonus issue or split, as the price is compared with; the statements print ${old[0].value} on the shares of that time.`);
+          put(ctx, key, { best: { value: value(r), page, lines: [r.line], raw: r.raw[at] ?? r.raw[0], decimals: 2 }, times: 1 }, 'Earnings per share, basis for the issue price', `FY${r.year}`, `On the shares after a later bonus issue or split, as the price is compared with; the statements print ${old[0].value} on the shares of that time.`);
         }
       }
       return;

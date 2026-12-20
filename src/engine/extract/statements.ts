@@ -409,7 +409,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       if (rule.fallback && emitted.has(`${rule.key}@${pk}`)) continue;
       // a dash for the year's profit is a line that does not apply (discontinued operations), never a
       // profit of nil; no later table is read in its place
-      if ((rule.key === 'fin.pat' || rule.key === 'fin.pbt') && hits.every((h) => h.row.values[h.ci]!.parsed.isDash)) continue;
+      if ((rule.key === 'fin.pat' || rule.key === 'fin.pbt' || rule.perShare) && hits.every((h) => h.row.values[h.ci]!.parsed.isDash)) continue;
       const scale: MoneyScale | null = rule.perShare ? null : hits[0].st.table.scale;
       if (!rule.perShare && !scale) continue;
       let total = 0;
