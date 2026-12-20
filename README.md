@@ -122,6 +122,15 @@ Scanned anchor letters and newspaper advertisements are where a new IPO loses mo
 
 The first reading gets 1,392 (79.4%) of the figures right before and **1,426 (81.3%)** after, with the second reading as it was before Rounds 5 and 6, and 1,391 (79.3%) without the rules and **1,431 (81.6%)** with them as the app runs it today, with the second reading of Rounds 5 and 6. Every changed figure carries a doubt that names the readings, so the analyst checks it before it is used, except a change of form all three readings give alike, which carries a note. On the value sets nothing that was right changed: Tonbo 102/102, the twelve earlier IPOs 857/858, round G 215/215, none wrong.
 
+## Print forms: one typography, and a robustness bench (20 December 2026)
+
+A new prospectus prints the same fact another way: a date as "31-Mar-26", "crore" as "cr", the rupee sign as "INR", a hyphen as an en dash, a negative figure with a true minus sign. Two things were added for this, after metamorphic testing (Chen, Cheung and Yiu 1998) and the invariance tests of CheckList (Ribeiro, Wu, Guestrin and Singh 2020); [EVALUATION.md section 18](docs/EVALUATION.md).
+
+- **One typography when pages are read** (`plainTypography` in `src/engine/pdf/layout.ts`). A hyphen in its other code points, an en dash inside a word, the true minus sign and a dash printed against the figure it negates are written "-"; soft hyphens and zero-width characters are dropped; ligatures are written as their letters. A range, a nil in a table and the dash of a sentence stay as printed.
+- **A robustness bench** (`npx tsx scripts/robustness-bench.ts`). Each of 39 rules rewrites the parsed pages of a case's offer documents into another common print form without changing the meaning; the case is built again and scored against the same hand-checked values. A value that was right as printed and is lost names a reader that depends on one print form.
+
+On Tonbo and the twelve earlier IPOs (959 values right as printed) the four hyphen and minus rewrites lost 72 of 3,836 value checks without the typography rule, 8 of them wrong while presented as reliable (a loss per share printed with a true minus sign was read without its sign); with the rule they lose none. Over all 39 rewrites today's engine keeps 37,173 of 37,401 value checks (99.39%) on those thirteen cases and 8,346 of 8,385 (99.53%) on round G's three IPOs. The 267 losses are an open list, 12 of them wrong while presented as reliable; most come from dates as "31-Mar-26" (106), "mn" and "cr" (44) and the rupee sign as "INR" or a backtick (34). These are stress forms applied to every matching cell at once, not a first run on a new IPO.
+
 ### On IPOs not used to build it
 
 Tonbo was used to build the engine, so its score says little about a new IPO. Fifteen more IPOs were run through it untouched, in six rounds, scored against hand-checked values (`npm run holdout`), and only then were the gaps fixed. A fix had to be general (a new layout or wording, never a value for one case), Tonbo had to stay at 102/102, and no earlier case could lose a value.
@@ -229,7 +238,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 1128 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
+npm test             # 1213 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed

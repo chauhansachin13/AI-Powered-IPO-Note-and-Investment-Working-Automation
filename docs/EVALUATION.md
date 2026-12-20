@@ -537,6 +537,79 @@ Not measured yet: the effect on the first run of an IPO the engine has not seen.
 
 Sources: Kernighan, Church and Gale, "A Spelling Correction Program Based on a Noisy Channel Model", COLING 1990, [link](https://aclanthology.org/C90-2036/). Oliveira, Sabourin, Bortolozzi and Suen, "Automatic recognition of handwritten numerical strings: a recognition and verification strategy", IEEE Transactions on Pattern Analysis and Machine Intelligence 24(11), 2002, [link](https://espace2.etsmtl.ca/id/eprint/2109/). Lund, Walker and Ringger, "Progressive Alignment and Discriminative Error Correction for Multiple OCR Engines", ICDAR 2011, [link](https://dblp.org/rec/conf/icdar/LundWR11). Reul, Springmann, Wick and Puppe, "Improving OCR Accuracy on Early Printed Books by utilizing Cross Fold Training and Voting", DAS 2018, [link](https://arxiv.org/abs/1711.09670). Fiscus 1997 and Lund, Kennard and Ringger 2013 as in section 12.
 
+## 18. Print forms: one typography at load, and a robustness bench (20 December 2026)
+
+The question was how much of what the engine reads depends on the print form of a document and not on what it says. A new prospectus prints the same fact another way: a date as "31-Mar-26", "crore" as "cr", the rupee sign as "INR", the hyphen of "Pre-Offer" as an en dash, a negative figure with a true minus sign. First runs on new IPOs lose values to such differences (section 8), and so far they were found only when the next IPO happened to print them.
+
+The method is invariance testing: metamorphic testing (Chen, Cheung and Yiu 1998), in the form of the invariance tests of CheckList (Ribeiro, Wu, Guestrin and Singh 2020). An input is changed in a way that must not change the answer, and the two answers are compared, so no new answer key is needed. Here each of 39 rules rewrites the parsed pages of a case's offer documents (prospectus, abridged prospectus, price band advertisement, anchor letter, exchange notice) into another common print form without changing the meaning (`src/cli/perturb.ts`). The case is built again from the rewritten pages and scored against the same hand-checked values (`scripts/robustness-bench.ts`). Only values that are right as printed are counted. A value lost under a rule names a reader that depends on one print form, and `--explain` prints where it was read, with the lines before and after the rewrite.
+
+### What was built in
+
+Typography that carries no meaning is now written one way when pages are read (`plainTypography` and `retypeset` in `src/engine/pdf/layout.ts`, applied when cells are built and when a cached parse is read back in `src/cli/loadCase.ts`):
+
+- a hyphen in its other code points (U+2010, U+2011), an en dash between two letters, the true minus sign (U+2212) and a dash printed against the figure it negates are written "-";
+- soft hyphens and zero-width characters are dropped;
+- ligatures (U+FB00 to U+FB06) are written as their letters.
+
+A range ("2025–26"), a nil in a table and the dash of a sentence stay as printed (`tests/typography.test.ts`; the rewriting rules have their own tests on made-up strings in `tests/perturb.test.ts`).
+
+### What it measured
+
+Thirteen cases (Tonbo and the twelve earlier IPOs): 959 of their 960 hand-checked values are right as printed. The four rewrites the typography rule answers were run on the same commit with the rule switched off and with it on:
+
+| Rewrite | Lost without the rule | Of those, wrong while presented as reliable | Lost with the rule |
+|---|---|---|---|
+| The hyphen inside a word written as an en dash | 31 of 959 | 0 | 0 |
+| The same hyphen written as a non-breaking hyphen | 33 of 959 | 0 | 0 |
+| A negative figure in brackets written with a true minus sign | 4 of 959 | 4 | 0 |
+| The same figure written with an en dash before it | 4 of 959 | 4 | 0 |
+| **The four** | **72 of 3,836** | **8** | **0 of 3,836** |
+
+The eight wrong values are one finding met twice. A loss per share printed with a minus sign that is not the hyphen was read without its sign, in basic and diluted earnings per share and their weighted averages, and presented as reliable. With the rule the two hyphen rewrites leave no cell changed, because the rule writes them back as the page is read, and the two minus rewrites still change 8,069 cells and lose nothing.
+
+All 39 rewrites on today's engine (`91e4a1d`):
+
+| Cases | Values right as printed | Value checks kept over the 39 rewrites | Lost | Of those, wrong while presented as reliable |
+|---|---|---|---|---|
+| Tonbo and the twelve earlier IPOs | 959 of 960 | 37,173 of 37,401 (99.39%) | 228 | 9 |
+| Round G's three IPOs (answer keys by one reader each, not checked by a second, kept outside the repository) | 215 of 215 | 8,346 of 8,385 (99.53%) | 39 | 3 |
+
+Nineteen of the 39 rewrites lose nothing on the thirteen cases: dates as "March 31, 2026", financial years as "Fiscal 2026", "FY 2026", "FY 2025-26" and "Financial Year 2025-26", negative figures with a hyphen, a true minus sign or an en dash, row labels in capitals, in title case and in sentence case, every dash as a hyphen, the hyphen of a word as an en dash, a non-breaking hyphen or a space, a space before a colon, straight and curly quotation marks, and "Ltd." for "Limited". The other twenty:
+
+| Print form | Lost on the thirteen cases (wrong while presented as reliable) | Lost on round G (wrong while presented as reliable) |
+|---|---|---|
+| Dates as "31-Mar-26" | 92 (4) | 14 (2) |
+| "million" as "mn" and "crore" as "cr" | 36 | 8 |
+| The rupee sign read as a backtick (a font that prints the sign on that key) | 16 (1) | 3 |
+| Dates as "31 March 2026" | 13 | 2 |
+| Dates as "31st March, 2026" | 13 | 2 |
+| The rupee sign as "INR" | 12 (1) | 3 |
+| "lakh" as "lac" | 9 | 4 |
+| "Rs." as the rupee sign | 6 | 0 |
+| Dates as "31.03.2026" | 5 | 1 |
+| Dates as "31/03/2026" | 5 | 1 |
+| Financial years as "FY26" | 4 | 0 |
+| "and" in a heading as "&" | 4 | 1 (1) |
+| A slash between words with spaces ("Bid / Offer", "P / E") | 3 | 0 |
+| A space before the per cent sign | 3 (2) | 0 |
+| The rupee sign as "Rs." | 2 | 0 |
+| Five more, one value each: "Offer" and "Issue" exchanged, scale words in the other number, grouping in thousands, Indian grouping, "&" as "and" (1) | 5 (1) | 0 |
+| **All** | **228 (9)** | **39 (3)** |
+
+Most lost values come out missing or as two readings put to a person, which the app reports as exceptions. Twelve of the 267 come out wrong while presented as reliable, which is the kind that must not happen, and they are the first to fix. The one value of the thirteen cases that is not right as printed is read right under two of the rewrites, which suggests that its reader depends on the print form too.
+
+### What it does not show
+
+- These are stress forms, not a first run. A rewrite changes every matching cell of every offer document at once, which no prospectus does, so the share kept is not an accuracy on new IPOs. The use of the bench is the list of readers that depend on one print form.
+- The list is open. Only the typography rule is built in; the readers behind the other 267 losses are as they were. The planned fix is general: one shared pattern each for dates, financial years, scale words and the rupee sign, used by every reader, each with a test, and measured again with the bench.
+- A loss can be the fault of the rewrite and not of a reader: a rule can write a form that no document prints, or change a cell it should leave alone (bracketed footnote marks were first taken for negative figures, and the rule was corrected). Each loss is read with `--explain` before it is called a weakness.
+- Scanned pages are rewritten in their OCR text, not as images, and only the offer documents are rewritten.
+- The comparison without the typography rule was made on the thirteen cases only, not on round G.
+
+To run it: `npx tsx scripts/robustness-bench.ts` for the thirteen cases, with `--case a,b`, `--only <rules>`, `--explain`, `--out <file>`, and `--manifests <dir> --gold <dir>` for cases kept outside the repository. The thirteen cases took about five minutes split over five processes on the development laptop (a rough timing). The full tables, with every lost value by case and field, are in `docs/holdout/robustness-bench-2026-12-20.md`.
+
+Sources: Chen, Cheung and Yiu, "Metamorphic Testing: A New Approach for Generating Next Test Cases", Technical Report HKUST-CS98-01, Hong Kong University of Science and Technology, 1998, [link](https://arxiv.org/abs/2002.12543). Ribeiro, Wu, Guestrin and Singh, "Beyond Accuracy: Behavioral Testing of NLP Models with CheckList", ACL 2020, [link](https://aclanthology.org/2020.acl-main.442/).
+
 ## What is not measured here
 
 - More IPOs. Thirteen cases (ten Mainboard, three SME) are a small sample, and on their first runs the twelve not used to build the engine found between 23.6% and 97.2% of their hand-checked values (56.6%, 57.8% and 82.6% for rounds D, E and F, each run after all the earlier fixes; section 8). A new issuer's layout can still break a pattern, as Matangi Rubber's page numbers did. Such a field mostly shows up as missing, with an exception; on the first runs, 17 of 858 values were wrong.
