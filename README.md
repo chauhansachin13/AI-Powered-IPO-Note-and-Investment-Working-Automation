@@ -18,7 +18,7 @@ From `npm run eval` (full report: [docs/evaluation-results.md](docs/evaluation-r
 |---|---|---|
 | Fields extracted correctly (hand-checked gold set of 102 values) | 95% or more | 100% (102/102) |
 | Calculations correct (24 re-derived by hand, 44 issuer-reported figures recalculated) | 100% | 100% |
-| Values linked to a source page | 100% | 100% (328 values) |
+| Values linked to a source page | 100% | 100% (331 values) |
 | Policy checks giving the expected result (13 rules, 2 scenarios) | all | 26/26 |
 | IC note sections filled | 90% or more | 100% (18 of 18 applicable) |
 | Cross-checks passed | all | 35/35 |
@@ -26,6 +26,21 @@ From `npm run eval` (full report: [docs/evaluation-results.md](docs/evaluation-r
 | Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 88% |
 
 The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with Dual-View OCR takes about 6 minutes on a laptop (0.9 s from the parse cache). Recomputing the case after a review action takes well under a second.
+
+## Results on new IPOs
+
+The reference case was used to build VeriIPO, so the fair question is how it does on a prospectus it has never read. Since 17 December 2026, 26 new prospectuses (10 Mainboard, 16 SME) were read once each. The answer keys, 1,000 values in all, were written by hand from the PDFs and committed before the engine opened the files (`tests/freshIpos/round3.ts`).
+
+| New prospectuses, in the order they were run | Values | Right on the first run | Wrong |
+|---|---|---|---|
+| 6 Mainboard | 224 | 208 (92.9%) | 0 |
+| 3 SME | 112 | 99 (88.4%) | 1 |
+| 4 Mainboard, 4 SME | 314 | 294 (93.6%) | 7 |
+| 5 SME | 196 | 192 (98.0%) | 1 |
+| 4 SME | 154 | 142 (92.2%) | 4 |
+| **All** | **1,000** | **935 (93.5%)** | **13 (1.3%)** |
+
+The other 52 were left blank, or put to a person where the document prints two figures. General fixes were made between the batches, so each row is a first run of the engine as it stood then; scores after the fixes are higher and are not quoted as results on new IPOs. These runs use the prospectus alone. The table further down gives earlier rounds, with all the documents of each IPO.
 
 ## Round 3 upgrades: Dual-View Consensus OCR & Algebraic Verification
 
@@ -213,7 +228,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 1098 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
+npm test             # 1122 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed
