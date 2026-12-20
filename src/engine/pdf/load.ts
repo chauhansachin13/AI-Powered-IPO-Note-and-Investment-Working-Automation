@@ -5,7 +5,8 @@ import { platform, OcrPage, OcrWord } from '../platform';
 import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem, rejoinSplitRows } from './layout';
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
-import { RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { FIGURE_MARGIN, FIGURE_ZOOM, RUPEE_SECOND_READING_LANG } from '../ocr/settings';
+import { FIGURE_RULES_VERSION, settleFigures, type FigureChange } from '../ocr/figureForm';
 import { compareReadings, readingsOf } from '../ocr/agree';
 import { ADAPTIVE_OCR_TARGET_WIDTH, fuseScaledOcrReadings, medianDigitHeightPx, reconcileSparseWithLinePass, repairOcrPagePunctuation, TINY_DIGIT_HEIGHT_THRESHOLD_PX } from '../ocr/punct';
 import { textLayerKind } from './scan';
@@ -29,6 +30,11 @@ export interface PdfParseOptions {
    * browser offers it as a choice. Off, the page's ocrReadings is null: not compared.
    */
   ocrTwice?: boolean;
+  /**
+   * The figure rules of ocr/figureForm.ts on pages read twice (on unless false). Off only to measure
+   * what they do (scripts/ocr-bench.ts --loader).
+   */
+  figureRules?: boolean;
   /**
    * Optional predicate run after the main page loop: when it returns true, scanned local English
    * pages (up to 10) are read a third time with thin-rule removal in uniform-block mode (PSM 6),
@@ -218,8 +224,15 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
             const second = opts.ocrTwice === false ? null : await sparseSecondReading(res, rendered.image, page, vp.width, target, rendered.width, warnings, i);
             const compared = second?.page ?? null;
             res = await rupeeSecondReading(compared ?? res, rendered.image, warnings, i);
+            // figures written in a form no figure has, or read differently by the two readings, put
+            // right where their form or a third reading of the place decides (ocr/figureForm.ts)
+            let changes: FigureChange[] = [];
+            if (compared && opts.figureRules !== false) ({ page: res, changes } = await settleFigures(res, i, thirdReading(rendered.image, warnings, i)));
             const skew = estimateSkew(res);
-            ocrReadings = compared ? readingsOf(res, (w) => wordBox(w, scale, vp.height, skew)) : null;
+            const boxOf = (w: OcrWord) => wordBox(w, scale, vp.height, skew).map((v) => Math.round(v * 100) / 100) as [number, number, number, number];
+            ocrReadings = compared
+              ? { ...readingsOf(res, boxOf), changed: changes.map((c) => ({ read: c.read, as: c.as, box: boxOf(c.word), kind: c.kind, text: c.text })), settled: FIGURE_RULES_VERSION }
+              : null;
             if (second?.alt) {
               const altLines = ocrToLines(second.alt, scale, vp.height);
               ocrAlt = { lines: altLines, text: linesToText(altLines) };
@@ -326,6 +339,29 @@ async function rupeeSecondReading(res: OcrPage, image: unknown, warnings: string
 }
 
 /**
+ * A third reading of one figure (ocr/figureForm.ts, rule 3): the first reading's box with a margin, cut
+ * out, enlarged and read as one line. Undefined when the platform cannot cut out a box; a failure reads
+ * nothing (the figure stays as the first reading gives it) and is noted once for the page.
+ */
+function thirdReading(image: unknown, warnings: string[], pageNo: number): ((w: OcrWord) => Promise<string | null>) | undefined {
+  const pf = platform();
+  if (!pf.cutOut) return undefined;
+  let failed = false;
+  return async (w) => {
+    if (failed) return null;
+    try {
+      const box = { x0: w.x0 - FIGURE_MARGIN, y0: w.y0 - FIGURE_MARGIN, x1: w.x1 + FIGURE_MARGIN, y1: w.y1 + FIGURE_MARGIN };
+      const read = await pf.ocr(await pf.cutOut!(image, box, FIGURE_ZOOM), 'eng', { layout: 'line' });
+      return read.lines.map((l) => l.text).join(' ').trim() || read.text.trim() || null;
+    } catch (e) {
+      failed = true;
+      warnings.push(`The third OCR reading of disputed figures failed on page ${pageNo}: ${(e as Error).message}`);
+      return null;
+    }
+  };
+}
+
+/**
  * The page read a second time with thin table rules removed in sparse-text mode, and each figure of
  * the first reading marked by what the second gives at the same place (ocr/agree.ts). Also returns
  * the raw second OcrPage so anchor/ad readers can fall back to it without extra OCR calls.
@@ -362,8 +398,12 @@ async function sparseSecondReading(
       }
     }
     alt = repairOcrPagePunctuation(alt);
+    // the figures are compared with the second reading as it read the page: the reconciled view below
+    // takes figures from the first reading, and a reading compared with itself hides the misreadings
+    // the two share (ocr/figureForm.ts, rule 3 of the project)
+    const independent = alt;
     alt = reconcileSparseWithLinePass(alt, res);
-    return { page: compareReadings(res, alt).page, alt };
+    return { page: compareReadings(res, independent).page, alt };
   } catch (e) {
     warnings.push(`The second OCR reading of the figures failed on page ${pageNo}: ${(e as Error).message}`);
     return null;

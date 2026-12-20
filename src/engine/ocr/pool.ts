@@ -2,7 +2,7 @@
 // Each page is read exactly as one worker would read it: only the waiting is shorter.
 
 import type { OcrLayout } from '../platform';
-import { OCR_BLOCK_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from './settings';
+import { OCR_BLOCK_SEG_MODE, OCR_LINE_SEG_MODE, OCR_PAGE_SEG_MODE, OCR_SPARSE_SEG_MODE } from './settings';
 
 /** The parts of a Tesseract.js worker this uses. */
 export interface OcrWorker {
@@ -52,7 +52,7 @@ export class OcrPool {
     this.closed = false;
     const w = await this.take(lang);
     try {
-      const mode = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : (this.opts.pageMode?.() ?? OCR_PAGE_SEG_MODE);
+      const mode = layout === 'sparse' ? OCR_SPARSE_SEG_MODE : layout === 'block' ? OCR_BLOCK_SEG_MODE : layout === 'line' ? OCR_LINE_SEG_MODE : (this.opts.pageMode?.() ?? OCR_PAGE_SEG_MODE);
       if (w.mode !== mode) {
         w.mode = ''; // not known until it is set
         await w.worker.setParameters({ tessedit_pageseg_mode: mode });

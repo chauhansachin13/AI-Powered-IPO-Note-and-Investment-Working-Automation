@@ -159,6 +159,19 @@ export function nodePlatform(): Platform {
       }
       return canvas.toBuffer('image/png');
     },
+    async cutOut(image: unknown, box, zoom) {
+      const img = await loadImage(image as Buffer);
+      const x = Math.max(0, Math.floor(box.x0));
+      const y = Math.max(0, Math.floor(box.y0));
+      const w = Math.min(img.width, Math.ceil(box.x1)) - x;
+      const h = Math.min(img.height, Math.ceil(box.y1)) - y;
+      const canvas = createCanvas(Math.max(1, Math.round(w * zoom)) + 20, Math.max(1, Math.round(h * zoom)) + 20);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (w > 0 && h > 0) ctx.drawImage(img, x, y, w, h, 10, 10, Math.round(w * zoom), Math.round(h * zoom));
+      return canvas.toBuffer('image/png');
+    },
     ...(cloudOcrRequested() ? { cloudOcr: azureCloudOcr } : {}),
     async renderPdf(dd: object): Promise<Uint8Array> {
       const mod: any = await import('pdfmake');

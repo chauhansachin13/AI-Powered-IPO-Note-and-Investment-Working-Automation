@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T20:24:35.018Z",
+  "updatedAt": "2026-12-18T13:18:36.699Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -37,9 +37,9 @@
       "pct": 100
     },
     "Productivity gain (estimate, assumptions below)": {
-      "result": "88.0%",
+      "result": "88.4%",
       "status": "met",
-      "pct": 88
+      "pct": 88.4
     }
   },
   "holdout": {
@@ -173,7 +173,7 @@
         "flaggedWrong": 0,
         "sectionsPct": 94.4,
         "calcsComputed": 82,
-        "criticalMissing": 4
+        "criticalMissing": 3
       },
       "maxwell": {
         "gold": 68,
@@ -267,6 +267,10 @@
     },
     {
       "at": "2026-12-17T20:24:35.019Z",
+      "event": "raised"
+    },
+    {
+      "at": "2026-12-18T13:18:36.700Z",
       "event": "raised"
     }
   ]

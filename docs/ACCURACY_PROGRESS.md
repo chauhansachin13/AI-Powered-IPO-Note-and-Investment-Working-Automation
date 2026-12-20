@@ -259,6 +259,15 @@ Not done here, and why:
   - Scores are unchanged: Tonbo 102/102, held-out 853/858, 0 wrong while reliable.
   - WP8 step 3 built the same day: a scanned anchor table is copied by the model from the page images. It is taken only when it adds up, and its live measurement waits for a key.
 - **17 and 18 Dec 2026.** WP13. One step from a folder or NSE's zip files, in the browser and from the command line, with types set from the files and scanned first pages read before ingesting; the runbook. Round G downloaded (Veritas Finance, Aditya Creative Ornaments, Mehta Hitech Industries), its answer keys written first by one reader each, the engine frozen, the first run kept read-only: 168 of 215 (78.1%), none wrong. General fixes to 212 of 215. Two independent reviews of the work (16 and 11 problems), all fixed with tests. Gate passed; the twelve earlier cases and Tonbo unchanged.
+- **18 Dec 2026, evening.** Research round on the figures of scanned pages (EVALUATION.md section 17), merged with Rounds 5 and 6 of the parallel OCR work. Three published methods on the first reading, measured on the 26 hand-listed pages:
+  - A figure written in a form no figure has is put right (noisy-channel correction limited by the grammar of written amounts), when a third reading of the place gives the same figure.
+  - Where the two readings give other digits and only one is a well-formed figure, that one is used (selection by a feature of each output).
+  - Where both are figures and differ, a third reading of the place, cut out and enlarged, decides when it gives one of them exactly (ROVER needs a third reader).
+  - Figures the first reading gets right: 1,392 to 1,426 of 1,754, none made wrong (second reading as before Round 5); 1,391 to 1,431 as the app runs it today, with the second reading of Rounds 5 and 6. Every change carries a doubt naming the readings, or a note where all three readings give the same digits.
+  - The two readings are compared before the second is reconciled with the first: a reading compared with figures taken from the other cannot show where the two disagree.
+  - Values unchanged at their ceiling: Tonbo 102/102, the 12 earlier IPOs 857/858, round G 215/215, 0 wrong while reliable.
+  - A weakness the rules brought out in the anchor reader was fixed in general code with a test: a wrapped investor row taken for the main table's total pushed the real total into the mutual fund table's place (Mahanadi 74/76 on the first gate run, 76/76 after).
+  - Tonbo's Jansatta misread: put right by the third reading with the earlier second reading; with Round 5's second reading both readings share it, and the other editions outvote it as before.
 
 ## WP13: ready for the live test (17 and 18 Dec 2026)
 

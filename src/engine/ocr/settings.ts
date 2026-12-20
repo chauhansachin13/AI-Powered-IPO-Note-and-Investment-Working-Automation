@@ -35,3 +35,13 @@ export const OCR_BLOCK_SEG_MODE = '6';
  * English model has no rupee sign; of the bundled models the Hindi one has it and the Latin digits.
  */
 export const RUPEE_SECOND_READING_LANG = 'hin';
+
+/**
+ * The third reading of a figure the two readings of a page give differently (ocr/figureForm.ts): the
+ * first reading's box with a margin of FIGURE_MARGIN pixels, enlarged FIGURE_ZOOM times and read as one
+ * line. Chosen on the 26 hand-listed pages: twice and three times enlarged read alike and better than
+ * the page as rendered; single-word mode and wider margins took in neighbouring text.
+ */
+export const OCR_LINE_SEG_MODE = '7';
+export const FIGURE_ZOOM = 2;
+export const FIGURE_MARGIN = 4;

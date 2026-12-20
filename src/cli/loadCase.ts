@@ -8,6 +8,7 @@ import { registerDocument } from '../engine/ingest/registry';
 import { cloudOcrAllowed, ocrLanguageFor, parseDocument } from '../engine/ingest/parse';
 import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
+import { FIGURE_RULES_VERSION } from '../engine/ocr/figureForm';
 import { type SectionRoute, assignSections } from '../engine/pdf/sections';
 import { detectPrintedPage } from '../engine/pdf/layout';
 import { outlineOf, textLayerNeedsOcr } from '../engine/pdf/load';
@@ -109,7 +110,8 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   // layer has changed since it was cached): the document is parsed again. A page whose OCR failed is
   // left as cached.
   // A page read by the OCR in the application before pages were read twice (WP8; it has no
-  // ocrReadings) is parsed again too; documents with no such page keep their cached parse.
+  // ocrReadings), or before the figure rules or with another version of them (ocrReadings.settled), is parsed again too; documents
+  // with no such page keep their cached parse.
   const wantsAlt = doc.docType === 'ANCHOR_ALLOCATION' || doc.docType === 'PRICE_BAND_AD';
   const stale =
     !!c &&
@@ -117,6 +119,8 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
     doc.mediaType === 'application/pdf' &&
     ((c.parsed.pages as ParsedPage[]).some((p) => p.source === 'text' && textLayerNeedsOcr(p.text) && !(c.parsed.warnings ?? []).some((w: string) => w.startsWith(`OCR failed on page ${p.pageNo}:`))) ||
       (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings === undefined)) ||
+      // read twice before the figure rules of ocr/figureForm.ts, or with another version of them (they need the page image)
+      (lang === 'eng' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && !!p.ocrReadings && p.ocrReadings.settled !== FIGURE_RULES_VERSION)) ||
       (lang === 'eng' && wantsAlt && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrAlt === undefined)) ||
       (lang === 'eng' && doc.docType === 'ANCHOR_ALLOCATION' && (c.parsed.pages as ParsedPage[]).some((p) => p.source === 'ocr' && p.ocrEngine !== 'cloud' && p.ocrReadings !== null && p.ocrBlock === undefined) && needsAnchorBlockRescue(c.parsed.pages as ParsedPage[])));
   if (c && !stale) {

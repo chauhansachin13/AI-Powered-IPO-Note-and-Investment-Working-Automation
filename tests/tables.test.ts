@@ -230,6 +230,31 @@ describe('anchor allocation rows', () => {
       [1, 100000, 50],
     ]);
   });
+
+  it('does not take a wrapped row\'s figures for the main table\'s total when they are not the shares the letter allocates', () => {
+    // a scanned letter: the second row's name is long, and its figures stand alone on the line below,
+    // where they read like a total row without the word TOTAL (made-up figures)
+    const scan = (): ParsedPage => ({
+      ...page([
+        line(400, [74, '1.'], [95, 'ALPHA FUND'], ...figs('1,00,000', '50.00%', '100.00', '1,00,00,000.00')),
+        line(388, [74, '2.'], [95, 'BETA INSURANCE COMPANY LIMITED - A VERY LONG NAME']),
+        line(376, [291, '1,00,000'], [474, '1,00,00,000.00']),
+        line(364, [164, 'TOTAL'], [291, '2,00,000'], [474, '2,00,00,000.00']),
+        line(340, [72, 'Set forth below is the scheme-wise detail of the mutual funds:']),
+        line(300, [74, '1.'], [95, 'ALPHA FUND'], ...figs('1,00,000', '50.00%', '100.00', '1,00,00,000.00')),
+        line(288, [164, 'TOTAL'], [291, '1,00,000'], [369, '50.00%'], [474, '1,00,00,000.00']),
+      ]),
+      source: 'ocr',
+    });
+    // the letter allocates 2,00,000 shares: the TOTAL line is the main table's, and the mutual fund
+    // table's total is the next one
+    expect(parseAnchorRows([scan()], 200000).totals.map((t) => [t.table, t.shares])).toEqual([
+      [0, 200000],
+      [1, 100000],
+    ]);
+    // without the allocation, a line without TOTAL can still end the main table, as before
+    expect(parseAnchorRows([scan()]).totals.map((t) => [t.table, t.shares])[0]).toEqual([0, 100000]);
+  });
 });
 
 /** A table line: name cells, then the figures at the x each is printed at. */

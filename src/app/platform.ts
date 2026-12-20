@@ -97,6 +97,21 @@ export function browserPlatform(): Platform {
       }
       return canvas;
     },
+    async cutOut(image: unknown, box, zoom) {
+      const src = image as HTMLCanvasElement;
+      const x = Math.max(0, Math.floor(box.x0));
+      const y = Math.max(0, Math.floor(box.y0));
+      const w = Math.min(src.width, Math.ceil(box.x1)) - x;
+      const h = Math.min(src.height, Math.ceil(box.y1)) - y;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * zoom)) + 20;
+      canvas.height = Math.max(1, Math.round(h * zoom)) + 20;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (w > 0 && h > 0) ctx.drawImage(src, x, y, w, h, 10, 10, Math.round(w * zoom), Math.round(h * zoom));
+      return canvas;
+    },
     // used only when the analyst has turned cloud OCR on, and then only for public documents
     async cloudOcr(image: unknown) {
       return readPageInCloud(await canvasToJpeg(image as HTMLCanvasElement), 'image/jpeg');

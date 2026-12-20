@@ -16,8 +16,8 @@ export interface OcrWord {
   second?: string;
 }
 
-/** How the text lies on the image: a page of running text, separate pieces scattered on it, or one uniform table block. */
-export type OcrLayout = 'page' | 'sparse' | 'block';
+/** How the text lies on the image: a page of running text, separate pieces scattered on it, one uniform table block, or one line (a single figure cut out of the page). */
+export type OcrLayout = 'page' | 'sparse' | 'block' | 'line';
 /** Optional pixel preprocessing applied before local OCR (leaves the original image intact for cloud OCR / viewer). */
 export type OcrPreprocess = 'none' | 'thin-rules';
 
@@ -61,6 +61,12 @@ export interface Platform {
    * second OCR reading of just those parts. Without it the second reading is skipped.
    */
   keepRegions?(image: unknown, boxes: { x0: number; y0: number; x1: number; y1: number }[]): Promise<unknown>;
+  /**
+   * A box of a rendered page (pixels) cut out with a white margin and enlarged `zoom` times, for a third
+   * reading of one figure (ocr/figureForm.ts). Without it figures the two readings give differently stay
+   * as the first reading gives them.
+   */
+  cutOut?(image: unknown, box: { x0: number; y0: number; x1: number; y1: number }, zoom: number): Promise<unknown>;
   /**
    * Cloud OCR of one rendered page, where the platform has it set up (see ocr/azureRead.ts). The
    * engine calls it only for a page of a PUBLIC document and only when cloud OCR was asked for; when
