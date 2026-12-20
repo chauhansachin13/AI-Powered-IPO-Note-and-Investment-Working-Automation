@@ -462,7 +462,7 @@ export function definedLeadManagers(P: ParsedDocument): { names: string[]; hit: 
     .replace(/\.?\s*[*#^]\s*(?:In compliance|In accordance|Pursuant)\b.*$/i, '')
     .replace(/\((?:formerly|earlier|previously)[^)]*\)/gi, ' ')
     .replace(/\s*,?\s+SEBI Registered.*$/i, '')
-    .replace(/(?:\s+or)?\s+[“"(]?BRLMs?[”")]?(?=\s)|\s+(?:Book\s+)?(?:Running\s+)?(?:Lead\s+Managers?|Managers?)(?:\s*\/\s*BRLMs?)?(?=\s|$)|\s+(?:Book\s+)?Running\s+Lead(?=\s|$)/g, ' ')
+    .replace(/(?:\s+or)?\s+[“"(]?BRLMs?[”")]?(?=\s)|\s+(?:Book\s+)?(?:Running\s+)?(?:Lead\s+Managers?|Managers?)[”\"]?(?:\s*\/\s*BRLMs?)?(?=\s|$)|\s+(?:Book\s+)?Running\s+Lead(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/[\s.;,”"*#^]+$/, '');
   if (!/\b(?:Limited|Ltd\.?|LLP)\b/.test(text)) {
@@ -1998,6 +1998,8 @@ function basisForOfferPrice(ctx: ExtractContext) {
         const rowOf = dm ?? (yearRow && !ctx.out.some((c) => c.fieldKey === (block === 'eps' ? 'fin.epsBasic' : 'val.ronw') && c.period === periodFromRowDate(yearRow[1]) && c.citation.locator?.startsWith('Basis for Offer Price')) ? yearRow : null);
         if (rowOf) {
           const dm = rowOf;
+          // a year or a period ends with its month: "March 13, 2024 500 10 44.00" is a transfer of shares
+          if (Number(/[A-Za-z]+ (\d{1,2}),/.exec(dm[1])?.[1] ?? 31) < 28) continue;
           const pk = periodFromRowDate(dm[1].replace(/,(?=\d{4})/, ', '));
           let vals = nums(dm[2]);
           if (!pk || !vals.length) continue;

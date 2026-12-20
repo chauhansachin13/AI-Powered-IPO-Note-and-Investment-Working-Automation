@@ -450,6 +450,60 @@ function yearRows(ctx: ExtractContext) {
   }
 }
 
+// ---- earnings per share before and after a bonus issue ----
+
+/**
+ * The statements may print the earnings per share of earlier years on the shares of that time, and "Basis for
+ * Issue Price" on the shares after a later bonus or split. The price is compared with the second. They are used
+ * where that table gives the statements' own figure for the latest year and its three figures, weighted 3, 2
+ * and 1, make the weighted average it prints.
+ */
+function perShareAfterBonus(ctx: ExtractContext) {
+  const num = (s: string) => parseNumber(s).value;
+  for (const page of ctx.parsed.pages) {
+    if (!/weighted average/i.test(page.text) || !/\bEPS\b|earnings? per/i.test(page.text)) continue;
+    let rows: { year: number; line: Line; raw: string; figures: number[]; weight: number }[] = [];
+    let heading = false;
+    for (const line of page.lines) {
+      const t = line.text.trim();
+      if (/return on net\s?worth|\bRoNW\b|net asset value/i.test(t)) heading = false;
+      else if (/\bEPS\b|earnings? per (?:equity )?share/i.test(t)) heading = true;
+      if (!heading) {
+        rows = [];
+        continue;
+      }
+      const m = /^(.*?)((?:\s+\(?-?[\d,]+\.\d+\)?){1,2})\s+([123])$/.exec(t);
+      const year = m && yearOfLabel(m[1]);
+      if (m && year) {
+        const raw = m[2].trim().split(/\s+/);
+        const figures = raw.map(num).filter((n) => n !== null);
+        if (figures.length === raw.length) rows.push({ year, line, raw: raw[0], figures, weight: Number(m[3]) });
+        continue;
+      }
+      const avg = /^weighted average\b\D*?(\(?-?[\d,]+\.\d+\)?)/i.exec(t);
+      if (!avg) continue;
+      const three = rows.sort((a, b) => b.year - a.year);
+      rows = [];
+      if (three.length !== 3 || three.some((r, i) => r.weight !== 3 - i || r.year !== three[0].year - i)) continue;
+      const worked = three.reduce((s, r) => s + r.figures[0] * r.weight, 0) / 6;
+      if (Math.abs(worked - (num(avg[1]) ?? NaN)) > 0.011) continue;
+      for (const [key, at] of [['fin.epsBasic', 0], ['fin.epsDiluted', 1]] as const) {
+        const read = (y: number) => ctx.out.filter((c) => c.fieldKey === key && c.period === `FY${y}` && typeof c.value === 'number');
+        const value = (r: (typeof three)[number]) => r.figures[at] ?? r.figures[0];
+        if (!read(three[0].year).length || !read(three[0].year).every((c) => c.value === value(three[0]))) continue;
+        for (const r of three.slice(1)) {
+          const before = read(r.year);
+          // a bonus or a split makes the earlier figure smaller, by the same sign
+          if (!before.length || before.some((c) => c.value === value(r) || (c.value as number) / value(r) <= 1.05)) continue;
+          ctx.out = ctx.out.filter((c) => !before.includes(c));
+          put(ctx, key, { best: { value: value(r), page, lines: [r.line], raw: r.raw, decimals: 2 }, times: 1 }, 'Earnings per share, basis for the issue price', `FY${r.year}`, `On the shares after a later bonus issue or split, as the price is compared with; the statements print ${before[0].value} on the shares of that time.`);
+        }
+      }
+      return;
+    }
+  }
+}
+
 // ---- what kind of issue ----
 
 /**
@@ -527,4 +581,5 @@ export function fillGaps(ctx: ExtractContext): void {
   firms(ctx);
   peerRange(ctx);
   yearRows(ctx);
+  perShareAfterBonus(ctx);
 }

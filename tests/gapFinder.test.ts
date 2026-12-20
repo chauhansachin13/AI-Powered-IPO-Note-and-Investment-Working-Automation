@@ -157,3 +157,30 @@ describe('whose accounts and which year', () => {
     expect(periodFromHeader('31-03- 2025', 'For the period/year ended on')?.key).toBe('FY2025');
   });
 });
+
+describe('earnings per share before and after a bonus issue', () => {
+  const basis = (average: string) =>
+    ctxOf(
+      page(90, [
+        line(['1. Basic & Diluted Earnings per share (EPS), as restated:', 40]),
+        line(['1. FY 2025-26', 40], ['12.00', 300], ['3', 400]),
+        line(['2. FY 2024-25', 40], ['8.00', 300], ['2', 400]),
+        line(['3. FY 2023-24', 40], ['3.50', 300], ['1', 400]),
+        line([`Weighted Average`, 40], [average, 300]),
+      ]),
+    );
+  const statements = (ctx: ReturnType<typeof ctxOf>) => ([['FY2026', 12], ['FY2025', 16], ['FY2024', 7]] as const).forEach(([p, v]) => have(ctx, 'fin.epsBasic', v, p));
+  it('the earlier years follow the table the price is compared with', () => {
+    const ctx = basis('9.25');
+    statements(ctx);
+    fillGaps(ctx);
+    expect(got(ctx)).toMatchObject({ 'fin.epsBasic@FY2026': 12, 'fin.epsBasic@FY2025': 8, 'fin.epsBasic@FY2024': 3.5 });
+    expect(ctx.out.find((c) => c.period === 'FY2025')!.notes?.join(' ')).toContain('the statements print 16');
+  });
+  it('are left as read where the weighted average printed does not follow from the three', () => {
+    const ctx = basis('10.40');
+    statements(ctx);
+    fillGaps(ctx);
+    expect(got(ctx)).toMatchObject({ 'fin.epsBasic@FY2025': 16, 'fin.epsBasic@FY2024': 7 });
+  });
+});

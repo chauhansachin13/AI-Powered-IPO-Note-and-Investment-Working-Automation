@@ -256,6 +256,19 @@ describe('statements and dates printed with small faults', () => {
     expect(got('fin.cfo')).toEqual(three(610e6, 511e6, 470e6));
   });
 
+  it('takes the operating cash flow after tax where the line before it has the same name', () => {
+    const got = read(
+      line(760, [180, 'Restated statement of cash flows']),
+      YEARS(740),
+      line(709, [60, '[A] Cash flow from operating activities']),
+      row(697, 'Profit before tax', '812.10', '701.20', '640.30'),
+      row(685, 'Cash flow from operating activities', '812.10', '701.20', '640.30'),
+      row(673, 'Less - Tax paid', '(202.10)', '(190.20)', '(170.30)'),
+      row(661, 'Cash flow from operating activities [A]', '610.00', '511.00', '470.00'),
+    );
+    expect(got('fin.cfo')).toEqual(three(610e6, 511e6, 470e6));
+  });
+
   it('reads the line below a row of dashes as its own, and a balance sheet whose title is misspelt', () => {
     const pl = read(
       line(760, [180, 'Restated statement of profit and loss']),
@@ -308,6 +321,8 @@ describe('cover facts in the forms other offer documents print', () => {
   it('takes the lead managers from the list the definitions print, with the defined term out of it', () => {
     expect(managers('The book running lead managers to the Offer, namely, Alpha Capital Company Limited, Beta or “BRLMs” Securities Limited, Gamma Advisory and Securities (India) Private Limited and Delta Private Limited', 'Broker Centres')).toEqual(['Alpha Capital Company Limited', 'Beta Securities Limited', 'Gamma Advisory and Securities (India) Private Limited', 'Delta Private Limited']);
     expect(managers('The book running lead managers to the Offer, namely, Alpha and Beta', 'Broker Centres', '“Alpha” Alpha Capital Limited “Banker” A bank', '“Beta” Beta India Private Limited “Client ID” A number')).toEqual(['Alpha Capital Limited', 'Beta India Private Limited']);
+    // the defined term over two lines, its second one before the end of the name
+    expect(managers('“BRLM” / “Book Book Running Lead Manager to the Issue, in this case being Alpha Securities Private', 'Running Lead Manager” Limited.', '“Bidding Centres” Centres')).toEqual(['Alpha Securities Private Limited']);
     // a short term with no entry of its own: the list is not whole, so none is given
     expect(managers('The book running lead managers to the Offer, namely, Alpha and Beta', 'Broker Centres', '“Alpha” Alpha Capital Limited “Banker” A bank')).toBeNull();
   });

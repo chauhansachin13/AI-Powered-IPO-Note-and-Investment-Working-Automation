@@ -372,6 +372,11 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       if (rule.perShare && t.rows.some((r) => /\bpost[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`))) matches = matches.filter((r) => !/\bpre[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`));
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
       if (rule.figuresOnly) matches = matches.filter((r) => hasFigures(t, r));
+      // "Cash flow from operating activities" before the tax paid, and "... [A]" after it: the lettered line is the total
+      if (rule.key === 'fin.cfo') {
+        const lettered = matches.filter((r) => /[([]\s*A\s*[)\]]\s*$/.test(r.label) && hasFigures(t, r));
+        if (lettered.length) matches = lettered;
+      }
       // each line read, with the caption it is printed under when the caption has no figure itself
       let rows: { r: TRow; under?: string }[];
       if (matches.length) {
