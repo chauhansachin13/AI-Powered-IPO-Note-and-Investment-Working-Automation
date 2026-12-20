@@ -142,7 +142,53 @@ export function rejoinSplitRows(lines: Line[]): Line[] {
 }
 
 function finishCell(c: Cell): Cell {
-  return { ...c, text: c.text.replace(/\s+/g, ' ').trim() };
+  return { ...c, text: plainTypography(c.text.replace(/\s+/g, ' ').trim()) };
+}
+
+/**
+ * Typography that carries no meaning, written one way, so that no reader depends on which form a
+ * printer chose: a hyphen in its other Unicode forms, and an en dash, em dash or minus sign that
+ * stands inside a word ("Non–Institutional", "Paid‑up"), become "-"; so does a minus sign
+ * anywhere, and a dash printed against the figure it negates ("–3.09", with no figure or letter
+ * before it); a soft hyphen or a zero-width character is dropped; a ligature is written as its
+ * letters. A dash between spaces or between figures (a range, a nil in a table) is left as printed.
+ */
+export function plainTypography(s: string): string {
+  if (!/[\u00AD\u200B-\u200D\u2060\uFEFF\u2010-\u2015\u2212\uFB00-\uFB06]/.test(s)) return s;
+  return s
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replace(/[\u2010\u2011]/g, '-')
+    .replace(/\u2212/g, '-')
+    .replace(/(?<=\p{L})[\u2012-\u2015](?=\p{L})/gu, '-')
+    .replace(/(?<![\p{L}\d])[\u2012-\u2015](?=\d)/gu, '-')
+    .replace(/\uFB03/g, 'ffi')
+    .replace(/\uFB04/g, 'ffl')
+    .replace(/\uFB00/g, 'ff')
+    .replace(/\uFB01/g, 'fi')
+    .replace(/\uFB02/g, 'fl')
+    .replace(/[\uFB05\uFB06]/g, 'st');
+}
+
+/**
+ * The lines of a page parsed before plainTypography was applied when cells are built (a parse read
+ * back from a cache): each cell is put through it, and the line text joined again from the cells.
+ * Returns the same array when nothing changes.
+ */
+export function retypeset(lines: Line[]): Line[] {
+  let any = false;
+  const out = lines.map((ln) => {
+    let changed = false;
+    const cells = ln.cells.map((c) => {
+      const text = plainTypography(c.text);
+      if (text === c.text) return c;
+      changed = true;
+      return { ...c, text };
+    });
+    if (!changed) return ln;
+    any = true;
+    return { ...ln, cells, text: cells.map((c) => c.text).join(' ') };
+  });
+  return any ? out : lines;
 }
 
 /**

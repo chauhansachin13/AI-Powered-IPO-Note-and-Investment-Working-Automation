@@ -10,7 +10,7 @@ import { REPO_ROOT, cloudOcrRequested, ocrPageSegMode } from './nodePlatform';
 import { OCR_PAGE_SEG_MODE } from '../engine/ocr/settings';
 import { FIGURE_RULES_VERSION } from '../engine/ocr/figureForm';
 import { type SectionRoute, assignSections } from '../engine/pdf/sections';
-import { detectPrintedPage } from '../engine/pdf/layout';
+import { detectPrintedPage, linesToText, retypeset } from '../engine/pdf/layout';
 import { outlineOf, textLayerNeedsOcr } from '../engine/pdf/load';
 import { needsAnchorBlockRescue } from '../engine/extract/anchor';
 
@@ -126,6 +126,23 @@ export async function loadDocument(m: ManifestDoc, ingestedBy: string, ingestedA
   if (c && !stale) {
     // printed page numbers and sections come from the page lines alone: found again, so a change to
     // how they are found applies without parsing the document again
+    // typography that carries no meaning is written one way when cells are built (pdf/layout.ts);
+    // a parse cached before that is put through the same rule, so cached and fresh parses read alike
+    for (const p of c.parsed.pages as ParsedPage[]) {
+      const lines = retypeset(p.lines);
+      if (lines !== p.lines) {
+        p.lines = lines;
+        p.text = linesToText(lines);
+      }
+      if (p.ocrAlt) {
+        const alt = retypeset(p.ocrAlt.lines);
+        if (alt !== p.ocrAlt.lines) p.ocrAlt = { lines: alt, text: linesToText(alt) };
+      }
+      if (p.ocrBlock) {
+        const block = retypeset(p.ocrBlock.lines);
+        if (block !== p.ocrBlock.lines) p.ocrBlock = { lines: block, text: linesToText(block) };
+      }
+    }
     for (const p of c.parsed.pages as ParsedPage[]) p.printedPage = detectPrintedPage(p.lines, p.height);
     // a parse cached before the bookmarks were kept: they are read from the file now (no page is
     // parsed for that) and stored with the cached parse

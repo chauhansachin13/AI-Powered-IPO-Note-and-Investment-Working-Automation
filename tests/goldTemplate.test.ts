@@ -480,7 +480,7 @@ describe('a filled draft has the shape of the answer keys in data/gold/ and read
     const key = filledKey('SME');
     // review and notScored are new with this template; the answer keys moved in later have them too
     expect(Object.keys(key).filter((k) => !top.has(k) && k !== 'review' && k !== 'notScored')).toEqual([]);
-    for (const file of ['src/cli/holdout.ts', 'src/cli/eval.ts', 'src/cli/evalAi.ts', 'tests/leak.test.ts', 'tests/case.test.ts'])
+    for (const file of ['src/cli/holdout.ts', 'src/cli/goldScore.ts', 'src/cli/eval.ts', 'src/cli/evalAi.ts', 'tests/leak.test.ts', 'tests/case.test.ts'])
       expect(fs.readFileSync(path.join(ROOT, file), 'utf8'), file).not.toMatch(/notScored|gold\.review|\.review\.(?:writtenBy|checkedBy)/);
     for (const section of ['fields', 'priceDependent', 'calculations'] as const) {
       const seen = entries[section];
@@ -499,7 +499,8 @@ describe('a filled draft has the shape of the answer keys in data/gold/ and read
   it('goes through the reads holdout, eval and the leak test make on an answer key without an error', () => {
     // holdout.ts reads the answer key inside scoreCase and starts itself on import, so these are
     // the same reads, in the same words; this guard fails when holdout.ts reads a key another way
-    const holdout = fs.readFileSync(path.join(ROOT, 'src/cli/holdout.ts'), 'utf8');
+    // (the comparison of a value with its key is in goldScore.ts, which holdout.ts and the robustness bench share)
+    const holdout = ['src/cli/holdout.ts', 'src/cli/goldScore.ts'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
     for (const read of ['data/gold/${name}.json', 'gold.fields as GoldField[]', 'splitFieldId(g.id).key', '[g.value, ...(g.accept ?? [])]', 'g.file.length', 'norm(g.evidence)', 'gold.priceDependent ?? []', 'p.atCap.toLocaleString'])
       expect(holdout, read).toContain(read);
 

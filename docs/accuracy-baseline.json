@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T13:18:36.699Z",
+  "updatedAt": "2026-12-20T12:29:50.144Z",
   "note": "Floor for scripts/accuracy-gate.mjs. Raise it with --update-baseline; never lower it without a reason the user is told.",
   "eval": {
     "Extraction accuracy on the hand-checked gold set (102 values)": {
@@ -21,7 +21,7 @@
       "den": 44
     },
     "Traceability: values in use with a source page": {
-      "result": "100.0% (328 values)",
+      "result": "100.0% (331 values)",
       "status": "met",
       "pct": 100
     },
@@ -37,9 +37,9 @@
       "pct": 100
     },
     "Productivity gain (estimate, assumptions below)": {
-      "result": "88.4%",
+      "result": "87.7%",
       "status": "met",
-      "pct": 88.4
+      "pct": 87.7
     }
   },
   "holdout": {
@@ -80,7 +80,7 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 94.4,
+        "sectionsPct": 95.2,
         "calcsComputed": 73,
         "criticalMissing": 4
       },
@@ -106,7 +106,7 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 94.4,
+        "sectionsPct": 95.2,
         "calcsComputed": 122,
         "criticalMissing": 2
       },
@@ -158,8 +158,8 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 94.4,
-        "calcsComputed": 117,
+        "sectionsPct": 95.2,
+        "calcsComputed": 107,
         "criticalMissing": 3
       },
       "matangi": {
@@ -171,7 +171,7 @@
         "missing": 0,
         "flaggedRight": 0,
         "flaggedWrong": 0,
-        "sectionsPct": 94.4,
+        "sectionsPct": 95.2,
         "calcsComputed": 82,
         "criticalMissing": 3
       },
@@ -272,6 +272,14 @@
     {
       "at": "2026-12-18T13:18:36.700Z",
       "event": "raised"
+    },
+    {
+      "at": "2026-12-20T12:29:50.145Z",
+      "event": "raised",
+      "acceptedLower": "Mahanadi Coalfields: trade payables were read as the micro and small enterprises line alone (a wrong figure in use); the merged readers also read the sum of both lines on the summary page, so the two readings are shown to a person and 10 calculations that used the wrong figure wait for that choice",
+      "items": [
+        "holdout mahacoal: 107 calculations computed, below the floor 117"
+      ]
     }
   ]
 }

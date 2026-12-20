@@ -51,7 +51,14 @@ export function extractOptions(): ExtractOptions {
   return { statements: false };
 }
 
-export async function buildCaseData(manifestFile: string, log = (s: string) => console.error(s), options: ExtractOptions = {}): Promise<BuiltCase> {
+/**
+ * A change made to the parsed pages of a document before its values are read. Only the robustness
+ * bench (scripts/robustness-bench.ts) passes one: it rewrites the pages of a case into another
+ * common print form, to see which readers depend on one form. Never set in normal use.
+ */
+export type ParsedTransform = (doc: SourceDocument, parsed: ParsedDocument) => void;
+
+export async function buildCaseData(manifestFile: string, log = (s: string) => console.error(s), options: ExtractOptions = {}, transform?: ParsedTransform): Promise<BuiltCase> {
   const m = readManifest(manifestFile);
   const createdAt = m.createdAt ?? DEFAULT_CREATED_AT;
   const at = (n: number) => minutesAfter(createdAt, n);
@@ -77,6 +84,7 @@ export async function buildCaseData(manifestFile: string, log = (s: string) => c
   for (const d of m.documents) {
     const ingestedAt = at(minute);
     const L = await loadDocument(d, m.createdBy, ingestedAt, log);
+    transform?.(L.doc, L.parsed);
     const ctx = extractDocument(L.doc, L.parsed, options);
     docs.push(L.doc);
     parsed[L.doc.docId] = L.parsed;
