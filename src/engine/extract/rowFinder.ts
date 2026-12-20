@@ -116,6 +116,15 @@ export function yearsOver(lines: Line[], row: number, figures: Cell[], up = HEAD
   });
 }
 
+/** The unit named nearest above a row; "a net worth of at least ₹ 1 crore" in a sentence is an amount, not a unit. */
+function nearestScale(above: string): MoneyScale | null {
+  for (const l of above.split('\n').reverse()) {
+    const s = detectScale(l.replace(/(?:₹|\brs\.?|\binr\b)?\s*\d[\d,.]*\s*(?:crores?|cr\.?|lakhs?|lacs?|millions?|mn|billions?|thousands?)\b\.?/gi, ' '));
+    if (s) return s;
+  }
+  return null;
+}
+
 interface Seen {
   value: number;
   precision: number;
@@ -141,7 +150,10 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       if (first < 1) return;
       const figures = line.cells.slice(first);
       if (!figures.every((c) => isFigure(c.text) || DASH.test(c.text.trim())) || figures.filter((c) => isFigure(c.text)).length < 2) return;
-      const label = line.cells.slice(0, first).map((c) => c.text).join(' ');
+      let label = line.cells.slice(0, first).map((c) => c.text).join(' ');
+      // "Net cash flow from (39.66) (16.29)" / "Operating activities": the name goes on under the figures
+      const under = page.lines[i + 1];
+      if (/^\W*net cash\b.*\b(?:from|in|by)\W*$/i.test(label) && under && /^\W*(?:operating|investing|financing)\s+activities\b[^\d]{0,12}$/i.test(under.text.trim())) label = `${label} ${under.text.trim()}`;
       const name = rowName(label);
       // the bare "Total" that closes the assets, right above the heading of the other side
       // or right under the current assets, where the assets come last
@@ -150,6 +162,8 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       const part = /^cash\b/.test(name) && !/\bbefore\b/.test(name) ? PARTS_OF_CASH.find((x) => x.is.test(label)) : undefined;
       const rule = part ? ROWS.find((r) => r.key === part.key) : closesAssets ? ROWS.find((r) => r.key === 'fin.totalAssets') : ROWS.find((r) => r.is.test(name) && !r.not?.test(name) && (OWN_NAME.has(r.key) || !MEASURE.test(name)));
       if (!rule) return;
+      // the cash of the operations before the tax paid, which the next line takes off, is not their total
+      if (rule.key === 'fin.cfo' && page.lines.slice(i + 1, i + 3).some((l) => /\btax(?:es)?\b.{0,20}\bpaid\b/i.test(l.text))) return;
       const unit: Unit = fieldDef(rule.key).unit;
       // a table that runs onto the page without its headings: they are on the page before
       const before = pages[pi - 1];
@@ -157,7 +171,7 @@ export function findRows(pages: ParsedPage[], fallback: MoneyScale | null): Map<
       const years = yearsOver(page.lines, i, figures) ?? (runsOn ? yearsOver([...before.lines, ...page.lines], before.lines.length + i, figures, 110) : null);
       if (!years) return;
       const above = (runsOn ? [...before.lines, ...page.lines.slice(0, i)] : page.lines.slice(Math.max(0, i - 60), i)).map((l) => l.text).join('\n');
-      const scale = unit === 'INR' ? detectScale(above) ?? fallback : null;
+      const scale = unit === 'INR' ? nearestScale(above) ?? fallback : null;
       if (unit === 'INR' && !scale) return;
       const exp = scale ? SCALE_EXP[scale] : 0;
       const row = new Map<number, number>();

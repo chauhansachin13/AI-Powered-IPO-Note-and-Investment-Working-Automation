@@ -528,6 +528,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
   }
   headerLines.reverse();
   const left = zoneLeft();
+  const headings = (slackLeft: number, slackRight: number) => {
   const own: string[][] = columns.map(() => []);
   const span: string[][] = columns.map(() => []);
   for (const hl of headerLines) {
@@ -536,7 +537,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     let prev: { ci: number; x1: number } | null = null;
     cells.forEach((c, k) => {
       if (c.x1 < left - 4) return;
-      const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - 10, col.right + 4) ? ci : -1)).filter((ci) => ci >= 0);
+      const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - slackLeft, col.right + slackRight) ? ci : -1)).filter((ci) => ci >= 0);
       const parts = overl.length > 1 ? splitByYear(c.text, overl.length) : null;
       if (overl.length === 1) own[overl[0]].push(c.text);
       else if (parts) overl.forEach((ci, k) => own[ci].push(parts[k]));
@@ -572,11 +573,25 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       }
     if (best) own[ci].push(best.text);
   });
-  columns.forEach((col, ci) => {
-    col.header = [...span[ci], ...own[ci]].join(' ').trim();
-    col.own = own[ci].join(' ').trim();
-    col.period = periodFromHeader(own[ci].join(' '), span[ci].join(' '), { column: true }) ?? periodFromHeader(col.header, '', { column: true });
+  return columns.map((_, ci) => {
+    const header = [...span[ci], ...own[ci]].join(' ').trim();
+    return {
+      header,
+      own: own[ci].join(' ').trim(),
+      period: periodFromHeader(own[ci].join(' '), span[ci].join(' '), { column: true }) ?? periodFromHeader(header, '', { column: true }),
+    };
   });
+  };
+  let named = headings(10, 4);
+  // Two columns side by side under one period: a heading that only comes near the second ("As at July" /
+  // "31" / "2025" beside "As at March 31," / "2025") was taken for both. It is given to the column it
+  // stands over, where that tells every column apart.
+  const once = (h: typeof named) => new Set(h.map((x) => x.period?.key ?? '')).size === h.length && h.every((x) => x.period);
+  if (columns.length > 1 && named.every((x) => x.period) && !once(named)) {
+    const strict = headings(-6, 0);
+    if (once(strict)) named = strict;
+  }
+  columns.forEach((col, ci) => Object.assign(col, named[ci]));
   // Drop reference/metadata columns (e.g. "Note No.", "Sr. No.", "Schedule") sitting between the
   // stub labels and the data columns: spanning titles above them would otherwise lend them a date
   // and steal the first period's figures (Shigarov et al. 2016: separate metadata from data cells).

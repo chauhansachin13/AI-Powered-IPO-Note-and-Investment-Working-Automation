@@ -238,6 +238,9 @@ function shareCounts(ctx: ExtractContext) {
           if (!m || c.x0 < page.width * 0.25) continue;
           const words = page.lines.slice(Math.max(0, i - 1), i + 2).flatMap((l) => l.cells.filter((x) => x.x1 < c.x0 + 2)).map((x) => x.text).join(' ');
           const n = intOf(m[1]);
+          // the words on the count's own line name the other count: the ones that fit stand on its neighbour's
+          const own = line.cells.filter((x) => x.x1 < c.x0 + 2).map((x) => x.text).join(' ');
+          if (/\b(?:prior to|before)\b/i.test(own) ? key === POST : /\bafter\b/i.test(own) && key === PRE) continue;
           if (n && when.test(words)) found.push({ value: n, page, lines: [line], raw: m[1] });
         }
       });
@@ -277,6 +280,11 @@ function shareCounts(ctx: ExtractContext) {
     const p = printings(ctx, x + sign * y);
     if (p.length) put(ctx, want, { best: p[0], times: p.length }, 'Share count confirmed by arithmetic', undefined, `Printed in ${p.length} place${p.length > 1 ? 's' : ''}, and what the other share counts of the issue add up to`);
   }
+  // an issue of new shares only, whose new shares are the whole offer, sells no old ones
+  const kind = ctx.out.filter((c) => c.fieldKey === 'issue.type');
+  const of = ctx.out.find((c) => c.fieldKey === FRESH);
+  if (of && kind.length && kind.every((c) => c.value === 'Fresh issue') && !has(ctx, OFS) && valueOf(ctx, FRESH) !== null && valueOf(ctx, FRESH) === valueOf(ctx, TOTAL))
+    ctx.out.push({ ...of, fieldKey: OFS, value: 0, confidence: 0.88, method: 'derived-in-source', notes: ['The new shares are the whole offer, and the document calls it a fresh issue'] });
 }
 
 // ---- the firms, by the kind of their SEBI registration ----
@@ -323,6 +331,17 @@ function nearly(a: string, b: string): boolean {
 }
 const firmKey = (n: string) => n.toLowerCase().replace(/\b(?:private|pvt|limited|ltd|llp)\b\.?/g, '').replace(/[^a-z0-9]/g, '');
 const inCase = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s(&.-])([a-z])/g, (_, a, b) => a + b.toUpperCase()));
+
+/** A list of managers with a piece of one of its own names in it ("Limited)", "Alpha Private Limited" beside "Alpha Banker Services Private Limited"): the piece is taken out. */
+function wholeNames(ctx: ExtractContext) {
+  const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+  for (const c of ctx.out) {
+    if (c.fieldKey !== 'issue.brlms' || !Array.isArray(c.value) || c.value.length < 2) continue;
+    const all = c.value as string[];
+    const whole = all.filter((n, i) => firmKey(n).length >= 2 && !all.some((o, j) => j !== i && words(o).length > words(n).length && words(n)[0] === words(o)[0] && words(n).every((w) => words(o).includes(w))));
+    if (whole.length && whole.length < all.length) c.value = whole;
+  }
+}
 
 function firms(ctx: ExtractContext) {
   // a registrar read from the next block of the cover is no lead manager
@@ -491,17 +510,26 @@ function perShareAfterBonus(ctx: ExtractContext) {
         const read = (y: number) => ctx.out.filter((c) => c.fieldKey === key && c.period === `FY${y}` && typeof c.value === 'number');
         const value = (r: (typeof three)[number]) => r.figures[at] ?? r.figures[0];
         if (!read(three[0].year).length || !read(three[0].year).every((c) => c.value === value(three[0]))) continue;
+        // a bonus or a split makes the earlier figure smaller, by the same sign
+        const before = (c: Candidate, r: (typeof three)[number]) => (c.value as number) / value(r) > 1.05;
         for (const r of three.slice(1)) {
-          const before = read(r.year);
-          // a bonus or a split makes the earlier figure smaller, by the same sign
-          if (!before.length || before.some((c) => c.value === value(r) || (c.value as number) / value(r) <= 1.05)) continue;
-          ctx.out = ctx.out.filter((c) => !before.includes(c));
-          put(ctx, key, { best: { value: value(r), page, lines: [r.line], raw: r.raw, decimals: 2 }, times: 1 }, 'Earnings per share, basis for the issue price', `FY${r.year}`, `On the shares after a later bonus issue or split, as the price is compared with; the statements print ${before[0].value} on the shares of that time.`);
+          const all = read(r.year);
+          const old = all.filter((c) => before(c, r));
+          if (!old.length || all.some((c) => !before(c, r) && c.value !== value(r))) continue;
+          ctx.out = ctx.out.filter((c) => !all.includes(c));
+          put(ctx, key, { best: { value: value(r), page, lines: [r.line], raw: r.raw, decimals: 2 }, times: 1 }, 'Earnings per share, basis for the issue price', `FY${r.year}`, `On the shares after a later bonus issue or split, as the price is compared with; the statements print ${old[0].value} on the shares of that time.`);
         }
       }
       return;
     }
   }
+}
+
+/** A figure per share of a row marked "(Pre Bonus)" gives way to another one the document prints for the same year. */
+function notBeforeBonus(ctx: ExtractContext) {
+  const KEYS = new Set(['val.navPerShare', 'fin.epsBasic', 'fin.epsDiluted']);
+  const old = (c: Candidate) => KEYS.has(c.fieldKey) && /\bpre[\s-]*(?:bonus|split)\b/i.test(c.citation.excerpt ?? '');
+  ctx.out = ctx.out.filter((c) => !old(c) || !ctx.out.some((o) => o.fieldKey === c.fieldKey && o.period === c.period && o.value !== c.value && !old(o)));
 }
 
 // ---- what kind of issue ----
@@ -582,4 +610,6 @@ export function fillGaps(ctx: ExtractContext): void {
   peerRange(ctx);
   yearRows(ctx);
   perShareAfterBonus(ctx);
+  notBeforeBonus(ctx);
+  wholeNames(ctx);
 }

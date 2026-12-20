@@ -84,6 +84,25 @@ const PART_OF_YEAR = /\b(?:up\s*to|upto|till|until|q[1-4]|h[12]|[1-9]\s*m|quarte
 /** the last day of a month, for a date whose year is printed in two figures */
 const monthEnd = (day: number, month: number, year: number) => day === new Date(Date.UTC(year, month, 0)).getUTCDate();
 
+/** "Septembr 30, 2025", "Decmber 31, 2025": a misspelt month in front of its day and year, put right */
+const MISSPELT = /\b([A-Za-z]{5,10})(?=\.?\s*\d{1,2}(?:st|nd|rd|th)?\s*,?\s+(?:19|20)\d{2}\b)/g;
+function rightMonth(word: string): string {
+  if (monthNumber(word)) return word;
+  const w = word.toLowerCase();
+  const near = MONTH_NAMES.filter((m) => {
+    const n = m.toLowerCase();
+    if (n.length < 5 || n[0] !== w[0] || Math.abs(n.length - w.length) > 1) return false;
+    // the letters left when the same start and the same end are taken away: one added, lost, changed or turned round
+    let a = 0;
+    while (a < Math.min(n.length, w.length) && n[a] === w[a]) a++;
+    let b = 0;
+    while (b < Math.min(n.length, w.length) - a && n[n.length - 1 - b] === w[w.length - 1 - b]) b++;
+    const [x, y] = [n.slice(a, n.length - b), w.slice(a, w.length - b)];
+    return x.length + y.length <= 2 || (x.length === 2 && x === [...y].reverse().join(''));
+  });
+  return near.length === 1 ? near[0] : word;
+}
+
 const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 
 /**
@@ -99,6 +118,9 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     .replace(/,(?=(?:19|20)\d{2}\b)/g, ', ')
     // "30-09-" / "2025": a date in figures broken before its year in a narrow column
     .replace(/\b(\d{1,2}[./-]\d{1,2}[./-])\s+(?=(?:19|20)\d{2}\b)/g, '$1')
+    // "01.04.2025 to 31.03.2026": a period named by both its days ends on the second
+    .replace(/\b0?1[./-]\d{1,2}[./-](?:19|20)\d{2}\s*(?:to|till|upto|[-–—])\s*(?=\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}\b)/gi, '')
+    .replace(MISSPELT, rightMonth)
     .replace(/\s+/g, ' ')
     .trim();
   context = context.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');

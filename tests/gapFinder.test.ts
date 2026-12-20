@@ -184,3 +184,37 @@ describe('earnings per share before and after a bonus issue', () => {
     expect(got(ctx)).toMatchObject({ 'fin.epsBasic@FY2025': 16, 'fin.epsBasic@FY2024': 7 });
   });
 });
+
+describe('headings, units and counts of other SME prospectuses', () => {
+  const at = (h: string) => periodFromHeader(h, '', { column: true })?.key ?? null;
+  it('a period named by its first and last day ends on the last, and a misspelt month is still that month', () => {
+    expect(at('For The Year 01.04.2025 to 31.03.2026')).toBe('FY2026');
+    expect(at('Septembr 30, 2025')).toBe('6M2025-09');
+    expect(at('Decmeber 31, 2025')).toBe('9M2025-12');
+    expect(at('March 31, 2025')).toBe('FY2025');
+  });
+  it('the count before the issue is never taken for the one after it', () => {
+    const ctx = ctxOf(page(4, [line(['Equity Shares outstanding prior to the Issue', 40], ['57,36,848 Equity Shares', 300]), line(['Equity Shares outstanding after the Issue', 40], ['[●] Equity Shares', 300])]));
+    have(ctx, 'cap.preIssueShares', 5736848);
+    fillGaps(ctx);
+    expect(got(ctx)).toEqual({ 'cap.preIssueShares': 5736848 });
+  });
+  it('a fresh issue that is the whole offer sells no old shares', () => {
+    const ctx = ctxOf(page(1, [line(['Details of the issue', 40])]));
+    have(ctx, 'issue.type', 'Fresh issue');
+    have(ctx, 'issue.freshIssueShares', 2544000);
+    have(ctx, 'issue.totalOfferShares', 2544000);
+    fillGaps(ctx);
+    expect(got(ctx)).toMatchObject({ 'issue.ofsShares': 0 });
+  });
+  it('a piece of a manager\'s name is not a second manager', () => {
+    const ctx = ctxOf(page(1, [line(['Lead managers', 40])]));
+    have(ctx, 'issue.brlms', ['Alpha Merchant Banker Services Private Limited', 'Alpha Private Limited', 'Limited)']);
+    fillGaps(ctx);
+    expect(got(ctx)['issue.brlms']).toEqual(['Alpha Merchant Banker Services Private Limited']);
+    const two = ctxOf(page(1, [line(['Lead managers', 40])]));
+    have(two, 'issue.brlms', ['Alpha Capital Limited', 'Beta Capital Limited']);
+    fillGaps(two);
+    expect(got(two)['issue.brlms']).toEqual(['Alpha Capital Limited', 'Beta Capital Limited']);
+  });
+});

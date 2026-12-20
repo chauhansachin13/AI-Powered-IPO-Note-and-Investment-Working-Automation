@@ -53,7 +53,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.cash', stmt: 'BS', spec: { any: ['cash and bank balances', 'cash and cash equivalents'], not: ['beginning', 'end of', 'increase', 'decrease'] } },
   { key: 'fin.otherBankBalances', stmt: 'BS', spec: { any: ['other bank balances', 'bank balances other than cash and cash equivalents'] } },
   { key: 'fin.currentAssets', stmt: 'BS', spec: { any: ['total current assets'] } },
-  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'], not: ['current'] } },
+  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'], not: ['current', 'fixed', 'tangible', 'intangible'] } },
   // Indian GAAP balance sheets (SME issuers): "Share Capital" and "Reserves and Surplus"
   { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital', 'share capital'], not: ['preference', 'application', 'suspense'], minScore: 0.8 } },
   { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity', 'reserves and surplus'], minScore: 0.78 } },
@@ -122,6 +122,8 @@ export const STATEMENT_RULES: RowRule[] = [
       spec: { any: [`cash flow from ${a} activities`, `cash flows from ${a} activities`], not: ['before', 'after', 'change', 'adjust'] },
     }),
   ),
+  // "NET CASH GENERATED FROM OPERATION", under the line before the tax paid
+  { key: 'fin.cfo', stmt: 'CF', fallback: true, figuresOnly: true, spec: { any: ['net cash generated from operations', 'net cash generated from operation', 'net cash from operations'], not: ['before', 'change', 'adjust'], minScore: 0.8 } },
   // NBFC cash flows occasionally label the operating total "Cash generated from/(used in) operations (A)";
   // rawTest requires "(A)" so the pre-tax subtotal line of the same wording is never taken.
   {
@@ -407,7 +409,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       if (rule.fallback && emitted.has(`${rule.key}@${pk}`)) continue;
       // a dash for the year's profit is a line that does not apply (discontinued operations), never a
       // profit of nil; no later table is read in its place
-      if (rule.key === 'fin.pat' && hits.every((h) => h.row.values[h.ci]!.parsed.isDash)) continue;
+      if ((rule.key === 'fin.pat' || rule.key === 'fin.pbt') && hits.every((h) => h.row.values[h.ci]!.parsed.isDash)) continue;
       const scale: MoneyScale | null = rule.perShare ? null : hits[0].st.table.scale;
       if (!rule.perShare && !scale) continue;
       let total = 0;

@@ -256,6 +256,20 @@ describe('statements and dates printed with small faults', () => {
     expect(got('fin.cfo')).toEqual(three(610e6, 511e6, 470e6));
   });
 
+  it('gives a heading that only comes near the next column to the one it stands over', () => {
+    const got = read(
+      line(756, [60, 'Restated statement of assets and liabilities']),
+      line(744, [338, 'As at July']),
+      line(738, [420, 'As at March 31,']),
+      line(732, [370, '31']),
+      line(720, [360, '2025'], [406, '2025'], [452, '2024'], [498, '2023']),
+      ...([['Total fixed assets (a)', '310.00', '300.00', '200.00', '100.00'], ['Total current assets', '7,263.92', '6,703.07', '4,956.41', '3,619.88'], ['Total assets', '7,573.92', '7,003.07', '5,156.41', '3,719.88']] as const).map(([l, ...f], i) =>
+        line(690 - 12 * i, [103, l], fig(371, f[0]), fig(426, f[1]), fig(471, f[2]), fig(514, f[3])),
+      ),
+    );
+    expect(got('fin.totalAssets')).toEqual([['4M2025-07', 7573.92e6], ['FY2025', 7003.07e6], ['FY2024', 5156.41e6], ['FY2023', 3719.88e6]]);
+  });
+
   it('takes the operating cash flow after tax where the line before it has the same name', () => {
     const got = read(
       line(760, [180, 'Restated statement of cash flows']),

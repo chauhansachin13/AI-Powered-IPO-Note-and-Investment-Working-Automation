@@ -5,7 +5,7 @@
 import type { Candidate, Line, ParsedDocument, ParsedPage, TableValue } from '../types';
 import { checkWeekdayDate, parseDate } from '../util/dates';
 import { cleanProse, splitSentences, titleCase } from '../util/text';
-import { MoneyScale, parseNumber } from '../util/numbers';
+import { MoneyScale, parseNumber, scalesNamed } from '../util/numbers';
 import { periodFromHeader } from '../catalog/periods';
 import {
   add,
@@ -87,7 +87,11 @@ function addHit(ctx: ExtractContext, key: string, value: any, h: TextHit, conf =
 export function documentScale(ctx: ExtractContext): MoneyScale {
   const h = firstFlat(ctx.parsed, /(?:all figures|financial information)[^.]{0,200}?(?:in|are presented in)\s+(?:₹|rupees|INR)?\s*(million|crore|lakh)/i, { from: 1, to: 40 });
   if (h) return h.match[1].toLowerCase() === 'crore' ? 'CRORE' : h.match[1].toLowerCase() === 'lakh' ? 'LAKH' : 'MILLION';
-  return 'MILLION';
+  // else the unit the headings of its tables name most: "(₹ in lakhs)"
+  const named = new Map<MoneyScale, number>();
+  for (const p of ctx.parsed.pages) for (const l of p.lines) if (l.text.length < 90) for (const s of scalesNamed(l.text)) named.set(s, (named.get(s) ?? 0) + 1);
+  const [first, second] = [...named.entries()].sort((a, b) => b[1] - a[1]);
+  return first && first[1] >= 5 && first[1] >= 4 * (second?.[1] ?? 0) ? first[0] : 'MILLION';
 }
 
 // ---------------------------------------------------------------------------
@@ -633,6 +637,10 @@ function cover(ctx: ExtractContext) {
     const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
     const hit = fvHits.find((x) => x.match[1] === best)!;
     addHit(ctx, 'issue.faceValue', +best, hit, 0.98, { notes: [`Stated ${counts.get(best)} times on the cover pages`] });
+  } else {
+    // a cover that leaves it out: "The face value of each Equity Share is ₹ 10/-", one value all through the document
+    const said = searchFlat(P, /FACE VALUE OF (?:THE |EACH |OUR )?EQUITY SHARES? (?:IS|ARE|BEING) (?:₹|RS\.?|INR)\s?(\d+(?:\.\d+)?)/i, { from: 1, to: P.pages.length });
+    if (said.length && said.every((x) => x.match[1] === said[0].match[1])) addHit(ctx, 'issue.faceValue', +said[0].match[1], said[0], 0.9, { notes: [`Stated ${said.length} time${said.length > 1 ? 's' : ''} in the document, not on its cover pages`] });
   }
 
   // allocation percentages: "not more than 50% ... QIBs, not less than 15% ... NIIs, not less than
@@ -657,7 +665,7 @@ function cover(ctx: ExtractContext) {
     else {
       // an SME issue goes to the SME platform of one exchange
       const nse = firstFlat(P, /listed on (?:the )?(?:NSE EMERGE|(?:SME|EMERGE)(?: \(?SME\)?)? Platform of (?:the )?(?:NSE|National Stock Exchange))/i, COVER);
-      const bse = firstFlat(P, /listed on (?:the )?(?:BSE SME|SME Platform of (?:the )?BSE)/i, COVER);
+      const bse = firstFlat(P, /listed on (?:the )?(?:BSE SME|SME Platform (?:of )?(?:the )?BSE)/i, COVER);
       if (nse && !bse) addHit(ctx, 'issue.exchanges', ['NSE'], nse, 0.93);
       else if (bse && !nse) addHit(ctx, 'issue.exchanges', ['BSE'], bse, 0.93);
     }
@@ -1963,7 +1971,7 @@ function basisForOfferPrice(ctx: ExtractContext) {
         // or "Highest 45.93 A Limited 2" (the peer's name and face value after the figure)
         const pm = /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)(?:\s*[-–—:]\s*[A-Za-z][A-Za-z &]*)?\*?(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)(?:\s+(?:[-–—]|[A-Z][A-Za-z.&()' ]+\b(?:Limited|Ltd\.?))(?:\s+(?:[-–—]|\d+(?:\.\d+)?))?)?$/i.exec(t)
           // a peer's name may stand before a figure that is alone, or a multiple ("48.4x 13.8x"): not before a face value
-          ?? /^(Highest|Lowest|Average)\s+(?:[A-Z][A-Za-z.&()' ]+\s(?=\S+$|[\d.]+x\s))?(\d+(?:\.\d+)?)x?(?:\s+\d+(?:\.\d+)?x?)?$/i.exec(t)
+          ?? /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)\s+(?:[A-Z][A-Za-z.&()' ]+\s(?=\S+$|[\d.]+x\s))?(\d+(?:\.\d+)?)x?(?:\s+\d+(?:\.\d+)?x?)?$/i.exec(t)
           ?? /^(?:Industry\s+)?(Highest|Lowest|Average|Composite)(?:\s*[-–—:]\s*[A-Za-z][A-Za-z &]*)?\*?(?:\s*\([^)]*\))?\s+(-?\d+(?:\.\d+)?)(?:\s+[A-Z][A-Za-z0-9 .,'&()-]+(?:\s+\d{1,2})?)?$/i.exec(t);
         // a table that prints the company and its face value before the figure: the figure is the one
         // under the P/E column heading, taken from a row of column headings only (two cells or more,
