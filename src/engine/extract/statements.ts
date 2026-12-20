@@ -31,6 +31,11 @@ interface RowRule {
    * the lines under it are the figure.
    */
   figuresOnly?: boolean;
+  /**
+   * The caption says "loss" alone. The figure is read only where it is printed as a negative one: a
+   * loss printed without brackets has no sign to go by.
+   */
+  lossOnly?: boolean;
   /** Optional check against the raw (un-normalised) label, e.g. to require a trailing "(A)" marker. */
   rawTest?: RegExp;
 }
@@ -48,7 +53,7 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.cash', stmt: 'BS', spec: { any: ['cash and bank balances', 'cash and cash equivalents'], not: ['beginning', 'end of', 'increase', 'decrease'] } },
   { key: 'fin.otherBankBalances', stmt: 'BS', spec: { any: ['other bank balances', 'bank balances other than cash and cash equivalents'] } },
   { key: 'fin.currentAssets', stmt: 'BS', spec: { any: ['total current assets'] } },
-  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'], not: ['current'] } },
+  { key: 'fin.totalAssets', stmt: 'BS', spec: { any: ['total assets'], not: ['current', 'fixed', 'tangible', 'intangible'] } },
   // Indian GAAP balance sheets (SME issuers): "Share Capital" and "Reserves and Surplus"
   { key: 'fin.shareCapital', stmt: 'BS', spec: { any: ['equity share capital', 'share capital'], not: ['preference', 'application', 'suspense'], minScore: 0.8 } },
   { key: 'fin.otherEquity', stmt: 'BS', spec: { any: ['other equity', 'reserves and surplus'], minScore: 0.78 } },
@@ -95,13 +100,16 @@ export const STATEMENT_RULES: RowRule[] = [
   { key: 'fin.totalExpenses', stmt: 'PL', spec: { any: ['total expenses'] } },
   { key: 'fin.pbtPreExceptional', stmt: 'PL', spec: { any: ['profit before exceptional items and tax', 'profit loss before exceptional and extraordinary items and tax'], minScore: 0.8 } },
   { key: 'fin.exceptionalItems', stmt: 'PL', spec: { any: ['exceptional items'], not: ['before', 'after'] } },
-  { key: 'fin.pbt', stmt: 'PL', spec: { any: ['restated profit before tax', 'profit before tax', 'profit loss before tax'], not: ['exceptional', 'extraordinary', 'net profit before tax'] } },
-  { key: 'fin.pbt', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['net profit before tax'], not: ['exceptional', 'extraordinary'] } },
+  { key: 'fin.pbt', stmt: 'PL', spec: { any: ['restated profit before tax', 'profit before tax', 'profit loss before tax'], not: ['exceptional', 'extraordinary', 'net profit before tax', 'discontinued', 'discontinuing'] } },
   { key: 'fin.pat', stmt: 'PL', spec: { any: ['restated profit net of tax', 'profit after tax', 'restated profit for the year', 'profit for the year', 'profit loss for the year'], not: ['comprehensive', 'before', 'attributable to non', 'minority', 'non controlling', 'non-controlling', 'margin'], minScore: 0.8 } },
+  { key: 'fin.pbt', stmt: 'PL', fallback: true, figuresOnly: true, spec: { any: ['net profit before tax'], not: ['exceptional', 'extraordinary'] } },
+  // an issuer with losses in every period prints "Restated loss before tax", "Restated loss for the period/year"
+  { key: 'fin.pbt', stmt: 'PL', fallback: true, lossOnly: true, spec: { any: ['restated loss before tax', 'loss before tax'], not: ['exceptional', 'extraordinary', 'discontinued', 'profit'] } },
+  { key: 'fin.pat', stmt: 'PL', fallback: true, lossOnly: true, spec: { any: ['restated loss for the period year', 'restated loss for the year', 'loss for the period year', 'loss for the year', 'loss after tax'], not: ['comprehensive', 'before', 'attributable', 'margin', 'discontinued', 'profit'], minScore: 0.8 } },
   { key: 'fin.epsBasic', stmt: 'PL', perShare: true, spec: { any: ['basic earnings per share', 'basic eps'], minScore: 0.72 } },
   { key: 'fin.epsDiluted', stmt: 'PL', perShare: true, spec: { any: ['diluted earnings per share', 'diluted eps'], minScore: 0.72 } },
   // cash flow
-  { key: 'fin.cfo', stmt: 'CF', spec: { any: ['net cash from operating activities', 'net cash generated from operating activities', 'net cash flow from operating activities', 'net cash used in operating activities'], minScore: 0.8 } },
+  { key: 'fin.cfo', stmt: 'CF', spec: { any: ['net cash from operating activities', 'net cash generated from operating activities', 'net cash flow from operating activities', 'net cash used in operating activities', 'net cash utilised generated in operating activities', 'net cash used in provided by operating activities'], minScore: 0.8 } },
   { key: 'fin.cfi', stmt: 'CF', spec: { any: ['net cash from used in investing activities', 'net cash used in investing activities', 'net cash from investing activities', 'net cash used in investment activities'], minScore: 0.8 } },
   { key: 'fin.cff', stmt: 'CF', spec: { any: ['net cash from used in financing activities', 'net cash from financing activities', 'net cash used in financing activities'], minScore: 0.8 } },
   // the block's total printed without "Net": "Cash Flow From Investing Activities (B)"
@@ -114,6 +122,8 @@ export const STATEMENT_RULES: RowRule[] = [
       spec: { any: [`cash flow from ${a} activities`, `cash flows from ${a} activities`], not: ['before', 'after', 'change', 'adjust'] },
     }),
   ),
+  // "NET CASH GENERATED FROM OPERATION", under the line before the tax paid
+  { key: 'fin.cfo', stmt: 'CF', fallback: true, figuresOnly: true, spec: { any: ['net cash generated from operations', 'net cash generated from operation', 'net cash from operations'], not: ['before', 'change', 'adjust'], minScore: 0.8 } },
   // NBFC cash flows occasionally label the operating total "Cash generated from/(used in) operations (A)";
   // rawTest requires "(A)" so the pre-tax subtotal line of the same wording is never taken.
   {
@@ -133,7 +143,8 @@ export const STATEMENT_RULES: RowRule[] = [
 ];
 
 function classifyText(s: string): Statement | null {
-  if (/assets and liabilities|balance sheet|financial position/.test(s)) return 'BS';
+  // a title misspelt in print ("ASSETS AND LIABILITES") names the statement all the same
+  if (/assets and liabilit|balance sheet|financial position/.test(s)) return 'BS';
   if (/profit and loss|profit or loss|income statement/.test(s)) return 'PL';
   if (/cash flow/.test(s)) return 'CF';
   if (/key performance indicators|kpis/.test(s)) return 'KPI';
@@ -216,12 +227,25 @@ export interface StatementTable {
 }
 
 /** Read and classify all statement tables in a page range (statement type carries across pages). */
+/**
+ * Whose accounts a statement's title says it is: "Restated standalone statement of ..." (the company
+ * alone) or "Restated consolidated statement of ..." (the company with its subsidiaries).
+ */
+function basisNamed(titles: string[]): 'own' | 'group' | null {
+  const t = titles.filter((x) => /\b(?:statements?\s+of|balance\s+sheet|financial\s+(?:statements?|information)|cash\s+flows?)\b/i.test(x) && x.length < 140).join(' ');
+  const [own, group] = [/\bstandalone\b/i.test(t), /\bconsolidated\b/i.test(t)];
+  return own === group ? null : own ? 'own' : 'group';
+}
+
 export function readStatementTables(pages: ParsedPage[], defaultScale: MoneyScale | null): StatementTable[] {
   const out: StatementTable[] = [];
   let cur: Statement | null = null;
+  let basis: 'own' | 'group' | null = null;
+  const ofCompanyAlone = new Set<StatementTable>();
   let lastScale: MoneyScale | null = defaultScale;
   for (const page of pages) {
     const tables = readTables(page);
+    basis = basisNamed(page.lines.slice(0, 10).map((l) => l.text)) ?? basis;
     for (const t of tables) {
       // a caption that is just the previous data row is not a caption
       const stmt = classifyTable(t, cur);
@@ -238,10 +262,25 @@ export function readStatementTables(pages: ParsedPage[], defaultScale: MoneyScal
           if (other) t.doubts = mergeDoubts(t.doubts, [doubt('scale-vs-heading', `The amount was converted as ₹ ${t.scale.toLowerCase()}, the unit of an earlier table, but page ${page.pageNo} says ${other.toLowerCase()}`)]);
         }
       } else lastScale = t.scale;
-      out.push({ stmt: cur ?? stmt, table: t, page });
+      const st: StatementTable = { stmt: cur ?? stmt, table: t, page };
+      basis = basisNamed([...(t.context ?? []), t.caption, t.headerText]) ?? basis;
+      if (basis === 'own') ofCompanyAlone.add(st);
+      out.push(st);
     }
   }
-  return out;
+  // an offer document that prints both sets of statements: the issuer is appraised on the group's, and
+  // the company's own are never mixed with them
+  const both = new Set(out.filter((x) => !ofCompanyAlone.has(x)).map((x) => x.stmt));
+  return out.filter((x) => {
+    if (!ofCompanyAlone.has(x) || !both.has(x.stmt)) return true;
+    // the group's may go back fewer years (a subsidiary bought lately): the earlier ones stand in the
+    // company's own statements alone, and are read from there with a doubt for a person to settle
+    const given = new Set(out.filter((y) => y.stmt === x.stmt && !ofCompanyAlone.has(y)).flatMap((y) => y.table.columns.map((c) => c.period?.key)));
+    for (const c of x.table.columns) if (c.period && given.has(c.period.key)) c.period = null;
+    if (!x.table.columns.some((c) => c.period)) return false;
+    x.table.doubts = mergeDoubts(x.table.doubts, [doubt('column-vs-period', `It is from the company's own (standalone) statements on page ${x.page.pageNo}: the consolidated ones do not go back to this period`)]);
+    return true;
+  });
 }
 
 /** What the table, and the column a figure is read from, give to doubt it (see Table.doubts). */
@@ -316,7 +355,11 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   const values = new Map<string, { value: number; precision: number; hit: Hit }>();
   for (const rule of STATEMENT_RULES) {
     const score = (r: TRow): number => {
-      const s = Math.max(matchLabel(r.label, rule.spec), rule.stmt === 'BS' ? matchLabel(withoutSubHeading(r.label), rule.spec) : 0);
+      // "oprating", "opertaing": a misspelling of the one word every cash flow rule turns on
+      const label = rule.stmt === 'CF' ? r.label.replace(/\b(?:oprating|opertaing|operatng|opearting|operting)\b/gi, 'operating').replace(/\bactivit(?:es|eis|is)\b/gi, 'activities').replace(/\bcashflow/gi, 'cash flow') : r.label;
+      // the share of an associate's or a joint venture's result is one line of the statement, never its result
+      if (rule.key === 'fin.pat' && /^\W*share\s+of\b|\b(?:associates?|joint ventures?)\b/i.test(label)) return 0;
+      const s = Math.max(matchLabel(label, rule.spec), rule.stmt === 'BS' ? matchLabel(withoutSubHeading(r.label), rule.spec) : 0);
       if (s > 0 || !rule.perShare) return s;
       return epsRowScore(r, rule.key === 'fin.epsDiluted' ? 'diluted' : 'basic');
     };
@@ -326,8 +369,16 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
       if (st.stmt !== rule.stmt) continue;
       const t = st.table;
       let matches = t.rows.filter((r) => score(r) > 0 && (!rule.rawTest || rule.rawTest.test(r.label)));
+      // earnings per share before and after a bonus issue, each under its own heading: those after it, which the
+      // price is compared with
+      if (rule.perShare && t.rows.some((r) => /\bpost[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`))) matches = matches.filter((r) => !/\bpre[\s-]*bonus\b/i.test(`${r.group ?? ''} ${r.label}`));
       if (rule.section) matches = matches.filter((r) => sections.get(`${st.page.pageNo}:${r.y.toFixed(1)}`) === rule.section);
       if (rule.figuresOnly) matches = matches.filter((r) => hasFigures(t, r));
+      // "Cash flow from operating activities" before the tax paid, and "... [A]" after it: the lettered line is the total
+      if (rule.key === 'fin.cfo') {
+        const lettered = matches.filter((r) => /[([]\s*A\s*[)\]]\s*$/.test(r.label) && hasFigures(t, r));
+        if (lettered.length) matches = lettered;
+      }
       // each line read, with the caption it is printed under when the caption has no figure itself
       let rows: { r: TRow; under?: string }[];
       if (matches.length) {
@@ -347,6 +398,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
         for (const { r, under } of rows) {
           const c = r.values[ci];
           if (!c || c.parsed.value === null) continue;
+          if (rule.lossOnly && c.parsed.value > 0) continue;
           if (list.some((h) => h.row === r)) continue;
           list.push({ st, row: r, ci, under });
         }
@@ -355,6 +407,9 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
     }
     for (const [pk, hits] of byPeriod) {
       if (rule.fallback && emitted.has(`${rule.key}@${pk}`)) continue;
+      // a dash for the year's profit is a line that does not apply (discontinued operations), never a
+      // profit of nil; no later table is read in its place
+      if ((rule.key === 'fin.pat' || rule.key === 'fin.pbt' || rule.perShare) && hits.every((h) => h.row.values[h.ci]!.parsed.isDash)) continue;
       const scale: MoneyScale | null = rule.perShare ? null : hits[0].st.table.scale;
       if (!rule.perShare && !scale) continue;
       let total = 0;
@@ -381,7 +436,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
         period: pk,
         raw: hits.map((h) => h.row.values[h.ci]!.text).join(' + '),
         page: hits[0].st.page,
-        excerpt: `${under ? `${under}: ` : ''}${hits.map((h) => rowExcerpt(h.st.table, h.row, h.ci)).join(' + ')}${scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
+        excerpt: `${under ? `${under}: ` : ''}${hits.map((h) => `${rowExcerpt(h.st.table, h.row, h.ci)}${h.st.page === hits[0].st.page ? '' : ` (page ${h.st.page.pageNo})`}`).join(' + ')}${scale ? ` (₹ ${scale.toLowerCase()})` : ''}`,
         bbox,
         locator: `${locatorPrefix}${t0.caption && /statement|summary|balance|profit|cash/i.test(t0.caption) ? `: ${t0.caption}` : ''}`.slice(0, 160),
         confidence: confidenceForPage(hits[0].st.page, derived || under ? confidence - 0.02 : confidence),
@@ -403,6 +458,7 @@ export function extractStatementRows(ctx: ExtractContext, tables: StatementTable
   n += sectionTotals(ctx, tables, sections, locatorPrefix, confidence, emitted);
   n += grandTotals(ctx, tables, sections, values, locatorPrefix, confidence, emitted);
   n += equityFromParts(ctx, values, locatorPrefix, confidence, emitted);
+  n += assetsFromOtherSide(ctx, values, locatorPrefix, confidence, emitted);
   n += nbfcDivision3(ctx, tables, locatorPrefix, confidence, emitted);
   return n;
 }
@@ -599,6 +655,39 @@ function grandTotals(ctx: ExtractContext, tables: StatementTable[], sections: Ma
 }
 
 /**
+ * Total assets of a balance sheet that names only the total of its other side ("Total Equity and
+ * Liabilities") and prints a bare "Total" under the assets: the two sides are equal.
+ */
+function assetsFromOtherSide(ctx: ExtractContext, values: Map<string, { value: number; precision: number; hit: Hit }>, locatorPrefix: string, confidence: number, emitted: Set<string>): number {
+  let n = 0;
+  for (const [k, total] of values) {
+    const pk = /^fin\.totalEquityAndLiabilities@(.+)$/.exec(k)?.[1];
+    if (!pk || emitted.has(`fin.totalAssets@${pk}`)) continue;
+    const { st, row, ci } = total.hit;
+    const cell = row.values[ci]!;
+    // the same figure stands under the assets as well
+    const twice = st.table.rows.some((r) => r !== row && /^total$/i.test(r.label.trim()) && r.values[ci]?.parsed.value === cell.parsed.value);
+    if (!twice) continue;
+    add(ctx, 'fin.totalAssets', total.value, {
+      period: pk,
+      raw: cell.text,
+      page: st.page,
+      excerpt: `${rowExcerpt(st.table, row, ci)}, the same as the total under the assets${st.table.scale ? ` (₹ ${st.table.scale.toLowerCase()})` : ''}`,
+      bbox: [row.x0, row.y - 2, row.x1, row.yTop],
+      locator: `${locatorPrefix}: total of the balance sheet`,
+      confidence: confidenceForPage(st.page, confidence - 0.03),
+      doubts: doubtsAt(st.table, cell),
+      method: 'table',
+      precision: total.precision,
+      notes: ['The total under the assets carries no name of its own; it equals the total of equity and liabilities on the same statement'],
+    });
+    emitted.add(`fin.totalAssets@${pk}`);
+    n++;
+  }
+  return n;
+}
+
+/**
  * Total equity where an Indian GAAP balance sheet prints no line for it: share capital plus reserves
  * and surplus, both read from the same statement for the period.
  */
@@ -631,7 +720,7 @@ function equityFromParts(ctx: ExtractContext, values: Map<string, { value: numbe
       period: pk,
       raw: `${a} + ${b}`,
       page: cap.hit.st.page,
-      excerpt: `${rowExcerpt(cap.hit.st.table, cap.hit.row, cap.hit.ci)} + ${rowExcerpt(other.hit.st.table, other.hit.row, other.hit.ci)}${unit}`,
+      excerpt: `${rowExcerpt(cap.hit.st.table, cap.hit.row, cap.hit.ci)} + ${rowExcerpt(other.hit.st.table, other.hit.row, other.hit.ci)}${other.hit.st.page === cap.hit.st.page ? '' : ` (page ${other.hit.st.page.pageNo})`}${unit}`,
       bbox: [Math.min(cap.hit.row.x0, other.hit.row.x0), Math.min(cap.hit.row.y, other.hit.row.y) - 2, Math.max(cap.hit.row.x1, other.hit.row.x1), Math.max(cap.hit.row.yTop, other.hit.row.yTop)],
       locator: `${locatorPrefix}: share capital and other equity`,
       confidence: confidenceForPage(cap.hit.st.page, confidence - 0.03),

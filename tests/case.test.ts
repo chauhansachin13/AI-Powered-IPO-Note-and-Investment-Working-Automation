@@ -237,7 +237,8 @@ describe('policy checks', () => {
   it('give the expected status for every rule in both scenarios', () => {
     for (const [id, r] of [['pre-bid', pre], ['post-listing', post]] as const) {
       const got = Object.fromEntries(r.policy.records.map((p) => [p.ruleId, p.status]));
-      expect(got, id).toEqual(gold.policy[id]);
+      // the sample policy states none of the checks that are made only where a policy has them
+      expect(got, id).toEqual({ ...gold.policy[id], R14: 'not-applicable', R15: 'not-applicable', R16: 'not-applicable', R17: 'not-applicable', R18: 'not-applicable', R19: 'not-applicable', R20: 'not-applicable', R21: 'not-applicable', R22: 'not-applicable', R23: 'not-applicable', R24: 'not-applicable' });
     }
   });
 
@@ -245,6 +246,10 @@ describe('policy checks', () => {
     const doc = pre.docs.find((d) => d.docType === 'INVESTMENT_POLICY')!;
     for (const r of pre.policy.records) {
       expect(r.policyTextVerified, r.ruleId).toBe(true);
+      if (!gold.policy['pre-bid'][r.ruleId]) {
+        expect(r.clause, r.ruleId).toBe('Not in this policy');
+        continue;
+      }
       expect(r.clauseText && norm(built.parsed[doc.docId].pages[r.clausePage! - 1].text).includes(norm(r.clauseText).slice(0, 40)), r.ruleId).toBeTruthy();
     }
   });

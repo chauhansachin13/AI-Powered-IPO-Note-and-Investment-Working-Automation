@@ -791,6 +791,12 @@ describe('the period of a column heading printed as a month and year, or a date 
   it('leaves the date of a heading over several columns, and dates in running text, as they were', () => {
     expect(column('Assumptions for the grant of April 2026', 'For the period ended June 30, 2026')).toBe('3M2026-06');
     expect(periodFromHeader('September 2026', 'Period ended')?.key).toBe('FY2026');
+    // a financial year written as a range is named by the year it ends in
+    for (const [h, k] of [['2022-23', 'FY2023'], ['FY 2021-22', 'FY2022'], ['2019-2020', 'FY2020'], ['1999-00', 'FY2000']]) expect(periodFromHeader(h)?.key, h).toBe(k);
+    expect(periodFromHeader('2022-09-30', '', { column: true })?.key).toBe('6M2022-09');
+    // a part of a financial year is never filed as the whole of it, nor under another year
+    for (const [h, k] of [['FY2022-23', 'FY2023'], ['H1 2022-23', undefined], ['H1 FY2023', undefined], ['9M FY23', '9M2022-12'], ['9M FY2022-23', '9M2022-12'], ['Q1 FY 2022-23', undefined], ['Nine months 2022-23', '9M2022-12'], ['Half year 2022-23', '6M2022-09'], ['Q3 FY23', undefined], ['H2 2022-23', undefined]] as const) expect(periodFromHeader(h)?.key, h).toBe(k);
+    expect(periodFromHeader('Six months ended September 30, 2022')?.key).toBe('6M2022-09');
   });
 
   it('files each column of a balance sheet headed by month and year under its own period', () => {

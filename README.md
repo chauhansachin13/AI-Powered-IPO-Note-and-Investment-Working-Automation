@@ -18,7 +18,7 @@ From `npm run eval` (full report: [docs/evaluation-results.md](docs/evaluation-r
 |---|---|---|
 | Fields extracted correctly (hand-checked gold set of 102 values) | 95% or more | 100% (102/102) |
 | Calculations correct (24 re-derived by hand, 44 issuer-reported figures recalculated) | 100% | 100% |
-| Values linked to a source page | 100% | 100% (328 values) |
+| Values linked to a source page | 100% | 100% (331 values) |
 | Policy checks giving the expected result (13 rules, 2 scenarios) | all | 26/26 |
 | IC note sections filled | 90% or more | 100% (18 of 18 applicable) |
 | Cross-checks passed | all | 35/35 |
@@ -26,6 +26,22 @@ From `npm run eval` (full report: [docs/evaluation-results.md](docs/evaluation-r
 | Time saved on the first draft (estimate, assumptions in the report) | 60% or more | about 88% |
 
 The case has 14 documents and 607 pages; 27 scanned pages are read by OCR. A full run with Dual-View OCR takes about 6 minutes on a laptop (0.9 s from the parse cache). Recomputing the case after a review action takes well under a second.
+
+## Results on new IPOs
+
+The reference case was used to build VeriIPO, so the fair question is how it does on a prospectus it has never read. Since 17 December 2026, 31 new prospectuses (10 Mainboard, 21 SME) were read once each. The answer keys, 1,193 values in all, were written by hand from the PDFs and committed before the engine opened the files (`tests/freshIpos/round3.ts`).
+
+| New prospectuses, in the order they were run | Values | Right on the first run | Wrong |
+|---|---|---|---|
+| 6 Mainboard | 224 | 208 (92.9%) | 0 |
+| 3 SME | 112 | 99 (88.4%) | 1 |
+| 4 Mainboard, 4 SME | 314 | 294 (93.6%) | 7 |
+| 5 SME | 196 | 192 (98.0%) | 1 |
+| 4 SME | 154 | 142 (92.2%) | 4 |
+| 5 SME | 193 | 187 (96.9%) | 2 |
+| **All** | **1,193** | **1,122 (94.0%)** | **15 (1.3%)** |
+
+The other 56 were left blank, or put to a person where the document prints two figures. One more prospectus was drawn and left out: its file lacks the fonts of its text, so no PDF program shows its words. General fixes were made between the batches, so each row is a first run of the engine as it stood then; scores after the fixes are higher and are not quoted as results on new IPOs. These runs use the prospectus alone. The table further down gives earlier rounds, with all the documents of each IPO.
 
 ## Round 3 upgrades: Dual-View Consensus OCR & Algebraic Verification
 
@@ -163,7 +179,9 @@ These come from the idea pitch, and the code keeps them:
 | 1. Read every document | Each file is registered with an ID, SHA-256 checksum, version, owner, confidentiality level and hierarchy rank. Text and tables are read page by page; scanned pages (the policy extract, newspaper ads) go through OCR. Hindi and other regional editions are read with English OCR (the papers in these cases print the advertisement itself in English), Kannada editions with Kannada and English. Each page is read a second time in another layout mode, and a value from a figure the two readings give differently is shown with both, for a person to check on the page image (in the browser this second reading is a choice on New case). Market data is taken from snapshots with the time retrieved and the "data as of" time; a snapshot is used only after a reviewer approves it. |
 | 2. Find facts with proof | 350 fields (issuer, rating, issue, capital, financials for three years and the stub period, KPIs, valuation, anchor book, risks, policy thresholds, exposure). Each value keeps its unit, period, source page, highlighted line and confidence. |
 | 3. Catch conflicts and gaps | Values from different sources are compared at the precision each source prints. Readings published after the appraisal date, or from unapproved snapshots, are set aside, and the reason is kept. Exception types: missing field, conflict, stale or post-dated data, unsupported calculation, low confidence, OCR reading set aside, source not approved, policy breach, policy uncertain. |
-| 4. Calculate and check the policy | 141 calculations (growth, margins, returns, leverage, working capital, valuation against peers, anchor book, the bank's proposed investment and limits). Each one shows its formula, inputs, period and sources. Issuer-reported KPIs are recalculated and compared. 13 policy rules: the 7 from the pitch plus issuer, annual, direct and aggregate capital market exposure (CME), IPO book and data-age limits. Each rule reads its threshold and clause from the ingested policy and gives pass, fail, conditional or manual review. A mandatory check in manual review withholds the overall conclusion. |
+| 4. Calculate and check the policy | 141 calculations (growth, margins, returns, leverage, working capital, valuation against peers, anchor book, the bank's proposed investment and limits). Each one shows its formula, inputs, period and sources. Issuer-reported KPIs are recalculated and compared. 24 policy rules: the 7 from the pitch, plus issuer, annual, direct and aggregate capital market exposure (CME), IPO book and data-age limits, plus further limits a policy may state. Each rule reads its threshold and clause from the ingested policy and gives pass, fail, conditional or manual review. A mandatory check in manual review withholds the overall conclusion. |
+| Red flags | 17 fixed checks for what most often stops a committee: criminal cases and SEBI action (from the litigation table), notices and penalties of regulators, claims against the issuer's materiality threshold, pledged promoter shares, negative cash from operations, losses, profit that does not turn into cash, receivables, debt, contingent liabilities, remarks of the auditor, loan defaults, delays in dues, few customers, offer for sale and price against peers. Each names its rule, what was found and the page. A check ends as raised, clear or not checked: where the document is silent it is "not checked", never "clear". The levels are VeriIPO's own, not the policy's. No model is used. |
+| The IPO in brief | The whole IPO in about seven plain sentences, each with its pages: who the company is, the offer, what the money is for, the latest year, the price against peers, the promoters' holding and the red flags. It opens the Overview and the IC note, and gives no view on whether to invest. |
 | 5. Write the IPO Working and IC note | The IPO Working (xlsx) has these sheets: Cover, Parameters, Inputs, Financials, Calculations (live formulas), Policy, Exceptions, Sources, Tables and Audit. Change a parameter, such as the amount or the bid price, and Excel recalculates. The IC note (docx and pdf) follows the Mainboard or SME template. Every line is labelled as an extracted fact, a system calculation, drafted narrative, an analyst input or a policy check, and carries its source key and page. The exception report is a CSV. The audit export is JSON with a hash chain. |
 | 6. Review, approve and audit | Demo users for five roles: analyst (maker), reviewer (checker), IC approver, internal audit (read only) and business viewer (masked). Actions include correcting a value, selecting between sources, entering a missing value with its source, accepting or reopening an exception, approving a snapshot, and editing narrative. Sections are approved and the note is submitted, approved or returned. Every action is an event with a reason. The case is recomputed from the events, so any earlier version can be viewed read-only, and any two versions compared on the Audit screen: the values and calculations that differ, with who changed them and why (or the case-wide actions, such as an approved snapshot or a changed parameter, when no action names the value), the note sections whose approval differs, and the policy outcome in each. The comparison can be written into the audit export, masked for the reader's role like the rest of it. Each event stores the hash of the event before it and its own hash when it is recorded; the audit trail and the audit export check those stored hashes, so an event changed or removed later is reported with its number. A case whose log fails that check shows a warning on every screen, takes no further review actions and exports only its audit files. When the published reference case is rebuilt, actions a browser recorded on the old copy no longer fit its log: they are set aside with a note (not reported as an edit) until someone clears them. The viewer sees confidential policy and restricted exposure data as masked, on screen and in the exports. Text a person writes (narrative, recommendation, a reason in the audit trail) is masked at the level of what it is about. |
 
@@ -188,13 +206,13 @@ The pitch promised an AI layer: a language model with page search, whose answers
 Use a PC browser: VeriIPO is laid out for a screen at least 1280 pixels wide, with the review steps numbered in the side menu in the order the work is done.
 
 1. Open the live demo and choose **Tonbo Imaging India Limited (reference case)**.
-2. **Overview:** coverage, traceability, the indicative policy outcome (R6, the industry limit, is breached by the proposed ₹20 crore), and the open items.
+2. **Overview:** the IPO in brief, its red flags, coverage, traceability, the indicative policy outcome (R6, the industry limit, is breached by the proposed ₹20 crore), and the open items.
 3. **Extracted fields:** open any value to see its page. The viewer highlights the line. The buttons above the table show what needs a look (conflicts, missing and low-confidence values). Try *Offer size at floor price*: the Hindi ad's OCR read ₹8,084.83 million where the ad prints ₹8,094.83 million, and that reading is set aside as a misread.
-4. **Calculations** and **Policy checks:** formulas, inputs, clause text and the limit bars.
+4. **Calculations**, **Red flags** and **Policy checks:** formulas, inputs, the flags with the page of each, clause text and the limit bars.
 5. Open *Change parameters*, pick the prepared scenario **Post-listing review (4 Dec 2026)** and record the change. The approved market snapshots now apply. Two real conflicts between public sources appear (anchor mutual fund share, overall subscription), and the conclusion is withheld until they are resolved.
 6. Switch user at the top right. As the analyst, confirm the business group (a low-confidence value) with a reason, write the recommendation and submit the note. As the reviewer, accept the open critical policy breach with a rationale (the analyst cannot) and approve the sections. After step 5 that breach is R13, the age of the exposure data; in the pre-bid scenario it is R6, the industry limit. As the approver, approve the note. Then change the proposed amount as the analyst and watch the note and its sections go back to draft.
 7. **IC note** and **Audit trail:** export the xlsx, docx, pdf, exception report and audit files. The audit trail checks each event against the hash stored when it was recorded, and "View case" shows any earlier version. *Compare versions* puts two versions side by side (after step 6, compare the version before the parameter change with the latest), and its export button writes the comparison into the audit export. Switch to the business viewer to see the masked note and audit trail.
-8. **Ask the documents** (on the two VeriIPO sites on Azure no key is needed; elsewhere press *Set up* and add your own Anthropic API key, or a gateway address): try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field such as *Outstanding litigation summary* and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
+8. **Ask the documents** (on the two VeriIPO sites on Azure no key is needed; elsewhere press *Set up* and add your own Anthropic API key, or a gateway address): try *What are the price band, the lot size and the employee discount?* Open a quoted passage to see it outlined on the page. On **Extracted fields**, open a missing field and press *Find with AI*. In the **IC note**, *Edit narrative* on a section offers *Draft with AI*.
 9. **New case:** drag your own files onto the page, a folder of them, or the zip files as NSE publishes them (or use *Choose files* / *Choose a folder*), or press "Use the reference case files", and the whole pipeline (with OCR) runs in the browser. Each file's type and class are guessed from its name and first page; a scanned first page is read by OCR as soon as the file is added, so the table shows them before anything is ingested. *Add the sample policy and exposure files* adds the synthetic bank files when the bank's own are not at hand. A checklist beside the drop area shows which kinds of document have been added. All 14 files of the reference case take about 5 to 8 minutes, most of it OCR, and longer with *Read scanned pages twice* ticked. The steps for an IPO handed over at the finale, with times and what to do when something fails, are in [docs/LIVE_TEST_RUNBOOK.md](docs/LIVE_TEST_RUNBOOK.md).
 
 ## Data used
@@ -211,7 +229,7 @@ Node.js 20.19 or later (22 or 24 recommended).
 ```bash
 npm install
 npm run dev          # web app on http://localhost:5173
-npm test             # 1072 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
+npm test             # 1128 tests: units, the full reference case, the OCR and plausibility checks, the leak check and the language model layer (the first run parses and OCRs the reference case, about 5 minutes; later runs take seconds)
 npm run eval         # evaluation report against the targets; add -- --cold to time a full parse with OCR
 npm run holdout -- --case crystal --case eaaa --case maxwell --case foodlink --case mahacoal --case watrana   # score the six other IPOs against their hand-checked values
 npm run holdout -- --case matangi --case swara --case ajpack   # round E: three IPOs run once as new data, then fixed
@@ -241,14 +259,15 @@ src/engine/
   calc/        141 deterministic calculations with guards
   policy/      rule set (configuration) evaluated against thresholds read from the policy text
   exceptions/  exception report
-  narrative/   narrative drafted only from resolved, cited facts
+  redflags/    the Red Flag Detector: fixed checks on the values and sentences read
+  narrative/   narrative drafted only from resolved, cited facts, and the IPO in brief
   note/        IC note builder from the Mainboard / SME templates, section approval state
   review/      event log, replay, roles, maker-checker, approval staleness
   security/    confidentiality levels, role clearance, masking
   output/      IPO Working (exceljs), IC note (docx, pdfmake), exception report, audit export with hash chain
   ai/          optional language model layer: public page file, BM25 page search, Claude calls through the
                Anthropic SDK, checks on quotes, figures, scales and dates
-src/app/       React workspace: case list, new case, the 9 case screens, page viewer with highlights, pure-React markdown renderer (`ai/markdown.ts`, `RichText.tsx`)
+src/app/       React workspace: case list, new case, the 11 case screens, page viewer with highlights, pure-React markdown renderer (`ai/markdown.ts`, `RichText.tsx`)
 src/cli/       Node runner, a new case from a folder in one step, evaluation, holdout scoring, live model check, case builder
 api/           small function for the optional cloud OCR on the Azure copy: it passes a scanned page of a PUBLIC
                document to Azure AI Document Intelligence and returns the words with their boxes
@@ -269,7 +288,7 @@ Changes from the idea pitch:
 - Hindi editions are read with English OCR data, because Hindi dailies print the advertisement in English as a rule and Hindi data lost the digit after the rupee sign (section 11 of the evaluation). Text in Devanagari is not read; an advertisement printed in Hindi would not be.
 - OCR data is bundled for English, Hindi and Kannada only. An advertisement printed in another regional script (Marathi, Gujarati, Tamil and so on) would not be read; the regional editions in these cases print it in English, so they are read.
 - The abridged prospectus is registered but gives no values; its figures repeat the RHP.
-- The outstanding litigation summary is not extracted (left as a missing non-critical field; *Find with AI* can look for it).
+- The red flag checks read what the offer document says, in the wordings seen so far; a matter told in other words is missed and shows as not checked. The sentence reader was right on 65 labelled sentences (`tests/redFlagBench`; 21 of the 22 kept apart were right on the first run) and the two litigation checks gave 37 of 42 right on 21 real tables read by eye, with 5 left as not checked because the headings run together, and none wrong. On documents it has not seen it will do less well.
 - Users and roles are demo users without sign-in. A bank deployment would use the bank's identity provider and a server-side event store.
 - The language model features were tested against a local stand-in for the API (in the tests and in the browser), in live runs of the same 18 requests on the reference case, at effort medium and at effort max, which all passed after the fix the first run led to, and in 53 requests on round E's three IPOs at effort max, of which 45 passed and none let a wrong value through; scored again with the checks as changed by round E's fixes, 48 of those replies pass, and of the five that still failed, sent again, four pass (the fifth had the right value but no citation). That is a small sample, and a model can cite differently from one run to the next. The checks catch a wrong quote, figure, scale or date; they cannot judge whether an answer is complete or a sentence is fair. They also refuse some right answers: the keyword page search can miss the page that has the value, and the check takes figures as the page text prints them, so an OCR misread on a scanned page makes a right answer unverifiable.
 - Thirteen IPOs is still a small sample. On the twelve not used to build the engine, first runs found between 23.6% and 97.2% of the hand-checked values (56.6%, 57.8% and 82.6% for the last three rounds, each run after all the earlier fixes). The gaps of all twelve were fixed in general code after their first runs, and the next IPO will have layouts of its own. Gaps show up mostly as missing values with an exception, not as wrong values (17 of 858 were wrong on the first runs). The hand-checked values were written from the pages by one reader and have not been checked by a second.

@@ -51,7 +51,7 @@ const CHECKLIST: { type: DocType; use: string; required?: boolean }[] = [
   { type: 'INVESTMENT_POLICY', use: 'Needed for the policy checks' },
   { type: 'EXPOSURE_SUMMARY', use: 'Needed for the exposure limits' },
 ];
-const READABLE = /\.(pdf|json|xlsx)$/i;
+const READABLE = /\.(pdf|json|xlsx|pptx)$/i;
 /** the bank's own documents, which no IPO's public files hold */
 const BANK_TYPES: DocType[] = ['INVESTMENT_POLICY', 'EXPOSURE_SUMMARY'];
 let n = 0;
@@ -262,7 +262,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         const seq = events.length + 1;
         events.push({ id: `${caseId}-seed-${seq}`, seq, version: seq, ...e });
       };
-      const params = { ...DEFAULT_PARAMS, appraisalDate: date, proposedAmountInr: amount ? Math.round(Number(amount) * 1e7) : null, board };
+      const params = { ...DEFAULT_PARAMS, appraisalDate: date, proposedAmountInr: amount ? Math.round(Number(amount) * 1e7) : null, board: board === 'SME' ? ('SME' as const) : ('MAINBOARD' as const) };
       ev({ type: 'case-created', at: createdAt, actor, target: { kind: 'case', id: caseId }, reason: title || 'New IPO case', payload: { parameters: params } });
       for (const it of items) {
         upd(it.key, { state: 'registering', error: undefined });
@@ -329,6 +329,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
         }
       }
       if (!docs.length) throw new Error('None of the files could be read. The reason is shown against each file.');
+      if (!boardSet && candidates.find((c) => c.fieldKey === 'issue.board')?.value === 'SME') params.board = 'SME';
       docs.sort((a, b) => a.hierarchyRank - b.hierarchyRank);
       ev({ type: 'pipeline-run', at: new Date().toISOString(), actor: { id: 'system', name: 'VeriIPO engine', role: 'system' }, target: { kind: 'case', id: caseId }, payload: { candidates: candidates.length, documents: docs.length } });
       const data: CaseData = { caseId, title: title || 'New IPO case', createdAt, createdBy: user.id, docs, candidates, docNotes, fieldNotes, baseParams: params, events: await sealEvents([], events), pageText };
@@ -434,7 +435,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.json,.xlsx,.zip"
+                  accept=".pdf,.json,.xlsx,.pptx,.zip"
                   hidden
                   disabled={busy || adding}
                   onChange={(e) => {
@@ -463,7 +464,7 @@ export function NewCase({ user, onCreated, onCancel }: { user: User; onCreated: 
                 {loadingSample ? 'Loading...' : 'Use the reference case files'}
               </button>
             </div>
-            <div className="muted small">PDF, JSON snapshot or XLSX, a folder of them, or the zip files as the exchange publishes them (they are unpacked here, in this browser). The type of each file is guessed from its name and first page; check it in the table before you ingest. A scanned first page is looked at again once it is read, where you left the guess.</div>
+            <div className="muted small">PDF, JSON snapshot, XLSX or PPTX, a folder of them, or the zip files as the exchange publishes them (they are unpacked here, in this browser). The type of each file is guessed from its name and first page; check it in the table before you ingest. A scanned first page is looked at again once it is read, where you left the guess.</div>
             {cloudSite && (
               <label className="cloud-ocr">
                 <input type="checkbox" checked={cloudOcr} disabled={busy} onChange={(e) => setCloudOcr(e.target.checked)} />

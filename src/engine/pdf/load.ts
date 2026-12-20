@@ -2,7 +2,7 @@
 
 import type { Line, OutlineEntry, ParsedDocument, ParsedPage } from '../types';
 import { platform, OcrPage, OcrWord } from '../platform';
-import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem } from './layout';
+import { buildLines, detectPrintedPage, itemsFromPdfjs, linesToText, RawItem, rejoinSplitRows } from './layout';
 import { assignSections } from './sections';
 import { applyRupeeSecondReading, rupeeCheckRegions } from '../ocr/rupee';
 import { FIGURE_MARGIN, FIGURE_ZOOM, RUPEE_SECOND_READING_LANG } from '../ocr/settings';
@@ -159,13 +159,19 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
   const pdf = await task.promise;
   const outline = await readOutline(pdf);
   const total = Math.min(pdf.numPages, opts.maxPages ?? pdf.numPages);
-  const pages: ParsedPage[] = [];
-  const warnings: string[] = [];
+  const pages: ParsedPage[] = new Array(total);
+  // kept by page, so they read in page order whichever page is finished first
+  const pageWarnings: string[][] = [];
   // scanned pages whose text layer was made by the scanner: read by OCR / left as they were
   const scannerLayerRead: number[] = [];
   const scannerLayerKept: number[] = [];
+  // Scanned pages are read side by side where the platform has several OCR workers. Cloud OCR is
+  // asked for one page at a time, as before: the service limits how fast it may be called.
+  const lanes = opts.ocrEngine === 'cloud' && pf.cloudOcr ? 1 : Math.max(1, Math.min(total, pf.ocrLanes ?? 1));
   const blockCandidates: { pageIdx: number; pageNo: number; image: unknown; scale: number; heightPt: number }[] = [];
-  for (let i = 1; i <= total; i++) {
+  let finished = 0;
+  const readPage = async (i: number) => {
+    const warnings: string[] = (pageWarnings[i] = []);
     const page = await pdf.getPage(i);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
@@ -232,7 +238,7 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
               ocrAlt = { lines: altLines, text: linesToText(altLines) };
             }
             if (opts.shouldRunBlockRescue && blockCandidates.length < 10) {
-              blockCandidates.push({ pageIdx: pages.length, pageNo: i, image: rendered.image, scale, heightPt: vp.height });
+              blockCandidates.push({ pageIdx: i - 1, pageNo: i, image: rendered.image, scale, heightPt: vp.height });
             }
           }
         }
@@ -257,11 +263,11 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       } catch (e) {
         warnings.push(`OCR failed on page ${i}: ${(e as Error).message}`);
       }
-      opts.onProgress?.(i, total, 'ocr');
+      opts.onProgress?.(++finished, total, 'ocr');
     } else {
-      opts.onProgress?.(i, total, 'text');
+      opts.onProgress?.(++finished, total, 'text');
     }
-    pages.push({
+    pages[i - 1] = {
       pageNo: i,
       printedPage: detectPrintedPage(lines, vp.height),
       width: vp.width,
@@ -273,11 +279,20 @@ export async function parsePdf(docId: string, bytes: Uint8Array, opts: PdfParseO
       ...(source === 'ocr' && ocrEngine ? { ocrEngine } : {}),
       ...(source === 'ocr' && ocrReadings !== undefined ? { ocrReadings } : {}),
       ...(source === 'ocr' && ocrAlt ? { ocrAlt } : {}),
-    });
+    };
     page.cleanup?.();
-  }
+  };
+  let next = 1;
+  const lane = async () => {
+    while (next <= total) await readPage(next++);
+  };
+  await Promise.all(Array.from({ length: lanes }, lane));
+  const warnings = pageWarnings.flat();
+  scannerLayerRead.sort((x, y) => x - y);
+  scannerLayerKept.sort((x, y) => x - y);
   await pdf.destroy?.();
   // Conditional third-pass table-block rescue (thin-rules + PSM 6): zero cost unless triggered.
+  blockCandidates.sort((a, b) => a.pageIdx - b.pageIdx);
   if (opts.shouldRunBlockRescue && blockCandidates.length > 0 && opts.shouldRunBlockRescue(pages)) {
     for (const bc of blockCandidates) {
       const target = pages[bc.pageIdx];
@@ -452,5 +467,5 @@ export function ocrToLines(res: OcrPage, scale: number, pageHeightPt: number): L
       items.push({ str: ' ', x: sx, y, w: 0.5, h });
     });
   }
-  return buildLines(items);
+  return rejoinSplitRows(buildLines(items));
 }

@@ -20,6 +20,8 @@ export interface WbSheet {
 }
 export interface WorkbookData {
   kind: 'workbook';
+  /** read from a PowerPoint deck: each sheet is a slide */
+  slides?: boolean;
   sheets: WbSheet[];
   creator?: string | null;
   modified?: string | null;

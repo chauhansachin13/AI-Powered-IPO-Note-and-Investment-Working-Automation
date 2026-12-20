@@ -23,6 +23,7 @@ import { Ask } from './views/Ask';
 import { Fields } from './views/Fields';
 import { Calculations } from './views/Calculations';
 import { Policy } from './views/Policy';
+import { RedFlags } from './views/RedFlags';
 import { Exceptions } from './views/Exceptions';
 import { Note } from './views/Note';
 import { Audit } from './views/Audit';
@@ -62,6 +63,7 @@ const TABS: [string, string][] = [
   ['ask', 'Ask the documents'],
   ['fields', 'Extracted fields'],
   ['calculations', 'Calculations'],
+  ['redflags', 'Red flags'],
   ['policy', 'Policy checks'],
   ['exceptions', 'Exceptions'],
   ['note', 'IC note'],
@@ -75,6 +77,7 @@ const STEPS: [string, string][] = [
   ['fields', 'Extracted fields'],
   ['exceptions', 'Exceptions'],
   ['calculations', 'Calculations'],
+  ['redflags', 'Red flags'],
   ['policy', 'Policy checks'],
   ['note', 'IC note'],
 ];
@@ -160,6 +163,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
     fields: String(r.stats.conflictsOpen + r.stats.missingCritical + r.stats.missingNonCritical + r.stats.lowConfidence || '') || null,
     exceptions: String(r.stats.exceptionsOpen || '') || null,
     policy: canSee(user.role, 'CONFIDENTIAL') ? String(r.policy.records.filter((x) => x.status === 'fail' || x.status === 'manual-review').length || '') || null : null,
+    redflags: String(r.redFlags.filter((x) => x.status === 'flag').length || '') || null,
     documents: String(r.docs.filter((d) => d.docType === 'PUBLIC_SNAPSHOT' && d.approvalStatus === 'pending').length || '') || null,
     // the rows the person signed in can decide
     queue: String(reviewQueue(r, user.role).open.length || '') || null,
@@ -173,6 +177,7 @@ function CaseShell({ route, user, nav }: { route: Extract<Route, { view: 'case' 
     ask: <Ask />,
     fields: <Fields key={route.q ?? ''} initial={route.q} />,
     calculations: <Calculations key={route.q ?? ''} initial={route.q} />,
+    redflags: <RedFlags />,
     policy: <Policy key={route.q ?? ''} initial={route.q} />,
     exceptions: <Exceptions key={route.q ?? ''} initial={route.q} go={go} />,
     note: <Note />,

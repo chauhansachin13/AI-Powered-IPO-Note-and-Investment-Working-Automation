@@ -103,6 +103,8 @@ async function main() {
   let rulesN = 0;
   for (const [id, r] of [['pre-bid', pre], ['post-listing', post]] as const) {
     for (const rec of r.policy.records) {
+      // a check the answer key does not cover (made only where the policy states it) is not scored
+      if (!gold.policy[id]?.[rec.ruleId] && rec.status === 'not-applicable') continue;
       rulesN++;
       if (gold.policy[id]?.[rec.ruleId] === rec.status) rulesOk++;
     }
@@ -113,7 +115,8 @@ async function main() {
   const A = { value: num('min-value', 2), calc: num('min-calc', 2), check: num('min-check', 6), section: num('min-section', 15), exception: num('min-exception', 4), approve: num('min-approve', 3), spot: num('min-spot', 1) };
   const valuesUsed = s.withValue;
   const calcs = s.metricsOk;
-  const checks = pre.policy.records.length;
+  // a check that is not in this policy saves nobody any work
+  const checks = pre.policy.records.filter((x) => x.status !== 'not-applicable').length;
   const sections = pre.note.sections.filter((x) => x.applicable).length;
   const manual = valuesUsed * A.value + calcs * A.calc + checks * A.check + sections * A.section;
   const spotSample = Math.ceil(valuesUsed * 0.1);

@@ -75,12 +75,33 @@ export function comparePeriods(a: string, b: string): number {
 
 const MONTH_WORD = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/i;
 
+/** words for a part of a financial year */
+const PART_YEAR = /\b(?:Q[1-4]|[1-4]Q|H[12]|[12]H|[369]M)(?=$|[^A-Za-z0-9]|FY)|\b(?:first|second|third|fourth)\s+(?:quarter|half)\b|\bhalf[\s-]+year\b|\b(?:three|six|nine)\s+months\b/i;
 /** "2023-24", "FY 2023-24", "FY2024-25", "F.Y. 2025-2026", "Fiscal 25-26": a word for the financial year, the first year, the second */
 const FISCAL_RANGE = /(?:\b(fiscal|fy|financial year|f\.y\.)\s*'?)?(?<!\d)((?:19|20)\d{2}|\d{2})\s*[-–/]\s*((?:19|20)\d{2}|\d{2})(?!\d)/i;
 /** a heading for part of a year, a quarter or a half: a financial year range in it is not the period */
 const PART_OF_YEAR = /\b(?:up\s*to|upto|till|until|q[1-4]|h[12]|[1-9]\s*m|quarter|half|months?|period)\b/i;
 /** the last day of a month, for a date whose year is printed in two figures */
 const monthEnd = (day: number, month: number, year: number) => day === new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/** "Septembr 30, 2025", "Decmber 31, 2025": a misspelt month in front of its day and year, put right */
+const MISSPELT = /\b([A-Za-z]{5,10})(?=\.?\s*\d{1,2}(?:st|nd|rd|th)?\s*,?\s+(?:19|20)\d{2}\b)/g;
+function rightMonth(word: string): string {
+  if (monthNumber(word)) return word;
+  const w = word.toLowerCase();
+  const near = MONTH_NAMES.filter((m) => {
+    const n = m.toLowerCase();
+    if (n.length < 5 || n[0] !== w[0] || Math.abs(n.length - w.length) > 1) return false;
+    // the letters left when the same start and the same end are taken away: one added, lost, changed or turned round
+    let a = 0;
+    while (a < Math.min(n.length, w.length) && n[a] === w[a]) a++;
+    let b = 0;
+    while (b < Math.min(n.length, w.length) - a && n[n.length - 1 - b] === w[w.length - 1 - b]) b++;
+    const [x, y] = [n.slice(a, n.length - b), w.slice(a, w.length - b)];
+    return x.length + y.length <= 2 || (x.length === 2 && x === [...y].reverse().join(''));
+  });
+  return near.length === 1 ? near[0] : word;
+}
 
 const WORD_MONTHS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 
@@ -95,6 +116,11 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
   const h = header
     .replace(/(\d{1,2}(?:st|nd|rd|th)?\s*,?)\s*(?:[*#^†‡@]+|\(\d{1,2}\))\s*(?=(?:19|20)\d{2}\b)/g, '$1 ')
     .replace(/,(?=(?:19|20)\d{2}\b)/g, ', ')
+    // "30-09-" / "2025": a date in figures broken before its year in a narrow column
+    .replace(/\b(\d{1,2}[./-]\d{1,2}[./-])\s+(?=(?:19|20)\d{2}\b)/g, '$1')
+    // "01.04.2025 to 31.03.2026": a period named by both its days ends on the second
+    .replace(/\b0?1[./-]\d{1,2}[./-](?:19|20)\d{2}\s*(?:to|till|upto|[-–—])\s*(?=\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}\b)/gi, '')
+    .replace(MISSPELT, rightMonth)
     .replace(/\s+/g, ' ')
     .trim();
   context = context.replace(/,(?=(?:19|20)\d{2}\b)/g, ', ');
@@ -103,6 +129,8 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
   const md = /([A-Za-z]{3,9})\.?\s*(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/.exec(h) || /(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/.exec(h);
   let month: number | null = null;
   let year: number | null = null;
+  // the year is named as a financial year or printed alone, with no month of its own
+  let yearOnly = false;
   if (md) {
     const a = monthNumber(md[1]);
     const b = monthNumber(md[2]);
@@ -171,10 +199,21 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
     }
   }
   if (!year) {
+    // the same beside a part of the year ("9M FY2022-23"), which is placed further down, and over the turn
+    // of a century ("1999-00"). Not "2022-09-30" (a date), nor beside the name of another month.
+    const r = /(?<!\d)((?:19|20)\d{2})\s*[-–—/]\s*((?:19|20)?\d{2})\b(?!\s*[-./]\s*\d)/.exec(h);
+    if (r && +r[2] % 100 === (+r[1] + 1) % 100 && (r[2].length === 2 || +r[2] === +r[1] + 1) && !MONTH_WORD.test(h.replace(/\bMarch\b/gi, ''))) {
+      year = +r[1] + 1;
+      month = 3;
+      yearOnly = true;
+    }
+  }
+  if (!year) {
     const fy = /\b(?:fiscal|fy|financial year|f\.y\.)\s*'?(\d{2,4})\b/i.exec(h);
     if (fy) {
       year = fy[1].length === 2 ? 2000 + +fy[1] : +fy[1];
       month = 3;
+      yearOnly = true;
     }
   }
   if (!year) {
@@ -183,13 +222,22 @@ export function periodFromHeader(header: string, context = '', opts: { column?: 
       year = +y[1];
       // month from spanning context
       const cm = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(context);
+      yearOnly = !cm && !MONTH_WORD.test(h);
       month = cm ? monthNumber(cm[1]) : /fiscal|fy|financial year|year ended/i.test(all) ? 3 : null;
     }
   }
   if (!year) return null;
+  if (yearOnly && PART_YEAR.test(h)) {
+    // "H1 2022-23", "9M FY23": part of the year, counted from its 1 April, never the whole of it. A
+    // quarter or half that does not start the year has no period here: it is not read.
+    const end = /\b(?:Q1|1Q|3M|first\s+quarter|three\s+months)/i.test(h) ? 6 : /\b(?:H1|1H|6M|first\s+half|six\s+months)|\bhalf[\s-]+year(?!ly)/i.test(h) ? 9 : /\b(?:9M|nine\s+months)/i.test(h) ? 12 : null;
+    return end ? stubPeriod(year - 1, end, end - 3) : null;
+  }
   // a day other than the 31st with no month ("For the period ended 30th 2026", its "June" lost from
   // the wrapped heading) cannot be a 31 March year end: the period is not known
   if (!month && /\b(?:[12]?\d|30)(?:st|nd|rd|th)\b/i.test(h)) return null;
+  // nor can "30, 2025", its month lost the same way: no month that ends on the 30th ends the year
+  if (yearOnly && !MONTH_WORD.test(context) && /^\(?(?:[12]?\d|30),\s*(?:19|20)\d{2}\b/.test(h)) return null;
   if (!month) month = 3;
   const lower = all.toLowerCase();
   const explicitMonths = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})[\s-]+months?\b/.exec(lower);

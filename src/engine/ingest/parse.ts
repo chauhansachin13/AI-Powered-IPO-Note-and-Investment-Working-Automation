@@ -4,6 +4,7 @@
 import type { ParsedDocument, SourceDocument } from '../types';
 import { parsePdf, PdfParseOptions } from '../pdf/load';
 import { readWorkbook, workbookText } from './workbook';
+import { readSlides } from './slides';
 import type { Snapshot } from '../extract/snapshot';
 import { AZURE_READ_NAME } from '../ocr/azureRead';
 import { needsAnchorBlockRescue } from '../extract/anchor';
@@ -92,6 +93,11 @@ export async function parseDocument(doc: SourceDocument, bytes: Uint8Array, opts
     const warnings: string[] = [];
     if (!wb.sheets.length) warnings.push('Workbook has no sheets.');
     return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], structured: wb, warnings, ...(workbookText(wb) ? {} : {}) };
+  }
+  if (/presentationml/.test(mt)) {
+    const deck = await readSlides(bytes);
+    doc.pageCount = deck.sheets.length;
+    return { docId: doc.docId, pages: [], printedPageIndex: {}, sections: [], structured: deck, warnings: deck.sheets.length ? [] : ['The presentation has no slides.'] };
   }
   if (mt === 'application/pdf') {
     const hint = ocrLanguageFor(doc.fileName);

@@ -301,8 +301,23 @@ function markerLed(cells: Cell[]): boolean {
   return cells.length >= 2 && BARE_MARKER.test(cells[0].text.trim()) && /[A-Za-z]{3}/.test(cells[1].text);
 }
 
+/** A row's reference to a note or an annexure: "Note 18", "Refer Note 4", "Annexure - E". */
+const NOTE_REF = /^(?:Refer\s+)?(?:Notes?|Annexures?|Schedules?)\s*(?:No\.?)?\s*[-–—:]?\s*(?:\d{1,2}(?:\.\d{1,2})?|[A-Z]{1,3}|[IVX]{1,6})$/i;
+
 /** A label that stops on a joining word or mark ("Net cash flow generated/(used) in") goes on to the next line. */
 const OPEN_ENDED = /(?:[,(/\-]|\b(?:and|of|the|from|for|to|in|by|with|on|or|at))$/i;
+
+/**
+ * A line of column headings with no year on it ("Particulars Notes ended September ended September
+ * ended March 31, ended March 31,"): as long as a line of prose, and made of heading words alone.
+ */
+function onlyHeadingWords(ln: Line): boolean {
+  const left = ln.text.replace(/\b(?:particulars?|notes?|no|as|at|on|for|the|ended|ending|and|year|period|quarter|half|fiscal|financial|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|months?|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '');
+  return ln.cells.length >= 3 && !/[A-Za-z]/.test(left);
+}
+
+/** The heading of the first block of a cash flow statement, with its letter or number. */
+const CASH_FLOW_HEADING = /^(?:\(?[A-Z\d]{1,3}[.)]\s*)?cash\s+flows?\s+(?:from|used\s+in)\s+(?:\/?\(?used\s+in\)?\s+)?operating\s+activit(?:y|ies)\s*:$/i;
 
 function buildTable(page: ParsedPage, block: number[], tol: number, spacing: number, dataFlags?: boolean[]): Table | null {
   const lines = page.lines;
@@ -379,12 +394,17 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     }
     const hasValues = assigned.some((v) => v);
     const firstColX = Math.min(...nums.filter((c) => used.has(c)).map((c) => c.x0), Infinity);
-    const labelCells = ln.cells.filter((c) => !used.has(c) && c.x1 <= (Number.isFinite(firstColX) ? firstColX + 1 : Infinity));
+    // a reference in a column of its own before the figures ("Note 18", "Annexure - E") is no part of the label
+    const labelCells = ln.cells.filter((c, k) => !(k > 0 && hasValues && NOTE_REF.test(c.text.trim())) && !used.has(c) && c.x1 <= (Number.isFinite(firstColX) ? firstColX + 1 : Infinity));
     const extra = ln.cells.filter((c) => !used.has(c) && !labelCells.includes(c));
     const labelText = labelCells.map((c) => c.text).join(' ').trim();
     // a numbered or lettered item, its marker printed with the words or in a column of its own
     const item = LIST_MARKER.test(labelText) || markerLed(labelCells);
     if (!hasValues || !isDataLike(ln, used)) {
+      // a line whose figures are all nil, printed out of line with the columns ("VI Exceptional items - -"),
+      // is a row with nothing to read, not the first half of the label below it
+      const figs = nums.filter((c) => !(c === ln.cells[0] && /^\d{1,2}\.?$/.test(c.text.trim())));
+      if (figs.length >= 2 && figs.every(isNil)) continue;
       // label-only line inside the block
       if (labelText) {
         const prev = rows[rows.length - 1];
@@ -492,7 +512,9 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     const wide = ln.x1 - ln.x0 > page.width * 0.72;
     const proseWords = (ln.text.match(/\b[a-z]{2,}\b/g) ?? []).length;
     // the sentence that introduces a table ("... are set out below:") is not a column header
-    if (ln.cells.length === 1 && proseWords >= 3 && /[a-z)]\s*:$/.test(ln.text.trim())) break;
+    // (a cash flow statement's first heading, "A. Cash flow from operating activities:", is one too, and
+    // the column headings stand above it)
+    if (ln.cells.length === 1 && proseWords >= 3 && /[a-z)]\s*:$/.test(ln.text.trim()) && !CASH_FLOW_HEADING.test(ln.text.trim())) break;
     // nor is the last line of that sentence when it ends in a list of dates ("... and for the
     // financial years ended" / "March 31, 2026, March 31, 2025 and March 31, 2024:"): one run of
     // text that starts in the label column, names years and ends in a colon. Read as a heading,
@@ -501,11 +523,12 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     // stands between the column headings and the first row.)
     if (ln.cells.length === 1 && words >= 4 && /:$/.test(ln.text.trim()) && /\b(?:19|20)\d{2}\b/.test(ln.text) && ln.x0 < figuresLeft - 40) break;
     // prose paragraph; one that names years is still prose when it is a single run of text
-    if (wide && words > 14 && (!/\b(19|20)\d{2}\b/.test(ln.text) || ln.cells.length === 1)) break;
+    if (wide && words > 14 && !onlyHeadingWords(ln) && (!/\b(19|20)\d{2}\b/.test(ln.text) || ln.cells.length === 1)) break;
     headerLines.push(ln);
   }
   headerLines.reverse();
   const left = zoneLeft();
+  const headings = (slackLeft: number, slackRight: number) => {
   const own: string[][] = columns.map(() => []);
   const span: string[][] = columns.map(() => []);
   for (const hl of headerLines) {
@@ -514,7 +537,7 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
     let prev: { ci: number; x1: number } | null = null;
     cells.forEach((c, k) => {
       if (c.x1 < left - 4) return;
-      const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - 10, col.right + 4) ? ci : -1)).filter((ci) => ci >= 0);
+      const overl = columns.map((col, ci) => (overlap(c.x0, c.x1, col.x0 - slackLeft, col.right + slackRight) ? ci : -1)).filter((ci) => ci >= 0);
       const parts = overl.length > 1 ? splitByYear(c.text, overl.length) : null;
       if (overl.length === 1) own[overl[0]].push(c.text);
       else if (parts) overl.forEach((ci, k) => own[ci].push(parts[k]));
@@ -550,11 +573,25 @@ function buildTable(page: ParsedPage, block: number[], tol: number, spacing: num
       }
     if (best) own[ci].push(best.text);
   });
-  columns.forEach((col, ci) => {
-    col.header = [...span[ci], ...own[ci]].join(' ').trim();
-    col.own = own[ci].join(' ').trim();
-    col.period = periodFromHeader(own[ci].join(' '), span[ci].join(' '), { column: true }) ?? periodFromHeader(col.header, '', { column: true });
+  return columns.map((_, ci) => {
+    const header = [...span[ci], ...own[ci]].join(' ').trim();
+    return {
+      header,
+      own: own[ci].join(' ').trim(),
+      period: periodFromHeader(own[ci].join(' '), span[ci].join(' '), { column: true }) ?? periodFromHeader(header, '', { column: true }),
+    };
   });
+  };
+  let named = headings(10, 4);
+  // Two columns side by side under one period: a heading that only comes near the second ("As at July" /
+  // "31" / "2025" beside "As at March 31," / "2025") was taken for both. It is given to the column it
+  // stands over, where that tells every column apart.
+  const once = (h: typeof named) => new Set(h.map((x) => x.period?.key ?? '')).size === h.length && h.every((x) => x.period);
+  if (columns.length > 1 && named.every((x) => x.period) && !once(named)) {
+    const strict = headings(-6, 0);
+    if (once(strict)) named = strict;
+  }
+  columns.forEach((col, ci) => Object.assign(col, named[ci]));
   // Drop reference/metadata columns (e.g. "Note No.", "Sr. No.", "Schedule") sitting between the
   // stub labels and the data columns: spanning titles above them would otherwise lend them a date
   // and steal the first period's figures (Shigarov et al. 2016: separate metadata from data cells).

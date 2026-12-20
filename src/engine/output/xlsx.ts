@@ -276,7 +276,7 @@ export async function buildIpoWorkingXlsx(result: CaseResult, user: ExportUser, 
   const calcLast = 4 + metrics.length;
 
   // ------------------------------------------------------------------ Financials
-  title(fin, `Financial summary: ${issuer}`, 'Rupees crore unless stated; restated consolidated figures from the RHP. Blue = linked to Inputs, black = linked to Calculations.');
+  title(fin, `Financial summary: ${issuer}`, 'Rupees crore unless stated; restated figures from the RHP. Blue = linked to Inputs, black = linked to Calculations.');
   const periods = [...result.resolved.periods.annual, ...result.resolved.periods.stub];
   headerRow(fin, 4, ['Item', ...periods.map(periodLabel)]);
   const finRows: [string, 'f' | 'm', string, 'cr' | 'pct' | 'x' | 'rs' | 'days'][] = [

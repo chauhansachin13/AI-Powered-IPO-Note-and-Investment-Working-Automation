@@ -459,7 +459,7 @@ export const SUMMARY_RULES: SummaryRule[] = [
   { key: 'fin.epsBasic', kind: 'perShare', is: new RegExp(`^(?:basic (?:${EPS})|(?:${EPS}) basic)$`), short: /^basic(?: eps)?$/, under: isEpsHeading },
   { key: 'fin.epsDiluted', kind: 'perShare', is: new RegExp(`^(?:diluted (?:${EPS})|(?:${EPS}) diluted)$`), short: /^diluted(?: eps)?$/, under: isEpsHeading },
   { key: 'val.navPerShare', kind: 'perShare', is: /^net asset value(?: nav)? per (?:equity )?share(?: of face value (?:of )?(?:₹|rs\.?|inr)? ?\d+(?: each)?)?$/ },
-  { key: 'val.ronw', kind: 'pct', is: /^(?:ronw|return on net ?worth(?: ronw)?)$/ },
+  { key: 'val.ronw', kind: 'pct', is: /^(?:ronw|return on (?:average )?net ?worth(?: ronw)?)$/ },
   { key: 'fin.totalEquity', kind: 'money', is: /^total equity$/ },
   { key: 'fin.totalAssets', kind: 'money', is: /^total assets$/ },
   { key: 'fin.cfo', kind: 'money', is: new RegExp(`^${CASH}operating activities$`) },

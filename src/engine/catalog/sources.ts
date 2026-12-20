@@ -119,7 +119,7 @@ export function detectDocType(fileName: string, firstText = '', pageCount?: numb
   // the letters alone, for wording OCR may run together or break with stray marks
   const letters = t.replace(/[^a-z]/g, '');
   if (n.endsWith('.json')) return 'PUBLIC_SNAPSHOT';
-  if (/(cme|exposure)/.test(n) && /\.(xlsx|csv)$/.test(n)) return 'EXPOSURE_SUMMARY';
+  if (/(cme|exposure|capital[ _-]*market)/.test(n) && /\.(xlsx|csv|pptx)$/.test(n)) return 'EXPOSURE_SUMMARY';
   if (/template/.test(n)) return 'OUTPUT_TEMPLATE';
   if (/corrigendum|addendum/.test(n)) return 'OTHER';
   if (/policy/.test(n)) return 'INVESTMENT_POLICY';

@@ -32,6 +32,7 @@
     "exceljs": "^4.4.0",
     "fflate": "^0.8.3",
     "idb": "^8.0.4",
+    "jszip": "^3.10.1",
     "lucide-react": "^1.87.0",
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",

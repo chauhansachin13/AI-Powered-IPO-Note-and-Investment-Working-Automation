@@ -54,6 +54,8 @@ export interface Platform {
   pdfjsOptions?: Record<string, unknown>;
   renderPage(page: any, scale: number): Promise<RenderedPage>;
   ocr(image: unknown, lang: string, opts?: { layout?: OcrLayout; preprocess?: OcrPreprocess }): Promise<OcrPage>;
+  /** How many pages ocr() can read at the same time; 1 where it is not given. */
+  ocrLanes?: number;
   /**
    * A copy of a rendered page with everything outside the given boxes (pixels) painted white, for a
    * second OCR reading of just those parts. Without it the second reading is skipped.

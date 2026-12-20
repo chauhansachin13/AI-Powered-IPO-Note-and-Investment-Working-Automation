@@ -108,6 +108,39 @@ export function buildLines(raw: RawItem[]): Line[] {
   return out.sort((a, b) => b.y - a.y || a.x0 - b.x0);
 }
 
+const FIGURE_OR_DASH = /^[-–—=_]$/;
+
+/**
+ * On a scanned page the figures of a row may be read a little above or below its name, and stand as a
+ * line of their own: the name is then left without figures, and the next row's are taken for them.
+ * Such a line of figures is put back on the line of the name it almost touches: within a third of the
+ * distance between the rows of the page, right of the name, and with no figures there already.
+ */
+export function rejoinSplitRows(lines: Line[]): Line[] {
+  const gaps = lines.slice(1).map((l, i) => lines[i].y - l.y);
+  const near = (a: Line, b: Line) => a.y - b.y <= Math.min(0.5 * Math.min(a.h, b.h), median(gaps.filter((g) => g > 0.6 * Math.min(a.h, b.h) && g < 40)) / 3);
+  const figure = (c: Cell) => isNumberToken(c.text.trim()) || FIGURE_OR_DASH.test(c.text.trim());
+  const ofFigures = (l: Line) => l.cells.length >= 2 && l.cells.every(figure) && l.cells.filter((c) => /\d[.,]\d/.test(c.text)).length >= 2;
+  // a name, with the number of its note at most
+  const ofName = (l: Line) => /[A-Za-z]{3}/.test(l.cells[0].text) && l.cells.slice(1).every((c) => !/\d[.,]\d/.test(c.text));
+  const out: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const a = lines[i];
+    const b = lines[i + 1];
+    const [f, n] = b && ofFigures(a) && ofName(b) ? [a, b] : b && ofName(a) && ofFigures(b) ? [b, a] : [null, null];
+    // the figures of the row below stand nearer to their own name
+    const below = f === b && lines[i + 2] && ofName(lines[i + 2]) && b.y - lines[i + 2].y < a.y - b.y;
+    if (!f || !n || below || !near(a, b) || n.cells[n.cells.length - 1].x1 > f.cells[0].x0) {
+      out.push(a);
+      continue;
+    }
+    const cells = [...n.cells, ...f.cells];
+    out.push({ y: n.y, h: Math.max(a.h, b.h), x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), text: cells.map((c) => c.text).join(' '), cells });
+    i++;
+  }
+  return out;
+}
+
 function finishCell(c: Cell): Cell {
   return { ...c, text: c.text.replace(/\s+/g, ' ').trim() };
 }
